@@ -29,20 +29,32 @@
 
           @forelse ($accessLogs as $log)
             @php
-              $requestedDate = sprintf('%04d', $log->requested_year);
-              if ($log->requested_month !== null) {
-                $requestedDate .= '-' . sprintf('%02d', $log->requested_month);
+              if ($log->requested_year !== null) {
+                $requestedDate = sprintf('%04d', $log->requested_year);
+                if ($log->requested_month !== null) {
+                  $requestedDate .= '-' . sprintf('%02d', $log->requested_month);
+                }
+                if ($log->requested_day !== null) {
+                  $requestedDate .= '-' . sprintf('%02d', $log->requested_day);
+                }
+              } else {
+                $requestedDate = __('Schema');
               }
-              if ($log->requested_day !== null) {
-                $requestedDate .= '-' . sprintf('%02d', $log->requested_day);
-              }
+              $isWrite = $log->action === \App\Enums\LlmAccessAction::WRITE;
             @endphp
 
             <div class="flex items-center justify-between border-b border-gray-200 p-3 text-sm first:rounded-t-lg last:rounded-b-lg last:border-b-0 hover:bg-blue-50 dark:border-gray-700 dark:hover:bg-gray-800">
               <div class="flex items-center gap-3">
                 <x-phosphor-pulse class="size-3 min-w-3 text-zinc-600 dark:text-zinc-400" />
                 <div class="flex flex-col gap-y-2">
-                  <p class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ $requestedDate }}</p>
+                  <div class="flex items-center gap-2">
+                    @if ($isWrite)
+                      <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200">{{ __('Write') }}</span>
+                    @else
+                      <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __('Read') }}</span>
+                    @endif
+                    <p class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ $requestedDate }}</p>
+                  </div>
                   <p class="font-mono text-xs break-all">{{ $log->request_url }}</p>
                 </div>
               </div>

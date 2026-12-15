@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers\Llm;
 
+use App\Enums\LlmAccessAction;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\JournalLlmAccessLog;
@@ -55,6 +56,7 @@ final class JournalEntryMonthControllerTest extends TestCase
 
         $this->assertDatabaseHas('journal_llm_access_logs', [
             'journal_id' => $journal->id,
+            'action' => LlmAccessAction::READ->value,
             'requested_year' => 2026,
             'requested_month' => 1,
             'requested_day' => null,

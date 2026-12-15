@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Enums\LlmAccessMode;
 use App\Jobs\LogUserAction;
 use App\Jobs\UpdateUserLastActivityDate;
 use App\Models\Journal;
@@ -24,6 +25,9 @@ final readonly class ToggleLLMForJournal
         $this->validate();
 
         $this->journal->has_llm_access = !$this->journal->has_llm_access;
+        $this->journal->llm_access_mode = $this->journal->has_llm_access
+            ? LlmAccessMode::READ
+            : LlmAccessMode::NONE;
         $this->setAccessKeyIfEnabled();
         $this->journal->save();
 

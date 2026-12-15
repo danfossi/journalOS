@@ -1,0 +1,841 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Helpers;
+
+use App\Actions\GetJournalEntryMarkdownForLLM;
+use App\Enums\BookStatus;
+use App\Models\Journal;
+use App\Models\ModuleCognitiveLoad;
+use App\Models\ModuleDayType;
+use App\Models\ModuleEnergy;
+use App\Models\ModuleHealth;
+use App\Models\ModuleHygiene;
+use App\Models\ModuleMeals;
+use App\Models\ModuleMood;
+use App\Models\ModulePhysicalActivity;
+use App\Models\ModulePrimaryObligation;
+use App\Models\ModuleReading;
+use App\Models\ModuleSexualActivity;
+use App\Models\ModuleShopping;
+use App\Models\ModuleSocialDensity;
+use App\Models\ModuleSocialEvents;
+use App\Models\ModuleTravel;
+use App\Models\ModuleWeather;
+use App\Models\ModuleWeatherInfluence;
+use App\Models\ModuleWork;
+
+final class LlmModuleSchema
+{
+    private const array YES_NO = ['yes', 'no'];
+
+    /**
+     * @return array<int, string>
+     */
+    public static function moduleKeys(): array
+    {
+        return array_keys(self::definitions());
+    }
+
+    public static function normalizeModuleKey(string $moduleKey): string
+    {
+        return str_replace('-', '_', mb_strtolower(mb_trim($moduleKey)));
+    }
+
+    public static function isValidModuleKey(string $moduleKey): bool
+    {
+        return array_key_exists(self::normalizeModuleKey($moduleKey), self::definitions());
+    }
+
+    /**
+     * @return array<string, array{
+     *   aliases: array<string, string>,
+     *   required: array<int, string>,
+     *   fields: array<string, array{
+     *     type: 'enum'|'array_enum'|'time'|'string',
+     *     values?: array<int, string>,
+     *     max?: int,
+     *     description: string
+     *   }>
+     * }>
+     */
+    public static function definitions(): array
+    {
+        return [
+            'sleep' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'bedtime' => [
+                        'type' => 'time',
+                        'description' => 'Bedtime in 24-hour HH:MM format (e.g. 23:00).',
+                    ],
+                    'wake_up_time' => [
+                        'type' => 'time',
+                        'description' => 'Wake up time in 24-hour HH:MM format (e.g. 07:15).',
+                    ],
+                ],
+            ],
+            'work' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'worked' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user worked today.',
+                    ],
+                    'work_mode' => [
+                        'type' => 'enum',
+                        'values' => ModuleWork::WORK_MODES,
+                        'description' => 'Work location mode.',
+                    ],
+                    'work_load' => [
+                        'type' => 'enum',
+                        'values' => ModuleWork::WORK_LOADS,
+                        'description' => 'Perceived workload.',
+                    ],
+                    'work_procrastinated' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user procrastinated at work.',
+                    ],
+                ],
+            ],
+            'travel' => [
+                'aliases' => [
+                    'has_traveled_today' => 'has_traveled',
+                    'travel_mode' => 'travel_modes',
+                ],
+                'required' => [],
+                'fields' => [
+                    'has_traveled' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user traveled today.',
+                    ],
+                    'travel_modes' => [
+                        'type' => 'array_enum',
+                        'values' => ModuleTravel::TRAVEL_MODES,
+                        'description' => 'One or more modes of travel used today.',
+                    ],
+                ],
+            ],
+            'weather' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'condition' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeather::CONDITIONS,
+                        'description' => 'General weather condition.',
+                    ],
+                    'temperature_range' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeather::TEMPERATURE_RANGES,
+                        'description' => 'Temperature range.',
+                    ],
+                    'precipitation' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeather::PRECIPITATION_LEVELS,
+                        'description' => 'Precipitation intensity.',
+                    ],
+                    'daylight' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeather::DAYLIGHT_VALUES,
+                        'description' => 'Amount of daylight.',
+                    ],
+                ],
+            ],
+            'weather_influence' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'mood_effect' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeatherInfluence::MOOD_EFFECTS,
+                        'description' => 'Effect of weather on mood.',
+                    ],
+                    'energy_effect' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeatherInfluence::ENERGY_EFFECTS,
+                        'description' => 'Effect of weather on energy.',
+                    ],
+                    'plans_influence' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeatherInfluence::PLANS_INFLUENCES,
+                        'description' => 'How much weather affected plans.',
+                    ],
+                    'outside_time' => [
+                        'type' => 'enum',
+                        'values' => ModuleWeatherInfluence::OUTSIDE_TIMES,
+                        'description' => 'Amount of time spent outside.',
+                    ],
+                ],
+            ],
+            'shopping' => [
+                'aliases' => [
+                    'has_shopped_today' => 'has_shopped',
+                    'shopping_type' => 'shopping_types',
+                ],
+                'required' => [],
+                'fields' => [
+                    'has_shopped' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user went shopping today.',
+                    ],
+                    'shopping_types' => [
+                        'type' => 'array_enum',
+                        'values' => ModuleShopping::SHOPPING_TYPES,
+                        'description' => 'One or more shopping categories.',
+                    ],
+                    'shopping_intent' => [
+                        'type' => 'enum',
+                        'values' => ModuleShopping::SHOPPING_INTENTS,
+                        'description' => 'Shopping intent.',
+                    ],
+                    'shopping_context' => [
+                        'type' => 'enum',
+                        'values' => ModuleShopping::SHOPPING_CONTEXTS,
+                        'description' => 'Who the user shopped with.',
+                    ],
+                    'shopping_for' => [
+                        'type' => 'enum',
+                        'values' => ModuleShopping::SHOPPING_FOR_OPTIONS,
+                        'description' => 'Who the purchases were for.',
+                    ],
+                ],
+            ],
+            'meals' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'meal_presence' => [
+                        'type' => 'array_enum',
+                        'values' => ModuleMeals::MEAL_PRESENCE,
+                        'description' => 'Meals eaten today.',
+                    ],
+                    'meal_type' => [
+                        'type' => 'enum',
+                        'values' => ModuleMeals::MEAL_TYPES,
+                        'description' => 'Primary meal source/type.',
+                    ],
+                    'social_context' => [
+                        'type' => 'enum',
+                        'values' => ModuleMeals::SOCIAL_CONTEXTS,
+                        'description' => 'Who the user ate with.',
+                    ],
+                    'has_notes' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether meal notes are recorded.',
+                    ],
+                    'notes' => [
+                        'type' => 'string',
+                        'max' => 1000,
+                        'description' => 'Optional free-text notes about meals (max 1000 chars).',
+                    ],
+                ],
+            ],
+            'kids' => [
+                'aliases' => [],
+                'required' => ['had_kids_today'],
+                'fields' => [
+                    'had_kids_today' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user had their kids today.',
+                    ],
+                ],
+            ],
+            'day_type' => [
+                'aliases' => [],
+                'required' => ['day_type'],
+                'fields' => [
+                    'day_type' => [
+                        'type' => 'enum',
+                        'values' => ModuleDayType::DAY_TYPES,
+                        'description' => 'Type of day.',
+                    ],
+                ],
+            ],
+            'primary_obligation' => [
+                'aliases' => [],
+                'required' => ['primary_obligation'],
+                'fields' => [
+                    'primary_obligation' => [
+                        'type' => 'enum',
+                        'values' => ModulePrimaryObligation::PRIMARY_OBLIGATIONS,
+                        'description' => 'Primary obligation of the day.',
+                    ],
+                ],
+            ],
+            'physical_activity' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'has_done_physical_activity' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user did physical activity today.',
+                    ],
+                    'activity_type' => [
+                        'type' => 'enum',
+                        'values' => ModulePhysicalActivity::ACTIVITY_TYPES,
+                        'description' => 'Type of physical activity.',
+                    ],
+                    'activity_intensity' => [
+                        'type' => 'enum',
+                        'values' => ModulePhysicalActivity::ACTIVITY_INTENSITIES,
+                        'description' => 'Intensity level of the physical activity.',
+                    ],
+                ],
+            ],
+            'health' => [
+                'aliases' => [],
+                'required' => ['health'],
+                'fields' => [
+                    'health' => [
+                        'type' => 'enum',
+                        'values' => ModuleHealth::HEALTH_VALUES,
+                        'description' => 'Overall physical health feeling.',
+                    ],
+                ],
+            ],
+            'hygiene' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'showered' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user showered.',
+                    ],
+                    'brushed_teeth' => [
+                        'type' => 'enum',
+                        'values' => ModuleHygiene::BRUSHED_TEETH_VALUES,
+                        'description' => 'Whether/when the user brushed teeth.',
+                    ],
+                    'skincare' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user did skincare.',
+                    ],
+                ],
+            ],
+            'mood' => [
+                'aliases' => [],
+                'required' => ['mood'],
+                'fields' => [
+                    'mood' => [
+                        'type' => 'enum',
+                        'values' => ModuleMood::MOOD_VALUES,
+                        'description' => 'Overall mood for the day.',
+                    ],
+                ],
+            ],
+            'reading' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'did_read_today' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user read today.',
+                    ],
+                    'reading_amount' => [
+                        'type' => 'enum',
+                        'values' => ModuleReading::READING_AMOUNTS,
+                        'description' => 'Amount read today.',
+                    ],
+                    'mental_state' => [
+                        'type' => 'enum',
+                        'values' => ModuleReading::MENTAL_STATES,
+                        'description' => 'Mental state while reading.',
+                    ],
+                    'reading_feel' => [
+                        'type' => 'enum',
+                        'values' => ModuleReading::READING_FEELS,
+                        'description' => 'How the reading session felt.',
+                    ],
+                    'want_continue' => [
+                        'type' => 'enum',
+                        'values' => ModuleReading::WANT_CONTINUE_OPTIONS,
+                        'description' => 'Desire to keep reading.',
+                    ],
+                    'reading_limit' => [
+                        'type' => 'enum',
+                        'values' => ModuleReading::READING_LIMITS,
+                        'description' => 'What limited reading time.',
+                    ],
+                ],
+            ],
+            'sexual_activity' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'had_sexual_activity' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user had sexual activity today.',
+                    ],
+                    'sexual_activity_type' => [
+                        'type' => 'enum',
+                        'values' => ModuleSexualActivity::SEXUAL_ACTIVITY_TYPES,
+                        'description' => 'Type of sexual activity.',
+                    ],
+                ],
+            ],
+            'energy' => [
+                'aliases' => [],
+                'required' => ['energy'],
+                'fields' => [
+                    'energy' => [
+                        'type' => 'enum',
+                        'values' => ModuleEnergy::ENERGY_LEVELS,
+                        'description' => 'Overall energy level.',
+                    ],
+                ],
+            ],
+            'cognitive_load' => [
+                'aliases' => [],
+                'required' => ['cognitive_load'],
+                'fields' => [
+                    'cognitive_load' => [
+                        'type' => 'enum',
+                        'values' => ModuleCognitiveLoad::COGNITIVE_LOAD_LEVELS,
+                        'description' => 'Cognitive load level.',
+                    ],
+                    'primary_source' => [
+                        'type' => 'enum',
+                        'values' => ModuleCognitiveLoad::PRIMARY_SOURCES,
+                        'description' => 'Primary source of cognitive load.',
+                    ],
+                    'load_quality' => [
+                        'type' => 'enum',
+                        'values' => ModuleCognitiveLoad::LOAD_QUALITIES,
+                        'description' => 'Quality of cognitive load.',
+                    ],
+                ],
+            ],
+            'social_density' => [
+                'aliases' => [],
+                'required' => ['social_density'],
+                'fields' => [
+                    'social_density' => [
+                        'type' => 'enum',
+                        'values' => ModuleSocialDensity::SOCIAL_DENSITY_VALUES,
+                        'description' => 'Amount of social contact today.',
+                    ],
+                ],
+            ],
+            'social_events' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'event_type' => [
+                        'type' => 'enum',
+                        'values' => ModuleSocialEvents::EVENT_TYPE_VALUES,
+                        'description' => 'Type of social event.',
+                    ],
+                    'tone' => [
+                        'type' => 'enum',
+                        'values' => ModuleSocialEvents::TONE_VALUES,
+                        'description' => 'Emotional tone of the social event.',
+                    ],
+                    'duration' => [
+                        'type' => 'enum',
+                        'values' => ModuleSocialEvents::DURATION_VALUES,
+                        'description' => 'Duration of the social event.',
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Normalize aliases and boolean yes/no values for a module payload.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public static function normalizePayload(string $moduleKey, array $payload): array
+    {
+        $normalizedKey = self::normalizeModuleKey($moduleKey);
+        $definition = self::definitions()[$normalizedKey] ?? null;
+
+        if ($definition === null) {
+            return $payload;
+        }
+
+        foreach ($definition['aliases'] as $alias => $canonical) {
+            if (array_key_exists($alias, $payload) && !array_key_exists($canonical, $payload)) {
+                $payload[$canonical] = $payload[$alias];
+            }
+
+            unset($payload[$alias]);
+        }
+
+        foreach ($definition['fields'] as $fieldName => $fieldConfig) {
+            if (!array_key_exists($fieldName, $payload)) {
+                continue;
+            }
+
+            if (
+                $fieldConfig['type'] === 'enum'
+                && ($fieldConfig['values'] ?? []) === self::YES_NO
+                && is_bool($payload[$fieldName])
+            ) {
+                $payload[$fieldName] = $payload[$fieldName] ? 'yes' : 'no';
+            }
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Build JSON Schema for a single module.
+     *
+     * @return array<string, mixed>
+     */
+    public static function jsonSchemaForModule(string $moduleKey): array
+    {
+        $normalizedKey = self::normalizeModuleKey($moduleKey);
+        $definition = self::definitions()[$normalizedKey] ?? null;
+
+        if ($definition === null) {
+            return ['type' => 'object'];
+        }
+
+        $properties = [];
+
+        foreach ($definition['fields'] as $fieldName => $fieldConfig) {
+            $properties[$fieldName] = self::fieldToJsonSchema($fieldConfig);
+        }
+
+        if ($normalizedKey === 'reading') {
+            $properties['add_books'] = self::bookAddSchema();
+            $properties['remove_books'] = self::bookRemoveSchema();
+        }
+
+        $schema = [
+            'type' => 'object',
+            'description' => ModuleCatalog::labelFor($normalizedKey),
+            'properties' => $properties,
+            'additionalProperties' => false,
+        ];
+
+        if ($definition['required'] !== []) {
+            $schema['required'] = $definition['required'];
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Build JSON Schema for the top-level `modules` object.
+     *
+     * @return array<string, mixed>
+     */
+    public static function jsonSchemaForModulesObject(): array
+    {
+        $properties = [];
+
+        foreach (self::moduleKeys() as $moduleKey) {
+            $properties[$moduleKey] = self::jsonSchemaForModule($moduleKey);
+        }
+
+        return [
+            'type' => 'object',
+            'description' => 'Map of module key to module fields to update.',
+            'properties' => $properties,
+            'additionalProperties' => false,
+        ];
+    }
+
+    /**
+     * Build JSON Schema for adding books to an entry.
+     *
+     * @return array<string, mixed>
+     */
+    public static function bookAddSchema(): array
+    {
+        return [
+            'type' => 'array',
+            'description' => 'Books to log on the entry. Each item may be a book title string or an object with name and optional status.',
+            'items' => [
+                'oneOf' => [
+                    [
+                        'type' => 'string',
+                        'minLength' => 1,
+                        'maxLength' => 255,
+                    ],
+                    [
+                        'type' => 'object',
+                        'properties' => [
+                            'name' => [
+                                'type' => 'string',
+                                'minLength' => 1,
+                                'maxLength' => 255,
+                            ],
+                            'status' => [
+                                'type' => 'string',
+                                'enum' => array_map(
+                                    static fn(BookStatus $status): string => $status->value,
+                                    BookStatus::cases(),
+                                ),
+                            ],
+                        ],
+                        'required' => ['name'],
+                        'additionalProperties' => false,
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Build JSON Schema for removing books from an entry.
+     *
+     * @return array<string, mixed>
+     */
+    public static function bookRemoveSchema(): array
+    {
+        return [
+            'type' => 'array',
+            'description' => 'Book titles to remove from the entry.',
+            'items' => [
+                'type' => 'string',
+                'minLength' => 1,
+                'maxLength' => 255,
+            ],
+        ];
+    }
+
+    /**
+     * Describe journal capabilities and module schema as structured array.
+     *
+     * @return array<string, mixed>
+     */
+    public static function describeForJournal(Journal $journal, string $baseUrl): array
+    {
+        $activeLayout = $journal
+            ->layouts()
+            ->where('is_active', true)
+            ->with(['layoutModules' => function ($query): void {
+                $query->orderBy('column_number')->orderBy('position');
+            }])
+            ->first();
+
+        $activeModules = GetJournalEntryMarkdownForLLM::moduleKeysForLayout($activeLayout);
+        $accessKey = (string) $journal->llm_access_key;
+        $baseLlmUrl = mb_rtrim($baseUrl, '/') . '/llm/' . $accessKey;
+
+        $modules = [];
+        foreach (self::definitions() as $moduleKey => $definition) {
+            $fields = [];
+            foreach ($definition['fields'] as $fieldName => $fieldConfig) {
+                $fields[$fieldName] = [
+                    'type' => $fieldConfig['type'],
+                    'required' => in_array($fieldName, $definition['required'], true),
+                    'allowed_values' => $fieldConfig['values'] ?? null,
+                    'description' => $fieldConfig['description'],
+                ];
+            }
+
+            $modules[$moduleKey] = [
+                'label' => ModuleCatalog::labelFor($moduleKey),
+                'active_in_layout' => in_array($moduleKey, $activeModules, true),
+                'fields' => $fields,
+            ];
+        }
+
+        $endpoints = [
+            'schema' => 'GET ' . $baseLlmUrl,
+            'read_day' => 'GET ' . $baseLlmUrl . '/{year}/{month}/{day}',
+            'read_month' => 'GET ' . $baseLlmUrl . '/{year}/{month}',
+            'read_year' => 'GET ' . $baseLlmUrl . '/{year}',
+            'mcp' => 'POST ' . $baseLlmUrl . '/mcp',
+        ];
+
+        if ($journal->canLlmWrite()) {
+            $endpoints['write_day'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}';
+            $endpoints['write_notes'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}/notes';
+            $endpoints['reset_notes'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/notes';
+            $endpoints['write_module'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
+            $endpoints['reset_module'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
+        }
+
+        return [
+            'journal' => [
+                'name' => $journal->name,
+                'access_mode' => $journal->llmAccessMode()->value,
+                'can_read' => $journal->canLlmRead(),
+                'can_write' => $journal->canLlmWrite(),
+                'can_edit_past' => $journal->can_edit_past,
+                'active_layout_modules' => $activeModules,
+            ],
+            'endpoints' => $endpoints,
+            'book_statuses' => array_map(
+                static fn(BookStatus $status): string => $status->value,
+                BookStatus::cases(),
+            ),
+            'modules' => $modules,
+        ];
+    }
+
+    public static function toMarkdown(Journal $journal, string $baseUrl): string
+    {
+        $schema = self::describeForJournal($journal, $baseUrl);
+        $journalInfo = $schema['journal'];
+        $baseLlmUrl = mb_rtrim($baseUrl, '/') . '/llm/' . (string) $journal->llm_access_key;
+
+        $lines = [];
+        $lines[] = sprintf('# JournalOS LLM Interface — %s', $journalInfo['name']);
+        $lines[] = '';
+        $lines[] = 'Use this document as the authoritative guide to read' . ($journalInfo['can_write'] ? ' and write' : '') . ' entries in this journal.';
+        $lines[] = '';
+        $lines[] = '## Journal Capabilities';
+        $lines[] = sprintf('- Access mode: `%s`', $journalInfo['access_mode']);
+        $lines[] = sprintf('- Can read: %s', $journalInfo['can_read'] ? 'Yes' : 'No');
+        $lines[] = sprintf('- Can write: %s', $journalInfo['can_write'] ? 'Yes' : 'No');
+        $lines[] = sprintf('- Can edit entries older than 7 days: %s', $journalInfo['can_edit_past'] ? 'Yes' : 'No');
+        $lines[] = '- Authentication: stateless key embedded in URL (no cookies, no CSRF token, rate limit 60 req/min).';
+
+        if ($journalInfo['active_layout_modules'] !== []) {
+            $lines[] = sprintf('- Active layout modules: `%s`', implode('`, `', $journalInfo['active_layout_modules']));
+        }
+
+        $lines[] = '';
+        $lines[] = '## Endpoints';
+        foreach ($schema['endpoints'] as $name => $endpoint) {
+            $lines[] = sprintf('- `%s`: `%s`', $name, $endpoint);
+        }
+
+        $lines[] = '';
+        $lines[] = '## Reading Data (HTTP)';
+        $lines[] = '- Read one day (Markdown): `GET ' . $baseLlmUrl . '/2026/1/27`';
+        $lines[] = '- Read one month (Markdown): `GET ' . $baseLlmUrl . '/2026/1`';
+        $lines[] = '- Read one year (Markdown): `GET ' . $baseLlmUrl . '/2026`';
+        $lines[] = '- Read this schema as JSON: `GET ' . $baseLlmUrl . '` with header `Accept: application/json`';
+        $lines[] = '- Missing dates return HTTP `404`.';
+
+        if ($journalInfo['can_write']) {
+            $lines[] = '';
+            $lines[] = '## Writing Data (HTTP)';
+            $lines[] = '- All write endpoints accept `PUT` or `POST`, require no CSRF token, create the entry automatically if missing, and validate atomically (all-or-nothing).';
+            $lines[] = '- Default response is JSON (`{"data": {...}, "markdown": "..."}`); pass `Accept: text/markdown` to receive Markdown only.';
+            $lines[] = '- Status codes: `200` OK, `403` forbidden (read-only or past entry locked), `404` invalid key/date/module, `422` validation error with field details.';
+            $lines[] = '';
+            $lines[] = '### Update Full Day Entry (`PUT` or `POST /llm/{accessKey}/{year}/{month}/{day}`)';
+            $lines[] = '```json';
+            $lines[] = '{';
+            $lines[] = '  "notes": "Finished the release and went for a run.",';
+            $lines[] = '  "append_notes": false,';
+            $lines[] = '  "reset_notes": false,';
+            $lines[] = '  "modules": {';
+            $lines[] = '    "sleep": { "bedtime": "23:00", "wake_up_time": "07:15" },';
+            $lines[] = '    "mood": { "mood": "great" },';
+            $lines[] = '    "work": { "worked": "yes", "work_mode": "remote", "work_load": "medium" }';
+            $lines[] = '  },';
+            $lines[] = '  "reset_modules": ["travel"],';
+            $lines[] = '  "add_books": [{ "name": "Dune", "status": "continued" }],';
+            $lines[] = '  "remove_books": ["Old Book"]';
+            $lines[] = '}';
+            $lines[] = '```';
+            $lines[] = '';
+            $lines[] = 'You can also send raw `Content-Type: text/markdown` (or `text/plain`) body directly to write notes (append with `?append=1`).';
+            $lines[] = '';
+            $lines[] = '### Notes Shorthand (`/notes`)';
+            $lines[] = '- Write or append notes: `PUT` or `POST ' . $baseLlmUrl . '/2026/1/27/notes` with `{"notes": "...", "append": true}` (or raw `text/markdown`).';
+            $lines[] = '- Clear notes: `DELETE ' . $baseLlmUrl . '/2026/1/27/notes`';
+            $lines[] = '';
+            $lines[] = '### Single Module Shorthand (`/modules/{module}`)';
+            $lines[] = '- Update one module: `PUT` or `POST ' . $baseLlmUrl . '/2026/1/27/modules/sleep` with `{"bedtime": "23:00", "wake_up_time": "07:15"}` (both `snake_case` and `kebab-case` module names are accepted).';
+            $lines[] = '- Reset one module: `DELETE ' . $baseLlmUrl . '/2026/1/27/modules/sleep`';
+        }
+
+        $lines[] = '';
+        $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
+        $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
+        $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`.';
+        if ($journalInfo['can_write']) {
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`.';
+        } else {
+            $lines[] = '- Write tools are disabled in `read` mode.';
+        }
+
+        if ($journalInfo['can_write']) {
+            $lines[] = '';
+            $lines[] = '## Writable Modules & Allowed Values';
+            $lines[] = '';
+
+            foreach ($schema['modules'] as $moduleKey => $moduleInfo) {
+                $activeTag = $moduleInfo['active_in_layout'] ? ' (active)' : '';
+                $lines[] = sprintf('### `%s` — %s%s', $moduleKey, $moduleInfo['label'], $activeTag);
+
+                foreach ($moduleInfo['fields'] as $fieldName => $field) {
+                    $allowed = $field['allowed_values'] !== null
+                        ? ' — values: `' . implode('`, `', $field['allowed_values']) . '`'
+                        : '';
+                    $required = $field['required'] ? ' (required)' : '';
+                    $lines[] = sprintf('- `%s` (%s%s): %s%s', $fieldName, $field['type'], $required, $field['description'], $allowed);
+                }
+
+                if ($moduleKey === 'reading') {
+                    $lines[] = sprintf(
+                        '- `add_books`: array of titles or `{name, status}` where status is one of `%s`',
+                        implode('`, `', $schema['book_statuses']),
+                    );
+                    $lines[] = '- `remove_books`: array of book titles to remove from the entry';
+                }
+
+                $lines[] = '';
+            }
+        }
+
+        return mb_rtrim(implode("\n", $lines)) . "\n";
+    }
+
+    /**
+     * @param  array{
+     *   type: 'enum'|'array_enum'|'time'|'string',
+     *   values?: array<int, string>,
+     *   max?: int,
+     *   description: string
+     * }  $fieldConfig
+     * @return array<string, mixed>
+     */
+    private static function fieldToJsonSchema(array $fieldConfig): array
+    {
+        return match ($fieldConfig['type']) {
+            'enum' => [
+                'type' => 'string',
+                'enum' => $fieldConfig['values'] ?? [],
+                'description' => $fieldConfig['description'],
+            ],
+            'array_enum' => [
+                'type' => 'array',
+                'minItems' => 1,
+                'items' => [
+                    'type' => 'string',
+                    'enum' => $fieldConfig['values'] ?? [],
+                ],
+                'description' => $fieldConfig['description'],
+            ],
+            'time' => [
+                'type' => 'string',
+                'pattern' => '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+                'description' => $fieldConfig['description'],
+            ],
+            'string' => [
+                'type' => 'string',
+                'maxLength' => $fieldConfig['max'] ?? 1000,
+                'description' => $fieldConfig['description'],
+            ],
+        };
+    }
+}

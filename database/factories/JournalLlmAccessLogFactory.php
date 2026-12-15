@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\LlmAccessAction;
 use App\Models\Journal;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -21,6 +22,7 @@ final class JournalLlmAccessLogFactory extends Factory
     {
         return [
             'journal_id' => Journal::factory(),
+            'action' => LlmAccessAction::READ,
             'requested_year' => 2026,
             'requested_month' => 1,
             'requested_day' => 27,

@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers\App\Journals\Settings;
 
+use App\Enums\LlmAccessAction;
 use App\Models\Journal;
 use App\Models\JournalLlmAccessLog;
 use App\Models\User;
@@ -25,16 +26,29 @@ final class JournalLlmAccessLogControllerTest extends TestCase
 
         JournalLlmAccessLog::factory()->create([
             'journal_id' => $journal->id,
+            'action' => LlmAccessAction::READ,
             'requested_year' => 2026,
             'requested_month' => 1,
             'requested_day' => 27,
             'request_url' => 'https://journalos.test/llm/llm-test-key/2026/1/27',
         ]);
 
+        JournalLlmAccessLog::factory()->create([
+            'journal_id' => $journal->id,
+            'action' => LlmAccessAction::WRITE,
+            'requested_year' => null,
+            'requested_month' => null,
+            'requested_day' => null,
+            'request_url' => 'https://journalos.test/llm/llm-test-key/mcp#mcp:update_entry',
+        ]);
+
         $response = $this->actingAs($user)->get('/journals/' . $journal->slug . '/settings/llm/logs');
 
         $response->assertOk();
         $response->assertSeeText('2026-01-27');
+        $response->assertSeeText('Read');
+        $response->assertSeeText('Write');
+        $response->assertSeeText('Schema');
         $response->assertSeeText('https://journalos.test/llm/llm-test-key/2026/1/27');
     }
 

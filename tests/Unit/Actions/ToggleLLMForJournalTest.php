@@ -1,10 +1,11 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Unit\Actions;
 
 use App\Actions\ToggleLLMForJournal;
+use App\Enums\LlmAccessMode;
 use App\Jobs\LogUserAction;
 use App\Jobs\UpdateUserLastActivityDate;
 use App\Models\Journal;
@@ -43,6 +44,7 @@ final class ToggleLLMForJournalTest extends TestCase
         )->execute();
 
         $this->assertTrue($updatedJournal->has_llm_access);
+        $this->assertSame(LlmAccessMode::READ, $updatedJournal->llm_access_mode);
         $this->assertNotNull($updatedJournal->llm_access_key);
         $this->assertSame(64, mb_strlen($updatedJournal->llm_access_key));
 
@@ -54,7 +56,7 @@ final class ToggleLLMForJournalTest extends TestCase
         Queue::assertPushedOn(
             queue: 'low',
             job: LogUserAction::class,
-            callback: fn (LogUserAction $job) => (
+            callback: fn(LogUserAction $job) => (
                 $job->action === 'journal_llm_visibility_toggled'
                 && $job->user->is($user)
                 && $job->journal?->is($journal)
@@ -64,7 +66,7 @@ final class ToggleLLMForJournalTest extends TestCase
         Queue::assertPushedOn(
             queue: 'low',
             job: UpdateUserLastActivityDate::class,
-            callback: fn (UpdateUserLastActivityDate $job) => $job->user->is($user),
+            callback: fn(UpdateUserLastActivityDate $job) => $job->user->is($user),
         );
     }
 
@@ -84,6 +86,7 @@ final class ToggleLLMForJournalTest extends TestCase
         )->execute();
 
         $this->assertFalse($updatedJournal->has_llm_access);
+        $this->assertSame(LlmAccessMode::NONE, $updatedJournal->llm_access_mode);
         $this->assertNull($updatedJournal->llm_access_key);
 
         $this->assertDatabaseHas('journals', [

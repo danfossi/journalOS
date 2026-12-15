@@ -1,20 +1,24 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Journals\Settings;
 
-use App\Actions\ToggleLLMForJournal;
+use App\Actions\UpdateJournalLlmAccess;
+use App\Enums\LlmAccessMode;
 use App\Http\Controllers\Controller;
+use App\Models\Journal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 final class JournalLLMSettingsController extends Controller
 {
     public function show(Request $request): View
     {
+        /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
         $accessLogs = $journal
             ->llmAccessLogs()
@@ -31,18 +35,20 @@ final class JournalLLMSettingsController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
 
         $validated = $request->validate([
-            'has_llm_access' => ['required', 'boolean'],
+            'llm_access_mode' => ['required', 'string', Rule::enum(LlmAccessMode::class)],
         ]);
 
-        $newValue = (bool) $validated['has_llm_access'];
+        $newMode = LlmAccessMode::from($validated['llm_access_mode']);
 
-        if ($journal->has_llm_access !== $newValue) {
-            $action = new ToggleLLMForJournal(
+        if ($journal->llmAccessMode() !== $newMode) {
+            $action = new UpdateJournalLlmAccess(
                 user: Auth::user(),
                 journal: $journal,
+                mode: $newMode,
             );
             $journal = $action->execute();
         }

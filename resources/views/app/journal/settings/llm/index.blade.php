@@ -31,17 +31,18 @@
           </x-slot>
 
           <x-slot:description>
-            {{ __('You can access your account with an LLM like ChatGPT or Claude. Basically, if you activate it, we will give you a link that will let you query a specific day or a month and get in return an LLM-friendly response. With that you will be able to get stats or whatever you want with it. This URL is quite secure, but we strongly suggest that you keep it private and be very careful with it as it can access, in read mode, all your data.') }}
+            {{ __('You can connect your journal to an LLM like ChatGPT or Claude via HTTP endpoints or MCP. Choose read-only mode to query entries in Markdown, or read and write mode to also let the LLM create and update notes and modules. Keep your access key private.') }}
           </x-slot>
 
           <x-form method="put" x-target="llm-access-form llm-access-key notifications" x-target.back="llm-access-form llm-access-key" id="llm-access-form" :action="route('journal.settings.llm.update', ['slug' => $journal->slug])">
             <div class="grid grid-cols-3 items-center rounded-t-lg border-b border-gray-200 p-3 last:rounded-b-lg hover:bg-blue-50 dark:border-gray-700 dark:hover:bg-gray-800">
-              <p class="col-span-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Allow LLM access') }}</p>
+              <p class="col-span-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('LLM access mode') }}</p>
               <div class="col-span-1 w-full justify-self-end">
-                <x-select id="has_llm_access" name="has_llm_access" :options="[
-                  1 => __('Yes'),
-                  0 => __('No'),
-                ]" :selected="old('has_llm_access', $journal->has_llm_access ? 1 : 0)" required :error="$errors->get('has_llm_access')" />
+                <x-select id="llm_access_mode" name="llm_access_mode" :options="[
+                  \App\Enums\LlmAccessMode::NONE->value => __('Disabled'),
+                  \App\Enums\LlmAccessMode::READ->value => __('Read-only'),
+                  \App\Enums\LlmAccessMode::READ_WRITE->value => __('Read and write'),
+                ]" :selected="old('llm_access_mode', $journal->llmAccessMode()->value)" required :error="$errors->get('llm_access_mode')" />
               </div>
             </div>
 
@@ -53,14 +54,23 @@
         </x-box>
 
         <div id="llm-access-key">
-          @if ($journal->has_llm_access && $journal->llm_access_key)
+          @if ($journal->canLlmRead() && $journal->llm_access_key)
+            @php
+              $llmBaseUrl = url('/llm');
+              $llmInstructionsUrl = route('llm.journal.schema', ['accessKey' => $journal->llm_access_key]);
+              $llmMcpUrl = route('llm.mcp', ['accessKey' => $journal->llm_access_key]);
+            @endphp
             <x-box padding="p-0">
               <x-slot:title>
                 {{ __('Access key') }}
               </x-slot>
 
               <x-slot:description>
-                {{ __('Keep this key private. Anyone with it can access your data in read-only mode.') }}
+                @if ($journal->canLlmWrite())
+                  {{ __('Keep this key private. Anyone with it can read and modify your journal entries.') }}
+                @else
+                  {{ __('Keep this key private. Anyone with it can access your data in read-only mode.') }}
+                @endif
               </x-slot>
 
               <div class="flex items-center gap-x-2 p-4" x-data="{
@@ -80,18 +90,84 @@
                 },
               }">
                 <code class="flex-1 break-all">{{ $journal->llm_access_key }}</code>
-                <button @click="copyToClipboard()" class="inline-flex items-center rounded-md border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-50 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none dark:border-green-700 dark:bg-gray-900 dark:text-green-300 dark:hover:bg-gray-800">
+                <button type="button" @click="copyToClipboard()" class="inline-flex items-center rounded-md border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-50 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none dark:border-green-700 dark:bg-gray-900 dark:text-green-300 dark:hover:bg-gray-800">
                   <x-phosphor-check x-show="copied" class="mr-1 h-4 w-4" />
                   <x-phosphor-copy x-show="!copied" class="mr-1 h-4 w-4" />
                   <span x-text="copied ? '{{ __('Copied') }}' : '{{ __('Copy') }}'"></span>
                 </button>
               </div>
-              <div class="border-t border-gray-200 dark:border-gray-700 p-4">
-                <p class="mb-2">{{ __('Access your journal entries by using the following URL structure:') }}</p>
 
-                <ul>
-                  <li class="border border-gray-200 dark:border-gray-700 rounded-lg p-2 text-center">{{ config('app.url') }}/llm/{accessKey}/{year}/{month}/{day}</li>
+              <div class="border-t border-gray-200 p-4 dark:border-gray-700">
+                <p class="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('LLM instructions URL') }}</p>
+                <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">{{ __('Share this URL with your LLM so it immediately discovers your access mode, read/write endpoints, MCP tools, and allowed module values.') }}</p>
+                <div class="flex items-center gap-x-2" x-data="{
+                  copied: false,
+                  copyGuideUrl() {
+                    const el = document.createElement('textarea')
+                    el.value = '{{ $llmInstructionsUrl }}'
+                    document.body.appendChild(el)
+                    el.select()
+                    document.execCommand('copy')
+                    document.body.removeChild(el)
+
+                    this.copied = true
+                    setTimeout(() => {
+                      this.copied = false
+                    }, 2000)
+                  },
+                }">
+                  <code class="flex-1 rounded-lg border border-gray-200 p-2 text-xs break-all dark:border-gray-700">{{ $llmInstructionsUrl }}</code>
+                  <button type="button" @click="copyGuideUrl()" class="inline-flex items-center rounded-md border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-50 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none dark:border-green-700 dark:bg-gray-900 dark:text-green-300 dark:hover:bg-gray-800">
+                    <x-phosphor-check x-show="copied" class="mr-1 h-4 w-4" />
+                    <x-phosphor-copy x-show="!copied" class="mr-1 h-4 w-4" />
+                    <span x-text="copied ? '{{ __('Copied') }}' : '{{ __('Copy') }}'"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="border-t border-gray-200 p-4 dark:border-gray-700">
+                <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('MCP endpoint (Streamable HTTP)') }}</p>
+                <div class="flex items-center gap-x-2" x-data="{
+                  copied: false,
+                  copyMcpUrl() {
+                    const el = document.createElement('textarea')
+                    el.value = '{{ $llmMcpUrl }}'
+                    document.body.appendChild(el)
+                    el.select()
+                    document.execCommand('copy')
+                    document.body.removeChild(el)
+
+                    this.copied = true
+                    setTimeout(() => {
+                      this.copied = false
+                    }, 2000)
+                  },
+                }">
+                  <code class="flex-1 rounded-lg border border-gray-200 p-2 text-xs break-all dark:border-gray-700">{{ $llmMcpUrl }}</code>
+                  <button type="button" @click="copyMcpUrl()" class="inline-flex items-center rounded-md border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-50 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none dark:border-green-700 dark:bg-gray-900 dark:text-green-300 dark:hover:bg-gray-800">
+                    <x-phosphor-check x-show="copied" class="mr-1 h-4 w-4" />
+                    <x-phosphor-copy x-show="!copied" class="mr-1 h-4 w-4" />
+                    <span x-text="copied ? '{{ __('Copied') }}' : '{{ __('Copy') }}'"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="border-t border-gray-200 p-4 dark:border-gray-700">
+                <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Access your journal entries by using the following URL structure:') }}</p>
+
+                <ul class="space-y-2 font-mono text-xs">
+                  <li class="rounded-lg border border-gray-200 p-2 break-all dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}</li>
+                  <li class="rounded-lg border border-gray-200 p-2 break-all dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</li>
+                  @if ($journal->canLlmWrite())
+                    <li class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 break-all dark:border-amber-800 dark:bg-amber-950/30">PUT {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</li>
+                    <li class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 break-all dark:border-amber-800 dark:bg-amber-950/30">PUT {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/notes</li>
+                    <li class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 break-all dark:border-amber-800 dark:bg-amber-950/30">PUT {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/modules/{module}</li>
+                  @endif
                 </ul>
+
+                <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                  <x-link href="{{ route('marketing.docs.concepts.llm') }}" target="_blank">{{ __('Read the full LLM & MCP documentation') }}</x-link>
+                </p>
               </div>
             </x-box>
           @endif
@@ -109,20 +185,32 @@
 
             @forelse ($accessLogs as $log)
               @php
-                $requestedDate = sprintf('%04d', $log->requested_year);
-                if ($log->requested_month !== null) {
-                  $requestedDate .= '-' . sprintf('%02d', $log->requested_month);
+                if ($log->requested_year !== null) {
+                  $requestedDate = sprintf('%04d', $log->requested_year);
+                  if ($log->requested_month !== null) {
+                    $requestedDate .= '-' . sprintf('%02d', $log->requested_month);
+                  }
+                  if ($log->requested_day !== null) {
+                    $requestedDate .= '-' . sprintf('%02d', $log->requested_day);
+                  }
+                } else {
+                  $requestedDate = __('Schema');
                 }
-                if ($log->requested_day !== null) {
-                  $requestedDate .= '-' . sprintf('%02d', $log->requested_day);
-                }
+                $isWrite = $log->action === \App\Enums\LlmAccessAction::WRITE;
               @endphp
 
               <div class="flex items-center justify-between border-b border-gray-200 p-3 text-sm first:rounded-t-lg last:rounded-b-lg last:border-b-0 hover:bg-blue-50 dark:border-gray-700 dark:hover:bg-gray-800">
                 <div class="flex items-center gap-3">
                   <x-phosphor-pulse class="size-3 min-w-3 text-zinc-600 dark:text-zinc-400" />
                   <div class="flex flex-col gap-y-2">
-                    <p class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ $requestedDate }}</p>
+                    <div class="flex items-center gap-2">
+                      @if ($isWrite)
+                        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200">{{ __('Write') }}</span>
+                      @else
+                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __('Read') }}</span>
+                      @endif
+                      <p class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ $requestedDate }}</p>
+                    </div>
                     <p class="font-mono text-xs break-all">{{ $log->request_url }}</p>
                   </div>
                 </div>

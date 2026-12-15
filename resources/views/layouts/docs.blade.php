@@ -46,6 +46,9 @@
               <div>
                 <a href="{{ route('marketing.docs.concepts.modules') }}" class="{{ request()->routeIs('marketing.docs.concepts.modules') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">Modules</a>
               </div>
+              <div>
+                <a href="{{ route('marketing.docs.concepts.llm') }}" class="{{ request()->routeIs('marketing.docs.concepts.llm') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">LLM access &amp; MCP</a>
+              </div>
             </div>
           </div>
 

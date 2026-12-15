@@ -1,0 +1,214 @@
+<?php
+
+/**
+ * @var array<string, array{
+ *   label: string,
+ *   required: array<int, string>,
+ *   aliases: array<string, string>,
+ *   fields: array<string, array{
+ *     type: string,
+ *     values?: array<int, string>,
+ *     max?: int,
+ *     description: string
+ *   }>
+ * }> $modules
+ * @var array<int, string> $bookStatuses
+ */
+?>
+
+@php
+  $llmBaseUrl = url('/llm');
+@endphp
+
+<x-marketing-docs-layout :breadcrumbItems="[
+  ['label' => 'Home', 'route' => route('marketing.index')],
+  ['label' => 'Documentation', 'route' => route('marketing.docs.api.index')],
+  ['label' => 'LLM access & MCP'],
+]">
+  <div class="py-16">
+    <x-marketing.docs.h1 title="LLM access &amp; MCP" />
+
+    <x-marketing.docs.table-of-content :items="[
+      ['id' => 'access-modes', 'title' => 'Access modes & authentication'],
+      ['id' => 'live-discovery', 'title' => 'Live self-describing guide'],
+      ['id' => 'mcp', 'title' => 'MCP (Streamable HTTP)'],
+      ['id' => 'http-endpoints', 'title' => 'Direct HTTP endpoints (Read & Write)'],
+      ['id' => 'modules', 'title' => 'Writable modules & allowed values'],
+    ]" />
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <p class="mb-3">
+        {{ config('app.name') }} lets you connect any LLM (ChatGPT, Claude, Cursor, n8n, or custom agents) to a single journal in either
+        <strong>read-only</strong>
+        or
+        <strong>read and write</strong>
+        mode, via both
+        <strong>MCP (Streamable HTTP)</strong>
+        and
+        <strong>stateless HTTP endpoints</strong>
+        .
+      </p>
+      <p class="text-sm text-gray-600 dark:text-gray-300">
+        Enable LLM access in
+        <strong>Journal Settings &rarr; LLM access</strong>
+        to get your journal-scoped 64-character
+        <code>{accessKey}</code>
+        . Every read and write request is logged in Access history.
+      </p>
+    </div>
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <x-marketing.docs.h2 id="access-modes" title="Access modes &amp; authentication" />
+      <ul class="mb-4 list-disc space-y-2 pl-5 text-sm">
+        <li>
+          <code>none</code>
+          (Disabled): LLM access is off, key is cleared, all endpoints return
+          <code>404</code>
+          .
+        </li>
+        <li>
+          <code>read</code>
+          (Read-only): LLMs can fetch the schema, read entries in Markdown, and call read-only MCP tools. Write requests return
+          <code>403</code>
+          .
+        </li>
+        <li>
+          <code>read_write</code>
+          (Read and write): LLMs can read, create, update, append, and reset notes, all 20 modules, and reading books. Switching between
+          <code>read</code>
+          and
+          <code>read_write</code>
+          keeps the same key.
+        </li>
+      </ul>
+      <p class="text-sm text-gray-600 dark:text-gray-300">
+        All LLM endpoints are stateless (no cookies, no CSRF token, rate limit 60 req/min). If the journal disables editing past entries (
+        <code>can_edit_past = false</code>
+        ), writes to dates older than 7 days return
+        <code>403</code>
+        .
+      </p>
+    </div>
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <x-marketing.docs.h2 id="live-discovery" title="Live self-describing guide" />
+      <p class="mb-4 text-sm">
+        Point any LLM to the root URL below to fetch a live, self-contained Markdown manual describing the journal's current access mode, active layout modules, endpoints, JSON examples, and allowed values (send
+        <code>Accept: application/json</code>
+        for structured JSON):
+      </p>
+      <x-marketing.docs.code title="Live journal schema &amp; instructions" verb="GET" verbClass="text-green-700">{{ $llmBaseUrl }}/{accessKey}</x-marketing.docs.code>
+    </div>
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <x-marketing.docs.h2 id="mcp" title="MCP (Streamable HTTP)" />
+      <p class="mb-4 text-sm">
+        Connect MCP-compatible clients (Claude Desktop, Claude Code, Cursor, ChatGPT MCP) to the Streamable HTTP JSON-RPC 2.0 endpoint:
+      </p>
+      <div class="mb-4">
+        <x-marketing.docs.code title="MCP endpoint" verb="POST" verbClass="text-blue-700">{{ $llmBaseUrl }}/{accessKey}/mcp</x-marketing.docs.code>
+      </div>
+
+      <pre class="mb-6 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-4 font-mono text-xs dark:border-gray-700 dark:bg-gray-800">{
+  "mcpServers": {
+    "journalos": {
+      "type": "http",
+      "url": "{{ $llmBaseUrl }}/{accessKey}/mcp"
+    }
+  }
+}</pre>
+
+      <p class="mb-2 text-sm font-semibold">Read tools (always available when enabled)</p>
+      <ul class="mb-4 list-disc space-y-1 pl-5 text-sm">
+        <li><code>get_journal_schema</code> — journal capabilities, active modules, endpoints, and allowed values</li>
+        <li><code>get_entry</code> — read one day (`year`, `month`, `day`) as Markdown</li>
+        <li><code>get_entries</code> — read a full year (`year`) or month (`year`, `month`) as Markdown</li>
+      </ul>
+
+      <p class="mb-2 text-sm font-semibold">Write tools (exposed only in `read_write` mode)</p>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li><code>update_entry</code> — create or update `notes`, `append_notes`, `reset_notes`, `modules`, `reset_modules`, `add_books`, `remove_books`</li>
+        <li><code>update_notes</code> — write or append notes (`year`, `month`, `day`, `notes`, optional `append`)</li>
+        <li><code>reset_notes</code> — clear notes for a date</li>
+        <li><code>update_module</code> — update one module (`year`, `month`, `day`, `module`, `data`)</li>
+        <li><code>reset_module</code> — clear one module (`year`, `month`, `day`, `module`)</li>
+        <li><code>manage_reading_books</code> — add (`add_books`) or remove (`remove_books`) books on a date</li>
+      </ul>
+    </div>
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <x-marketing.docs.h2 id="http-endpoints" title="Direct HTTP endpoints (Read &amp; Write)" />
+
+      <div class="mb-6 space-y-2 font-mono text-xs">
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}/{month}</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/notes</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/modules/{module}</div>
+      </div>
+
+      <p class="mb-2 text-sm">
+        Write endpoints automatically create the day's entry if missing, validate atomically, and return JSON (<code>{"data": {...}, "markdown": "..."}</code>) by default or Markdown when <code>Accept: text/markdown</code> is sent. You can also send raw <code>Content-Type: text/markdown</code> directly to write notes (use <code>?append=1</code> to append).
+      </p>
+
+      <pre class="overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-4 font-mono text-xs dark:border-gray-700 dark:bg-gray-800">curl -X PUT "{{ $llmBaseUrl }}/{accessKey}/2026/1/27" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "notes": "Productive day working remotely.",
+    "append_notes": false,
+    "modules": {
+      "sleep": { "bedtime": "23:00", "wake_up_time": "07:15" },
+      "mood": { "mood": "great" },
+      "work": { "worked": "yes", "work_mode": "remote", "work_load": "medium" }
+    },
+    "reset_modules": ["travel"],
+    "add_books": [{ "name": "Dune", "status": "continued" }]
+  }'</pre>
+    </div>
+
+    <div>
+      <x-marketing.docs.h2 id="modules" title="Writable modules &amp; allowed values" />
+      <p class="mb-4 text-sm text-gray-600 dark:text-gray-300">
+        Both <code>snake_case</code> and <code>kebab-case</code> module names are accepted. Boolean <code>true</code>/<code>false</code> values are automatically normalized to <code>"yes"</code>/<code>"no"</code> on yes/no fields.
+      </p>
+
+      <div class="space-y-4">
+        @foreach ($modules as $moduleKey => $module)
+          <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+            <h3 class="mb-2 font-mono text-sm font-semibold">
+              {{ $moduleKey }}
+              <span class="font-sans font-normal text-gray-500 dark:text-gray-400">&mdash; {{ $module['label'] }}</span>
+            </h3>
+            <ul class="space-y-1 text-xs">
+              @foreach ($module['fields'] as $fieldName => $field)
+                <li>
+                  <code class="font-semibold">{{ $fieldName }}</code>
+                  ({{ $field['type'] }}@if (in_array($fieldName, $module['required'], true)), required @endif):
+                  {{ $field['description'] }}
+                  @if (! empty($field['values']))
+                    <span class="text-gray-600 dark:text-gray-300">
+                      Values:
+                      @foreach ($field['values'] as $val)
+                        <code>{{ $val }}</code>@if (! $loop->last), @endif
+                      @endforeach
+                    </span>
+                  @endif
+                </li>
+              @endforeach
+              @if ($moduleKey === 'reading')
+                <li>
+                  <code class="font-semibold">add_books</code> / <code class="font-semibold">remove_books</code>:
+                  book titles or <code>{"name", "status"}</code> with status:
+                  @foreach ($bookStatuses as $status)
+                    <code>{{ $status }}</code>@if (! $loop->last), @endif
+                  @endforeach
+                </li>
+              @endif
+            </ul>
+          </div>
+        @endforeach
+      </div>
+    </div>
+  </div>
+</x-marketing-docs-layout>

@@ -1,10 +1,11 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
 use App\Actions\GenerateJournalAvatar;
+use App\Enums\LlmAccessMode;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $slug
  * @property bool $can_edit_past
  * @property bool $has_llm_access
+ * @property LlmAccessMode|null $llm_access_mode
  * @property string|null $llm_access_key
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
@@ -49,6 +51,7 @@ final class Journal extends Model
         'slug',
         'can_edit_past',
         'has_llm_access',
+        'llm_access_mode',
         'llm_access_key',
     ];
 
@@ -64,6 +67,7 @@ final class Journal extends Model
             'slug' => 'encrypted',
             'can_edit_past' => 'boolean',
             'has_llm_access' => 'boolean',
+            'llm_access_mode' => LlmAccessMode::class,
         ];
     }
 
@@ -113,5 +117,37 @@ final class Journal extends Model
     public function avatar(): string
     {
         return new GenerateJournalAvatar($this->id . '-' . $this->name)->execute();
+    }
+
+    /**
+     * Get the effective LLM access mode for the journal.
+     */
+    public function llmAccessMode(): LlmAccessMode
+    {
+        if (!$this->has_llm_access) {
+            return LlmAccessMode::NONE;
+        }
+
+        if ($this->llm_access_mode instanceof LlmAccessMode && $this->llm_access_mode !== LlmAccessMode::NONE) {
+            return $this->llm_access_mode;
+        }
+
+        return LlmAccessMode::READ;
+    }
+
+    /**
+     * Determine if LLMs can read entries from this journal.
+     */
+    public function canLlmRead(): bool
+    {
+        return $this->llmAccessMode()->canRead();
+    }
+
+    /**
+     * Determine if LLMs can write entries to this journal.
+     */
+    public function canLlmWrite(): bool
+    {
+        return $this->llmAccessMode()->canWrite();
     }
 }

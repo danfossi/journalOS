@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Enums\LlmAccessMode;
 use App\Helpers\TextSanitizer;
 use App\Jobs\LogUserAction;
 use App\Jobs\UpdateUserLastActivityDate;
@@ -57,6 +58,7 @@ final class CreateJournal
             'user_id' => $this->user->id,
             'name' => $this->name,
             'has_llm_access' => false,
+            'llm_access_mode' => LlmAccessMode::NONE,
             'llm_access_key' => null,
         ]);
     }

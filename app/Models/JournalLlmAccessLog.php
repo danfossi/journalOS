@@ -1,9 +1,10 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\LlmAccessAction;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property int $id
  * @property int $journal_id
- * @property int $requested_year
+ * @property LlmAccessAction $action
+ * @property int|null $requested_year
  * @property int|null $requested_month
  * @property int|null $requested_day
  * @property string $request_url
@@ -40,6 +42,7 @@ final class JournalLlmAccessLog extends Model
      */
     protected $fillable = [
         'journal_id',
+        'action',
         'requested_year',
         'requested_month',
         'requested_day',
@@ -54,6 +57,7 @@ final class JournalLlmAccessLog extends Model
     protected function casts(): array
     {
         return [
+            'action' => LlmAccessAction::class,
             'request_url' => 'encrypted',
         ];
     }

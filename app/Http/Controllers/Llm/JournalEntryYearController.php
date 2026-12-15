@@ -1,11 +1,12 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Controllers\Llm;
 
 use App\Actions\GetJournalEntriesMarkdownForLLM;
 use App\Actions\LogJournalLlmAccess;
+use App\Enums\LlmAccessAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ final class JournalEntryYearController extends Controller
             year: (int) $year,
             month: null,
             day: null,
+            action: LlmAccessAction::READ,
         )->execute();
 
         try {
