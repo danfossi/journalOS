@@ -2,7 +2,7 @@
 
 Welcome, fellow journal whisperer. This folder is the front door for contributors who want to ship features without shipping chaos.
 
-Start here: [Coding guidelines](coding-guidelines.md) for how we like to build.
+Start here: [Coding guidelines](coding-guidelines.md) for how we like to build, and [LLM Access Guide (HTTP & MCP)](llm-access.md) for connecting LLMs in read-only or read/write mode.
 
 ## Architecture in 60 seconds
 
@@ -39,7 +39,7 @@ No heavyweight JS framework by design. The goal: fast pages, simple mental model
 - `database/` — migrations, factories, seeders.
 - `public/` — front controller and public assets.
 - `resources/` — Blade views, CSS, front-end assets.
-- `routes/` — route files for web, API, auth, marketing, console.
+- `routes/` — route files for web, API, LLM (HTTP & MCP), auth, marketing, console.
 - `tests/` — PHPUnit tests (controllers in `tests/Feature/Controllers`).
 - `docs/` — you are here. Keep it tidy.
 

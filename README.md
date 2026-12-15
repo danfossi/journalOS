@@ -93,7 +93,7 @@ JournalOS is not for:
   </details>
 
 - Ability to prevent editing older journal entries
-- Access data with the LLM of your chcoice through a friendly URL
+- Read and write journal entries with the LLM of your choice via stateless HTTP endpoints or MCP (Streamable HTTP) — see the [LLM access guide](docs/llm-access.md)
 - Fully translated in English and French
 
 ### Core principles

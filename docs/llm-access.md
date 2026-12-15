@@ -1,0 +1,336 @@
+# JournalOS LLM Access Guide (HTTP & MCP)
+
+> **For LLMs and Agents:** This document contains everything needed to read and write entries in a JournalOS journal using either **MCP (Streamable HTTP)** or **direct HTTP endpoints**. Replace `{BASE_URL}` with the JournalOS instance URL (for example `https://journalos.example.com`) and `{ACCESS_KEY}` with the journal's 64-character LLM access key.
+
+## 1. Access Modes & Authentication
+
+Each journal has its own scoped LLM access setting under **Journal Settings → LLM access** (`/journals/{slug}/settings/llm`):
+
+| Mode | Value | Read | Write | Key behavior |
+| --- | --- | --- | --- | --- |
+| **Disabled** | `none` | No (`404`) | No (`404`) | Key is cleared |
+| **Read-only** | `read` | Yes | No (`403` on HTTP, error on MCP) | 64-char random key |
+| **Read and write** | `read_write` | Yes | Yes | Same key preserved when switching between `read` and `read_write` |
+
+### Key rules for LLMs
+
+- **Stateless auth:** The `{ACCESS_KEY}` in the URL path authenticates the request directly. No cookies, no session, no `Authorization` header, and **no CSRF token** are required.
+- **Scoped to one journal:** The key only grants access to the journal it belongs to — never other journals or account-level settings.
+- **Rate limit:** `60` requests per minute per client across `/llm/{ACCESS_KEY}/*`.
+- **Past-entry protection:** If the journal has `can_edit_past = false`, writing to dates older than **7 days** is rejected with HTTP `403` (or MCP `isError: true`) without creating an entry.
+- **Audit trail:** Every read and write operation (both HTTP and MCP) is logged in **Access history** with a `Read` or `Write` badge and timestamp.
+- **Live discovery:** Always start by fetching `GET {BASE_URL}/llm/{ACCESS_KEY}` (or calling MCP tool `get_journal_schema`) to check the journal's current `access_mode`, `can_edit_past`, and active layout modules.
+
+---
+
+## 2. Option A — MCP (Streamable HTTP)
+
+Use this option with **Claude Desktop**, **Claude Code**, **Cursor**, **ChatGPT MCP**, or any MCP client supporting **Streamable HTTP (JSON-RPC 2.0)**.
+
+### Endpoint
+
+```text
+{BASE_URL}/llm/{ACCESS_KEY}/mcp
+```
+
+- `POST`: JSON-RPC 2.0 requests and notifications (`Content-Type: application/json`)
+- `GET`: returns `405 Method Not Allowed` (stateless server, no standalone SSE stream)
+- `DELETE`: returns `204 No Content`
+- Supported MCP protocol versions: `2025-11-25`, `2025-06-18` (default), `2025-03-26`, `2024-11-05`
+
+### Client Configuration Example
+
+```json
+{
+  "mcpServers": {
+    "journalos": {
+      "type": "http",
+      "url": "{BASE_URL}/llm/{ACCESS_KEY}/mcp"
+    }
+  }
+}
+```
+
+### Available MCP Tools
+
+Read tools are always listed when LLM access is enabled (`read` or `read_write`). Write tools are listed and executable **only** when the journal is in `read_write` mode.
+
+| Tool | Permission | Required args | Optional args | Description |
+| --- | --- | --- | --- | --- |
+| `get_journal_schema` | Read | *(none)* | *(none)* | Returns journal metadata, `access_mode`, `can_edit_past`, active layout modules, endpoints, and allowed module values |
+| `get_entry` | Read | `year`, `month`, `day` | *(none)* | Reads a single day's entry as Markdown |
+| `get_entries` | Read | `year` | `month` | Reads all entries for a full year or a single month as Markdown |
+| `update_entry` | Write | `year`, `month`, `day` | `notes`, `append_notes`, `reset_notes`, `modules`, `reset_modules`, `add_books`, `remove_books` | Creates or updates notes, multiple modules, resets, and books atomically; returns updated Markdown |
+| `update_notes` | Write | `year`, `month`, `day`, `notes` | `append` (bool) | Writes or appends notes for a date; returns updated Markdown |
+| `reset_notes` | Write | `year`, `month`, `day` | *(none)* | Clears notes for a date |
+| `update_module` | Write | `year`, `month`, `day`, `module`, `data` | *(none)* | Updates one module (see Section 4 for `module` keys and `data` fields) |
+| `reset_module` | Write | `year`, `month`, `day`, `module` | *(none)* | Clears all data for one module on a date |
+| `manage_reading_books` | Write | `year`, `month`, `day` | `add_books`, `remove_books` | Adds and/or removes books logged on a date |
+
+### Raw JSON-RPC 2.0 Examples
+
+**1. Initialize**
+
+```bash
+curl -sS -X POST "{BASE_URL}/llm/{ACCESS_KEY}/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {},
+      "clientInfo": { "name": "my-agent", "version": "1.0.0" }
+    }
+  }'
+```
+
+**2. Acknowledge initialization (notification — returns HTTP `202`)**
+
+```bash
+curl -i -X POST "{BASE_URL}/llm/{ACCESS_KEY}/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+```
+
+**3. List tools**
+
+```bash
+curl -sS -X POST "{BASE_URL}/llm/{ACCESS_KEY}/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+**4. Call `update_entry`**
+
+```bash
+curl -sS -X POST "{BASE_URL}/llm/{ACCESS_KEY}/mcp" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "update_entry",
+      "arguments": {
+        "year": 2026,
+        "month": 1,
+        "day": 27,
+        "notes": "Shipped the new release and took a walk.",
+        "modules": {
+          "mood": { "mood": "great" },
+          "sleep": { "bedtime": "23:15", "wake_up_time": "07:00" }
+        }
+      }
+    }
+  }'
+```
+
+---
+
+## 3. Option B — Direct HTTP Endpoints
+
+Use this option with `curl`, ChatGPT Custom Actions, n8n, scripts, or any HTTP-capable agent.
+
+### Endpoint Summary
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/llm/{ACCESS_KEY}` | Read | Live journal schema & guide (Markdown by default, JSON with `Accept: application/json`) |
+| `GET` | `/llm/{ACCESS_KEY}/{year}` | Read | Read all entries in a year (Markdown) |
+| `GET` | `/llm/{ACCESS_KEY}/{year}/{month}` | Read | Read all entries in a month (Markdown) |
+| `GET` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}` | Read | Read a single day entry (Markdown) |
+| `PUT` / `POST` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}` | Write | Create or update full entry (notes, modules, resets, books) |
+| `PUT` / `POST` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/notes` | Write | Write or append notes (JSON or raw `text/markdown`) |
+| `DELETE` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/notes` | Write | Clear notes for that day |
+| `PUT` / `POST` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/modules/{module}` | Write | Update one module (`snake_case` or `kebab-case`) |
+| `DELETE` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/modules/{module}` | Write | Reset one module for that day |
+
+### Reading Examples
+
+```bash
+# Live self-describing guide (Markdown)
+curl -sS "{BASE_URL}/llm/{ACCESS_KEY}"
+
+# Live schema (JSON)
+curl -sS -H "Accept: application/json" "{BASE_URL}/llm/{ACCESS_KEY}"
+
+# Read one day / month / year (Markdown)
+curl -sS "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27"
+curl -sS "{BASE_URL}/llm/{ACCESS_KEY}/2026/1"
+curl -sS "{BASE_URL}/llm/{ACCESS_KEY}/2026"
+```
+
+### Writing Examples
+
+All write endpoints:
+- Accept both `PUT` and `POST`.
+- Automatically create the day's entry (with the journal's active layout) if it does not exist yet.
+- Validate all fields upfront and execute inside a database transaction (if any field fails validation, nothing is written).
+- Return HTTP `200` with `{"data": { ...JournalEntryResource... }, "markdown": "..."}` by default. Pass `Accept: text/markdown` to receive only `text/markdown; charset=UTF-8`.
+
+**Full day update (JSON)**
+
+```bash
+curl -sS -X PUT "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "notes": "Productive day working remotely.",
+    "append_notes": false,
+    "modules": {
+      "sleep": { "bedtime": "23:00", "wake_up_time": "07:15" },
+      "mood": { "mood": "great" },
+      "energy": { "energy": "high" },
+      "work": { "worked": "yes", "work_mode": "remote", "work_load": "medium" },
+      "reading": {
+        "did_read_today": "yes",
+        "reading_amount": "one solid session",
+        "add_books": [{ "name": "Dune", "status": "continued" }]
+      }
+    },
+    "reset_modules": ["travel"]
+  }'
+```
+
+**Append to existing notes (JSON)**
+
+```bash
+curl -sS -X POST "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27/notes" \
+  -H "Content-Type: application/json" \
+  -d '{"notes": "Evening update: finished chapter 5.", "append": true}'
+```
+
+**Write or append notes as raw Markdown**
+
+```bash
+curl -sS -X PUT "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27/notes?append=1" \
+  -H "Content-Type: text/markdown" \
+  -H "Accept: text/markdown" \
+  --data-binary "Raw markdown paragraph appended to today's notes."
+```
+
+**Update or reset a single module**
+
+```bash
+# Both snake_case (day_type) and kebab-case (day-type) work in the URL
+curl -sS -X PUT "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27/modules/day-type" \
+  -H "Content-Type: application/json" \
+  -d '{"day_type": "workday"}'
+
+curl -sS -X DELETE "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27/modules/day-type"
+```
+
+### HTTP Status Codes
+
+| Status | Meaning |
+| --- | --- |
+| `200 OK` | Request succeeded |
+| `403 Forbidden` | Journal is in `read` mode (writes disabled) OR `can_edit_past` is `false` and the date is older than 7 days |
+| `404 Not Found` | Invalid access key, LLM access disabled (`none`), invalid date, unknown module path, or no entry found on `GET` |
+| `422 Unprocessable Content` | Validation failed — JSON response lists exact field errors and allowed values |
+| `429 Too Many Requests` | Exceeded 60 requests/minute rate limit |
+
+---
+
+## 4. Complete Module Reference (All 20 Modules)
+
+Notes:
+- Unless marked **(required)**, at least one field must be provided for the module.
+- For `yes` / `no` fields, JSON booleans `true` / `false` are automatically normalized to `"yes"` / `"no"`.
+- Module keys accept both `snake_case` and `kebab-case` (e.g. `physical_activity` or `physical-activity`).
+
+### `sleep`
+- `bedtime`: 24-hour `HH:MM` (e.g. `"23:00"`)
+- `wake_up_time`: 24-hour `HH:MM` (e.g. `"07:15"`)
+
+### `work`
+- `worked`: `"yes"`, `"no"`
+- `work_mode`: `"remote"`, `"on-site"`, `"hybrid"`
+- `work_load`: `"light"`, `"medium"`, `"heavy"`
+- `work_procrastinated`: `"yes"`, `"no"`
+
+### `travel`
+- `has_traveled` *(alias: `has_traveled_today`)*: `"yes"`, `"no"`
+- `travel_modes` *(alias: `travel_mode`)*: non-empty array of `"car"`, `"plane"`, `"train"`, `"bike"`, `"bus"`, `"walk"`, `"boat"`, `"other"`
+
+### `weather`
+- `condition`: `"sunny"`, `"cloudy"`, `"rain"`, `"snow"`, `"mixed"`
+- `temperature_range`: `"very_cold"`, `"cold"`, `"mild"`, `"warm"`, `"hot"`
+- `precipitation`: `"none"`, `"light"`, `"heavy"`
+- `daylight`: `"very_short"`, `"normal"`, `"very_long"`
+
+### `weather_influence`
+- `mood_effect`: `"positive"`, `"slight"`, `"none"`, `"negative"`
+- `energy_effect`: `"boosted"`, `"neutral"`, `"drained"`
+- `plans_influence`: `"none"`, `"slight"`, `"significant"`
+- `outside_time`: `"a_lot"`, `"some"`, `"barely"`, `"not_at_all"`
+
+### `shopping`
+- `has_shopped` *(alias: `has_shopped_today`)*: `"yes"`, `"no"`
+- `shopping_types` *(alias: `shopping_type`)*: non-empty array of `"groceries"`, `"clothes"`, `"electronics_tech"`, `"household_essentials"`, `"books_media"`, `"gifts"`, `"online_shopping"`, `"other"`
+- `shopping_intent`: `"planned"`, `"opportunistic"`, `"impulse"`, `"replacement"`
+- `shopping_context`: `"alone"`, `"with_partner"`, `"with_kids"`
+- `shopping_for`: `"for_self"`, `"for_household"`, `"for_others"`
+
+### `meals`
+- `meal_presence`: non-empty array of `"breakfast"`, `"lunch"`, `"dinner"`, `"snack"`
+- `meal_type`: `"home_cooked"`, `"takeout"`, `"restaurant"`, `"work_cafeteria"`
+- `social_context`: `"alone"`, `"family"`, `"friends"`, `"colleagues"`
+- `has_notes`: `"yes"`, `"no"` *(must not send `notes` when `"no"`)*
+- `notes`: string (max `1000` characters)
+
+### `kids`
+- `had_kids_today` **(required)**: `"yes"`, `"no"`
+
+### `day_type`
+- `day_type` **(required)**: `"workday"`, `"day off"`, `"weekend"`, `"vacation"`, `"sick day"`
+
+### `primary_obligation`
+- `primary_obligation` **(required)**: `"work"`, `"family"`, `"personal"`, `"health"`, `"travel"`, `"none"`
+
+### `physical_activity`
+- `has_done_physical_activity`: `"yes"`, `"no"`
+- `activity_type`: `"running"`, `"cycling"`, `"swimming"`, `"gym"`, `"walking"`
+- `activity_intensity`: `"light"`, `"moderate"`, `"intense"`
+
+### `health`
+- `health` **(required)**: `"not great"`, `"okay"`, `"good"`
+
+### `hygiene`
+- `showered`: `"yes"`, `"no"`
+- `brushed_teeth`: `"no"`, `"am"`, `"pm"`
+- `skincare`: `"yes"`, `"no"`
+
+### `mood`
+- `mood` **(required)**: `"terrible"`, `"bad"`, `"okay"`, `"good"`, `"great"`
+
+### `reading`
+- `did_read_today`: `"yes"`, `"no"` *(setting `"no"` clears other reading fields and detaches books)*
+- `reading_amount`: `"a few pages"`, `"one solid session"`, `"multiple sessions"`, `"deep immersion"`
+- `mental_state`: `"stimulated"`, `"calm"`, `"neutral"`, `"overloaded"`
+- `reading_feel`: `"effortless"`, `"engaging"`, `"demanding"`, `"hard to focus"`
+- `want_continue`: `"strongly"`, `"somewhat"`, `"not really"`
+- `reading_limit`: `"time"`, `"energy"`, `"distraction"`, `"nothing"`
+- `add_books` *(also accepted at top level)*: array of book titles (`"Dune"`) or objects (`{"name": "Dune", "status": "started" | "continued" | "finished"}`, default `"continued"`)
+- `remove_books` *(also accepted at top level)*: array of book titles to remove from the entry
+
+### `sexual_activity`
+- `had_sexual_activity`: `"yes"`, `"no"`
+- `sexual_activity_type`: `"solo"`, `"with-partner"`, `"intimate-contact"`
+
+### `energy`
+- `energy` **(required)**: `"very low"`, `"low"`, `"normal"`, `"high"`, `"very high"`
+
+### `cognitive_load`
+- `cognitive_load` **(required)**: `"very low"`, `"low"`, `"high"`, `"overwhelming"`
+- `primary_source`: `"work"`, `"personal life"`, `"relationships"`, `"health"`, `"uncertainty"`, `"mixed"`
+- `load_quality`: `"productive"`, `"mixed"`, `"mostly wasteful"`
+
+### `social_density`
+- `social_density` **(required)**: `"alone"`, `"few people"`, `"crowd"`, `"too much"`
+
+### `social_events`
+- `event_type`: `"friends"`, `"family"`, `"work"`, `"networking"`, `"romantic"`, `"other"`
+- `tone`: `"positive"`, `"neutral"`, `"draining"`
+- `duration`: `"short"`, `"medium"`, `"long"`
