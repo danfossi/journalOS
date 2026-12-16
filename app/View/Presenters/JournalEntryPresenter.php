@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\View\Presenters;
 
@@ -175,6 +175,21 @@ final readonly class JournalEntryPresenter
                 'key' => $moduleKey,
                 'view' => 'app.journal.entry.partials.social_events',
                 'data' => ['module' => new SocialEventsModulePresenter($this->entry)->build()],
+            ],
+            'hobbies' => [
+                'key' => $moduleKey,
+                'view' => 'app.journal.entry.partials.hobbies',
+                'data' => ['module' => new HobbiesModulePresenter($this->entry)->build()],
+            ],
+            'substances_habits' => [
+                'key' => $moduleKey,
+                'view' => 'app.journal.entry.partials.substances_habits',
+                'data' => ['module' => new SubstancesHabitsModulePresenter($this->entry)->build()],
+            ],
+            'people_tags' => [
+                'key' => $moduleKey,
+                'view' => 'app.journal.entry.partials.people_tags',
+                'data' => ['module' => new PeopleTagsModulePresenter($this->entry)->build()],
             ],
             default => null,
         };

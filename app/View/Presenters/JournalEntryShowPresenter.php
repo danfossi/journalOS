@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\View\Presenters;
 
@@ -140,6 +140,36 @@ final readonly class JournalEntryShowPresenter
             }
         }
 
+        if ($moduleKey === 'substances_habits') {
+            $meds = $this->entry->moduleSubstancesHabits?->medicationsSupplementsList() ?? [];
+
+            if ($meds !== []) {
+                $rows[] = [
+                    'label' => __('Medications & supplements'),
+                    'value' => implode(', ', $meds),
+                ];
+            }
+        }
+
+        if ($moduleKey === 'people_tags') {
+            $people = $this->entry->people->pluck('name')->sort()->values()->all();
+            $tags = $this->entry->tags->pluck('name')->sort()->values()->all();
+
+            if ($people !== []) {
+                $rows[] = [
+                    'label' => __('People'),
+                    'value' => implode(', ', $people),
+                ];
+            }
+
+            if ($tags !== []) {
+                $rows[] = [
+                    'label' => __('Tags'),
+                    'value' => implode(', ', array_map(static fn(string $tag): string => '#' . $tag, $tags)),
+                ];
+            }
+        }
+
         return $rows;
     }
 
@@ -153,6 +183,9 @@ final readonly class JournalEntryShowPresenter
                 'Bedtime' => $this->entry->moduleSleep?->bedtime,
                 'Wake up time' => $this->entry->moduleSleep?->wake_up_time,
                 'Sleep duration (minutes)' => $this->entry->moduleSleep?->sleep_duration_in_minutes,
+                'Sleep quality' => $this->entry->moduleSleep?->sleep_quality,
+                'Awakenings' => $this->entry->moduleSleep?->awakenings,
+                'Nap (minutes)' => $this->entry->moduleSleep?->nap_minutes,
             ],
             'work' => [
                 'Worked' => $this->entry->moduleWork?->worked,
@@ -202,8 +235,9 @@ final readonly class JournalEntryShowPresenter
             ],
             'physical_activity' => [
                 'Has done physical activity' => $this->entry->modulePhysicalActivity?->has_done_physical_activity,
-                'Activity type' => $this->entry->modulePhysicalActivity?->activity_type,
+                'Activity types' => $this->entry->modulePhysicalActivity?->resolvedActivityTypes() ?: null,
                 'Activity intensity' => $this->entry->modulePhysicalActivity?->activity_intensity,
+                'Duration (minutes)' => $this->entry->modulePhysicalActivity?->duration_minutes,
             ],
             'health' => [
                 'Health' => $this->entry->moduleHealth?->health,
@@ -244,6 +278,21 @@ final readonly class JournalEntryShowPresenter
                 'Social event tone' => $this->entry->moduleSocialEvents?->tone,
                 'Social event duration' => $this->entry->moduleSocialEvents?->duration,
             ],
+            'hobbies' => [
+                'Did hobbies' => $this->entry->moduleHobbies?->did_hobbies,
+                'Hobby types' => $this->entry->moduleHobbies?->hobby_types,
+                'Duration (minutes)' => $this->entry->moduleHobbies?->durationMinutesInt() !== null
+                    ? $this->entry->moduleHobbies->durationMinutesInt() . ' min'
+                    : null,
+                'Enjoyment' => $this->entry->moduleHobbies?->enjoyment,
+            ],
+            'substances_habits' => [
+                'Alcohol' => $this->entry->moduleSubstancesHabits?->alcohol,
+                'Caffeine (cups)' => $this->entry->moduleSubstancesHabits?->caffeineCupsInt(),
+                'Nicotine' => $this->entry->moduleSubstancesHabits?->nicotine,
+                'Drugs' => $this->entry->moduleSubstancesHabits?->drugs,
+            ],
+            'people_tags' => [],
             default => null,
         };
     }

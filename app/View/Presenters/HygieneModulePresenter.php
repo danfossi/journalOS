@@ -1,10 +1,11 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\View\Presenters;
 
 use App\Models\JournalEntry;
+use App\Models\ModuleHygiene;
 
 final readonly class HygieneModulePresenter
 {
@@ -42,7 +43,7 @@ final readonly class HygieneModulePresenter
 
     private function yesNoOptions(?string $value): array
     {
-        return collect(['yes', 'no'])->map(fn ($option) => [
+        return collect(['yes', 'no'])->map(fn($option): array => [
             'value' => $option,
             'label' => $option === 'yes' ? __('Yes') : __('No'),
             'is_selected' => $value === $option,
@@ -51,12 +52,13 @@ final readonly class HygieneModulePresenter
 
     private function brushedTeethOptions(?string $value): array
     {
-        return collect(['no', 'am', 'pm'])->map(fn ($option) => [
+        return collect(ModuleHygiene::BRUSHED_TEETH_VALUES)->map(fn($option): array => [
             'value' => $option,
             'label' => match ($option) {
                 'no' => __('No'),
                 'am' => __('AM'),
                 'pm' => __('PM'),
+                'both' => __('AM + PM'),
                 default => $option,
             },
             'is_selected' => $value === $option,

@@ -37,19 +37,20 @@
 
     <!-- Activity details (shown when has_done_physical_activity is 'yes') -->
     <div x-show="showActivityDetails" x-cloak class="mt-4 space-y-4">
-      <!-- Activity type -->
+      <!-- Activity types (multi-select) -->
       <div class="space-y-2">
         <p>{{ __('What type of activity?') }}</p>
-        <div class="flex flex-wrap justify-center gap-2">
-          @foreach ($module['activity_types'] as $option)
-            <x-form x-target="physical-activity-container notifications physical-activity-reset days-listing months-listing" :action="$module['physical_activity_url']" method="put">
-              <input type="hidden" name="activity_type" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} cursor-pointer rounded-lg border border-gray-200 px-3 py-2 hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
-                {{ $option['label'] }}
-              </button>
-            </x-form>
-          @endforeach
-        </div>
+        <x-form x-target="physical-activity-container notifications physical-activity-reset days-listing months-listing" :action="$module['physical_activity_url']" method="put" id="physical-activity-types-form">
+          <input type="hidden" name="activity_types_submitted" value="1" />
+          <div class="flex flex-wrap justify-center gap-2">
+            @foreach ($module['activity_types'] as $option)
+              <label class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} cursor-pointer rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+                <input type="checkbox" name="activity_types[]" value="{{ $option['value'] }}" {{ $option['is_selected'] ? 'checked' : '' }} onchange="document.getElementById('physical-activity-types-form').requestSubmit()" class="hidden" />
+                <span>{{ $option['label'] }}</span>
+              </label>
+            @endforeach
+          </div>
+        </x-form>
       </div>
 
       <!-- Activity intensity -->
@@ -67,6 +68,27 @@
             </div>
           @endforeach
         </div>
+      </div>
+
+      <!-- Duration (minutes) -->
+      <div class="space-y-2">
+        <p>{{ __('Duration (minutes)') }}</p>
+        <div class="flex flex-wrap gap-1.5">
+          @foreach ($module['duration_presets'] as $preset)
+            <x-form x-target="physical-activity-container notifications physical-activity-reset days-listing months-listing" :action="$module['physical_activity_url']" method="put">
+              <input type="hidden" name="duration_minutes" value="{{ $preset }}" />
+              <button type="submit" class="{{ $module['duration_minutes'] === $preset ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1 text-xs hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+                {{ $preset }}m
+              </button>
+            </x-form>
+          @endforeach
+        </div>
+        <x-form x-target="physical-activity-container notifications physical-activity-reset days-listing months-listing" :action="$module['physical_activity_url']" method="put" class="flex items-center gap-2">
+          <input type="number" name="duration_minutes" min="0" max="1440" value="{{ $module['duration_minutes'] ?? '' }}" placeholder="{{ __('Custom minutes') }}" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+          <button type="submit" class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+            {{ __('Save') }}
+          </button>
+        </x-form>
       </div>
     </div>
   </div>

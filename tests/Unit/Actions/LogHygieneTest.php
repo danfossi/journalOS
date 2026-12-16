@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Unit\Actions;
 
@@ -53,19 +53,19 @@ final class LogHygieneTest extends TestCase
         Queue::assertPushedOn(
             queue: 'low',
             job: LogUserAction::class,
-            callback: fn (LogUserAction $job) => $job->action === 'hygiene_logged' && $job->user->id === $user->id,
+            callback: fn(LogUserAction $job) => $job->action === 'hygiene_logged' && $job->user->id === $user->id,
         );
 
         Queue::assertPushedOn(
             queue: 'low',
             job: UpdateUserLastActivityDate::class,
-            callback: fn (UpdateUserLastActivityDate $job) => $job->user->id === $user->id,
+            callback: fn(UpdateUserLastActivityDate $job) => $job->user->id === $user->id,
         );
 
         Queue::assertPushedOn(
             queue: 'low',
             job: CheckPresenceOfContentInJournalEntry::class,
-            callback: fn (CheckPresenceOfContentInJournalEntry $job) => $job->entry->id === $entry->id,
+            callback: fn(CheckPresenceOfContentInJournalEntry $job) => $job->entry->id === $entry->id,
         );
     }
 
@@ -89,6 +89,28 @@ final class LogHygieneTest extends TestCase
         )->execute();
 
         $this->assertEquals('am', $entry->moduleHygiene->brushed_teeth);
+    }
+
+    #[Test]
+    public function it_logs_hygiene_with_brushed_teeth_both(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+        ]);
+
+        $entry = new LogHygiene(
+            user: $user,
+            entry: $entry,
+            showered: null,
+            brushedTeeth: 'both',
+            skincare: null,
+        )->execute();
+
+        $this->assertEquals('both', $entry->moduleHygiene->brushed_teeth);
     }
 
     #[Test]

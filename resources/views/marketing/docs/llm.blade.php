@@ -74,7 +74,7 @@
         </li>
         <li>
           <code>read_write</code>
-          (Read and write): LLMs can read, create, update, append, and reset notes, all 20 modules, and reading books. Switching between
+          (Read and write): LLMs can read, create, update, append, and reset notes, all 23 modules, and reading books. Switching between
           <code>read</code>
           and
           <code>read_write</code>
@@ -123,6 +123,8 @@
         <li><code>get_journal_schema</code> — journal capabilities, active modules, endpoints, and allowed values</li>
         <li><code>get_entry</code> — read one day (`year`, `month`, `day`) as Markdown</li>
         <li><code>get_entries</code> — read a full year (`year`) or month (`year`, `month`) as Markdown</li>
+        <li><code>search_entries</code> — full-text search in notes + combinable filters (`query`, `from`, `to`, `mood`, `energy`, `health`, `day_type`, `work_*`, `physical_activity`, `sexual_activity`, `hobbies`, `weather`, `people`, `tags`)</li>
+        <li><code>get_stats</code> — multi-horizon analytics, averages, streaks, distributions, multi-year comparison, and automatic correlations</li>
       </ul>
 
       <p class="mb-2 text-sm font-semibold">Write tools (exposed only in `read_write` mode)</p>
@@ -133,6 +135,7 @@
         <li><code>update_module</code> — update one module (`year`, `month`, `day`, `module`, `data`)</li>
         <li><code>reset_module</code> — clear one module (`year`, `month`, `day`, `module`)</li>
         <li><code>manage_reading_books</code> — add (`add_books`) or remove (`remove_books`) books on a date</li>
+        <li><code>bulk_update_entries</code> — batch create or update up to 100 entries in one call (`entries`, optional `atomic`)</li>
       </ul>
     </div>
 
@@ -143,6 +146,9 @@
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}/{month}</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/search?q=...&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;mood=...&amp;people=...&amp;tags=...</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/stats?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/bulk (up to 100 entries)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/notes</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/modules/{module}</div>

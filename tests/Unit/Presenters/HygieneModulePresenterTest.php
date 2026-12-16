@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Unit\Presenters;
 
@@ -100,8 +100,10 @@ final class HygieneModulePresenterTest extends TestCase
         $result = $presenter->build();
 
         $this->assertCount(2, $result['showered_options']);
-        $this->assertCount(3, $result['brushed_teeth_options']);
+        $this->assertCount(4, $result['brushed_teeth_options']);
         $this->assertCount(2, $result['skincare_options']);
+        $this->assertSame('both', $result['brushed_teeth_options'][3]['value']);
+        $this->assertSame('AM + PM', $result['brushed_teeth_options'][3]['label']);
     }
 
     #[Test]

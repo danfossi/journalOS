@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -102,6 +102,11 @@ final readonly class GetJournalEntryMarkdownForLLM
             $relationships[] = 'books';
         }
 
+        if (in_array('people_tags', $moduleKeys, true)) {
+            $relationships[] = 'people';
+            $relationships[] = 'tags';
+        }
+
         return array_values(array_unique($relationships));
     }
 
@@ -112,6 +117,8 @@ final readonly class GetJournalEntryMarkdownForLLM
     {
         $relationships = array_values(self::relationshipMap());
         $relationships[] = 'books';
+        $relationships[] = 'people';
+        $relationships[] = 'tags';
 
         return array_values(array_unique($relationships));
     }
@@ -243,6 +250,27 @@ final readonly class GetJournalEntryMarkdownForLLM
             }
         }
 
+        if ($moduleKey === 'substances_habits') {
+            $meds = $entry->moduleSubstancesHabits?->medicationsSupplementsList() ?? [];
+
+            if ($meds !== []) {
+                $lines[] = sprintf('- Medications & supplements: %s', implode(', ', $meds));
+            }
+        }
+
+        if ($moduleKey === 'people_tags') {
+            $people = $entry->people->pluck('name')->sort()->values()->all();
+            $tags = $entry->tags->pluck('name')->sort()->values()->all();
+
+            if ($people !== []) {
+                $lines[] = sprintf('- People: %s', implode(', ', $people));
+            }
+
+            if ($tags !== []) {
+                $lines[] = sprintf('- Tags: %s', implode(', ', array_map(static fn(string $tag): string => '#' . $tag, $tags)));
+            }
+        }
+
         return $lines !== [] ? $lines : ['- No data'];
     }
 
@@ -256,6 +284,9 @@ final readonly class GetJournalEntryMarkdownForLLM
                 'Bedtime' => $entry->moduleSleep?->bedtime,
                 'Wake up time' => $entry->moduleSleep?->wake_up_time,
                 'Sleep duration (minutes)' => $entry->moduleSleep?->sleep_duration_in_minutes,
+                'Sleep quality' => $entry->moduleSleep?->sleep_quality,
+                'Awakenings' => $entry->moduleSleep?->awakenings,
+                'Nap (minutes)' => $entry->moduleSleep?->nap_minutes,
             ],
             'work' => [
                 'Worked' => $entry->moduleWork?->worked,
@@ -305,8 +336,9 @@ final readonly class GetJournalEntryMarkdownForLLM
             ],
             'physical_activity' => [
                 'Has done physical activity' => $entry->modulePhysicalActivity?->has_done_physical_activity,
-                'Activity type' => $entry->modulePhysicalActivity?->activity_type,
+                'Activity types' => $entry->modulePhysicalActivity?->resolvedActivityTypes() ?: null,
                 'Activity intensity' => $entry->modulePhysicalActivity?->activity_intensity,
+                'Duration (minutes)' => $entry->modulePhysicalActivity?->duration_minutes,
             ],
             'health' => [
                 'Health' => $entry->moduleHealth?->health,
@@ -347,6 +379,21 @@ final readonly class GetJournalEntryMarkdownForLLM
                 'Social event tone' => $entry->moduleSocialEvents?->tone,
                 'Social event duration' => $entry->moduleSocialEvents?->duration,
             ],
+            'hobbies' => [
+                'Did hobbies' => $entry->moduleHobbies?->did_hobbies,
+                'Hobby types' => $entry->moduleHobbies?->hobby_types,
+                'Duration (minutes)' => $entry->moduleHobbies?->durationMinutesInt() !== null
+                    ? $entry->moduleHobbies->durationMinutesInt() . ' min'
+                    : null,
+                'Enjoyment' => $entry->moduleHobbies?->enjoyment,
+            ],
+            'substances_habits' => [
+                'Alcohol' => $entry->moduleSubstancesHabits?->alcohol,
+                'Caffeine (cups)' => $entry->moduleSubstancesHabits?->caffeineCupsInt(),
+                'Nicotine' => $entry->moduleSubstancesHabits?->nicotine,
+                'Drugs' => $entry->moduleSubstancesHabits?->drugs,
+            ],
+            'people_tags' => [],
             default => null,
         };
     }
@@ -429,6 +476,8 @@ final readonly class GetJournalEntryMarkdownForLLM
             'cognitive_load' => 'moduleCognitiveLoad',
             'social_density' => 'moduleSocialDensity',
             'social_events' => 'moduleSocialEvents',
+            'hobbies' => 'moduleHobbies',
+            'substances_habits' => 'moduleSubstancesHabits',
         ];
     }
 }

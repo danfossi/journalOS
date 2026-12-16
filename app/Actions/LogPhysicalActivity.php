@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -18,12 +18,17 @@ final readonly class LogPhysicalActivity
 {
     use PreventPastEntryEdits;
 
+    /**
+     * @param  array<int, string>|null  $activityTypes
+     */
     public function __construct(
         private User $user,
         private JournalEntry $entry,
         private ?string $hasDonePhysicalActivity,
         private ?string $activityType,
         private ?string $activityIntensity,
+        private ?array $activityTypes = null,
+        private ?int $durationMinutes = null,
     ) {}
 
     public function execute(): JournalEntry
@@ -62,12 +67,28 @@ final readonly class LogPhysicalActivity
             ]);
         }
 
+        if ($this->activityTypes !== null) {
+            foreach ($this->activityTypes as $type) {
+                if (!is_string($type) || !in_array($type, ModulePhysicalActivity::ACTIVITY_TYPES, true)) {
+                    throw ValidationException::withMessages([
+                        'activity_types' => 'Invalid activity type value.',
+                    ]);
+                }
+            }
+        }
+
         if (
             $this->activityIntensity !== null
             && !in_array($this->activityIntensity, ModulePhysicalActivity::ACTIVITY_INTENSITIES, true)
         ) {
             throw ValidationException::withMessages([
                 'activity_intensity' => 'Invalid activity intensity value.',
+            ]);
+        }
+
+        if ($this->durationMinutes !== null && ($this->durationMinutes < 0 || $this->durationMinutes > 1440)) {
+            throw ValidationException::withMessages([
+                'duration_minutes' => 'Duration minutes must be between 0 and 1440.',
             ]);
         }
     }
@@ -84,12 +105,21 @@ final readonly class LogPhysicalActivity
             $modulePhysicalActivity->has_done_physical_activity = $this->hasDonePhysicalActivity;
         }
 
-        if ($this->activityType !== null) {
+        if ($this->activityTypes !== null) {
+            $uniqueTypes = array_values(array_unique($this->activityTypes));
+            $modulePhysicalActivity->activity_types = $uniqueTypes !== [] ? $uniqueTypes : null;
+            $modulePhysicalActivity->activity_type = $uniqueTypes[0] ?? null;
+        } elseif ($this->activityType !== null) {
             $modulePhysicalActivity->activity_type = $this->activityType;
+            $modulePhysicalActivity->activity_types = [$this->activityType];
         }
 
         if ($this->activityIntensity !== null) {
             $modulePhysicalActivity->activity_intensity = $this->activityIntensity;
+        }
+
+        if ($this->durationMinutes !== null) {
+            $modulePhysicalActivity->duration_minutes = (string) $this->durationMinutes;
         }
 
         $modulePhysicalActivity->save();

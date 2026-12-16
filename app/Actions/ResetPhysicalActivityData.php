@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -30,7 +30,9 @@ final readonly class ResetPhysicalActivityData
 
         $modulePhysicalActivity->has_done_physical_activity = null;
         $modulePhysicalActivity->activity_type = null;
+        $modulePhysicalActivity->activity_types = null;
         $modulePhysicalActivity->activity_intensity = null;
+        $modulePhysicalActivity->duration_minutes = null;
         $modulePhysicalActivity->save();
 
         $this->logUserAction();

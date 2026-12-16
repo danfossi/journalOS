@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Helpers;
 
@@ -129,6 +129,24 @@ final class ModuleCatalog
             'label' => 'Social events module',
             'title' => 'Social events',
             'emoji' => '🤝',
+        ],
+        'hobbies' => [
+            'table' => 'module_hobbies',
+            'label' => 'Hobbies module',
+            'title' => 'Hobbies & Leisure',
+            'emoji' => '🎮',
+        ],
+        'substances_habits' => [
+            'table' => 'module_substances_habits',
+            'label' => 'Substances & habits module',
+            'title' => 'Substances & Habits',
+            'emoji' => '☕',
+        ],
+        'people_tags' => [
+            'table' => 'journal_entry_person',
+            'label' => 'People & tags module',
+            'title' => 'People & Tags',
+            'emoji' => '🏷️',
         ],
     ];
 

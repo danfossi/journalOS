@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -9,6 +9,7 @@ use App\Jobs\CheckPresenceOfContentInJournalEntry;
 use App\Jobs\LogUserAction;
 use App\Jobs\UpdateUserLastActivityDate;
 use App\Models\JournalEntry;
+use App\Models\ModuleSleep;
 use App\Models\User;
 use App\Traits\PreventPastEntryEdits;
 use Exception;
@@ -25,6 +26,9 @@ final readonly class LogSleep
         private JournalEntry $entry,
         private ?string $bedtime,
         private ?string $wakeUpTime,
+        private ?string $sleepQuality = null,
+        private ?string $awakenings = null,
+        private ?int $napMinutes = null,
     ) {}
 
     public function execute(): JournalEntry
@@ -49,7 +53,13 @@ final readonly class LogSleep
 
         $this->preventPastEditsAllowed($this->entry);
 
-        if ($this->bedtime === null && $this->wakeUpTime === null) {
+        if (
+            $this->bedtime === null
+            && $this->wakeUpTime === null
+            && $this->sleepQuality === null
+            && $this->awakenings === null
+            && $this->napMinutes === null
+        ) {
             throw ValidationException::withMessages([
                 'sleep' => 'At least one sleep value is required.',
             ]);
@@ -61,6 +71,24 @@ final readonly class LogSleep
 
         if ($this->wakeUpTime !== null) {
             $this->validateTimeFormat($this->wakeUpTime, 'Invalid wake up time format. Expected HH:MM');
+        }
+
+        if ($this->sleepQuality !== null && !in_array($this->sleepQuality, ModuleSleep::SLEEP_QUALITIES, true)) {
+            throw ValidationException::withMessages([
+                'sleep_quality' => 'Invalid sleep quality value.',
+            ]);
+        }
+
+        if ($this->awakenings !== null && !in_array($this->awakenings, ModuleSleep::AWAKENINGS_VALUES, true)) {
+            throw ValidationException::withMessages([
+                'awakenings' => 'Invalid awakenings value.',
+            ]);
+        }
+
+        if ($this->napMinutes !== null && ($this->napMinutes < 0 || $this->napMinutes > 1440)) {
+            throw ValidationException::withMessages([
+                'nap_minutes' => 'Nap minutes must be between 0 and 1440.',
+            ]);
         }
     }
 
@@ -95,6 +123,18 @@ final readonly class LogSleep
 
         if ($this->wakeUpTime !== null) {
             $moduleSleep->wake_up_time = $this->wakeUpTime;
+        }
+
+        if ($this->sleepQuality !== null) {
+            $moduleSleep->sleep_quality = $this->sleepQuality;
+        }
+
+        if ($this->awakenings !== null) {
+            $moduleSleep->awakenings = $this->awakenings;
+        }
+
+        if ($this->napMinutes !== null) {
+            $moduleSleep->nap_minutes = (string) $this->napMinutes;
         }
 
         $moduleSleep->save();

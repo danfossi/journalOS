@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $journal_entry_id
  * @property string $category # Format: string
  * @property string|null $showered # Format: 'yes', 'no'
- * @property string|null $brushed_teeth # Format: 'no', 'am', 'pm'
+ * @property string|null $brushed_teeth # Format: 'no', 'am', 'pm', 'both'
  * @property string|null $skincare # Format: 'yes', 'no'
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
@@ -32,6 +32,7 @@ final class ModuleHygiene extends Model
         'no',
         'am',
         'pm',
+        'both',
     ];
 
     /**

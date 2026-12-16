@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
@@ -317,6 +317,48 @@ final class JournalEntry extends Model
     public function moduleWork(): HasOne
     {
         return $this->hasOne(ModuleWork::class, 'journal_entry_id');
+    }
+
+    /**
+     * Get the hobbies module data for this entry.
+     *
+     * @return HasOne<ModuleHobbies, $this>
+     */
+    public function moduleHobbies(): HasOne
+    {
+        return $this->hasOne(ModuleHobbies::class, 'journal_entry_id');
+    }
+
+    /**
+     * Get the substances and habits module data for this entry.
+     *
+     * @return HasOne<ModuleSubstancesHabits, $this>
+     */
+    public function moduleSubstancesHabits(): HasOne
+    {
+        return $this->hasOne(ModuleSubstancesHabits::class, 'journal_entry_id');
+    }
+
+    /**
+     * Get the people associated with this entry.
+     *
+     * @return BelongsToMany<JournalPerson, $this>
+     */
+    public function people(): BelongsToMany
+    {
+        return $this->belongsToMany(JournalPerson::class, 'journal_entry_person', 'journal_entry_id', 'journal_person_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Get the tags associated with this entry.
+     *
+     * @return BelongsToMany<JournalTag, $this>
+     */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(JournalTag::class, 'journal_entry_tag', 'journal_entry_id', 'journal_tag_id')
+            ->withTimestamps();
     }
 
     /**

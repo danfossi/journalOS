@@ -77,7 +77,15 @@
         </div>
       </div>
 
-      <div class="ml-4">
+      <div class="ml-4 flex items-center gap-1">
+        <a href="{{ route('journal.search.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
+          <x-phosphor-magnifying-glass class="size-4 text-gray-600 dark:text-gray-400" />
+          {{ __('Search') }}
+        </a>
+        <a href="{{ route('journal.analytics.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
+          <x-phosphor-chart-line-up class="size-4 text-gray-600 dark:text-gray-400" />
+          {{ __('Analytics') }}
+        </a>
         <a href="{{ route('journal.settings.modules.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="rounded-md border border-transparent px-2 py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">{{ __('Settings') }}</a>
       </div>
     @endif
@@ -160,10 +168,17 @@
             {{ __('Dashboard') }}
           </a>
 
-          <a @click="mobileMenuOpen = false" href="/" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+          <a @click="mobileMenuOpen = false" href="{{ isset($journal) ? route('journal.search.index', ['slug' => $journal->slug]) : '/' }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
             <x-phosphor-magnifying-glass class="size-5 text-gray-600 dark:text-gray-400" />
             {{ __('Search') }}
           </a>
+
+          @if (isset($journal))
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.analytics.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-chart-line-up class="size-5 text-gray-600 dark:text-gray-400" />
+              {{ __('Analytics') }}
+            </a>
+          @endif
 
           <a @click="mobileMenuOpen = false" href="/" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
             <x-phosphor-lifebuoy class="size-5 text-gray-600 dark:text-gray-400" />

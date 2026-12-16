@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Llm;
 
+use App\Actions\BulkUpdateJournalEntriesForLLM;
+use App\Actions\GetJournalAnalytics;
 use App\Actions\GetJournalEntriesMarkdownForLLM;
 use App\Actions\GetJournalEntryMarkdownForLLM;
 use App\Actions\LogJournalLlmAccess;
+use App\Actions\SearchJournalEntries;
 use App\Actions\UpdateJournalEntryForLLM;
 use App\Enums\LlmAccessAction;
 use App\Helpers\LlmModuleSchema;
@@ -38,18 +41,22 @@ final class McpController extends Controller
         'update_module',
         'reset_module',
         'manage_reading_books',
+        'bulk_update_entries',
     ];
 
     private const array ALL_TOOLS = [
         'get_journal_schema',
         'get_entry',
         'get_entries',
+        'search_entries',
+        'get_stats',
         'update_entry',
         'update_notes',
         'reset_notes',
         'update_module',
         'reset_module',
         'manage_reading_books',
+        'bulk_update_entries',
     ];
 
     public function handle(Request $request): Response|JsonResponse
@@ -160,12 +167,15 @@ final class McpController extends Controller
                 'get_journal_schema' => $this->callGetJournalSchema($request, $journal),
                 'get_entry' => $this->callGetEntry($request, $journal, $arguments),
                 'get_entries' => $this->callGetEntries($request, $journal, $arguments),
+                'search_entries' => $this->callSearchEntries($request, $journal, $arguments),
+                'get_stats' => $this->callGetStats($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
                 'update_module' => $this->callUpdateModule($request, $journal, $arguments),
                 'reset_module' => $this->callResetModule($request, $journal, $arguments),
                 'manage_reading_books' => $this->callManageReadingBooks($request, $journal, $arguments),
+                'bulk_update_entries' => $this->callBulkUpdateEntries($request, $journal, $arguments),
             };
         } catch (ValidationException $e) {
             return $this->toolError($id, $this->formatValidationErrors($e), $protocolVersion);
@@ -256,6 +266,122 @@ final class McpController extends Controller
             year: $year,
             month: $month,
         )->execute();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callSearchEntries(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess(
+            journal: $journal,
+            requestUrl: $request->fullUrl() . '#mcp:search_entries',
+            year: null,
+            month: null,
+            day: null,
+            action: LlmAccessAction::READ,
+        )->execute();
+
+        $people = [];
+        if (isset($arguments['people'])) {
+            $people = is_array($arguments['people'])
+                ? array_values(array_filter(array_map(static fn(mixed $v): string => is_string($v) ? $v : '', $arguments['people'])))
+                : (is_string($arguments['people']) ? [$arguments['people']] : []);
+        }
+
+        $tags = [];
+        if (isset($arguments['tags'])) {
+            $tags = is_array($arguments['tags'])
+                ? array_values(array_filter(array_map(static fn(mixed $v): string => is_string($v) ? $v : '', $arguments['tags'])))
+                : (is_string($arguments['tags']) ? [$arguments['tags']] : []);
+        }
+
+        $result = new SearchJournalEntries(
+            journal: $journal,
+            query: is_string($arguments['query'] ?? ($arguments['q'] ?? null))
+                ? (string) ($arguments['query'] ?? $arguments['q'])
+                : null,
+            from: is_string($arguments['from'] ?? null) ? $arguments['from'] : null,
+            to: is_string($arguments['to'] ?? null) ? $arguments['to'] : null,
+            mood: is_string($arguments['mood'] ?? null) ? $arguments['mood'] : null,
+            energy: is_string($arguments['energy'] ?? null) ? $arguments['energy'] : null,
+            health: is_string($arguments['health'] ?? null) ? $arguments['health'] : null,
+            dayType: is_string($arguments['day_type'] ?? null) ? $arguments['day_type'] : null,
+            workMode: is_string($arguments['work_mode'] ?? null) ? $arguments['work_mode'] : null,
+            workLoad: is_string($arguments['work_load'] ?? null) ? $arguments['work_load'] : null,
+            workProcrastinated: is_string($arguments['work_procrastinated'] ?? null) ? $arguments['work_procrastinated'] : null,
+            physicalActivity: is_string($arguments['physical_activity'] ?? null) ? $arguments['physical_activity'] : null,
+            sexualActivity: is_string($arguments['sexual_activity'] ?? null) ? $arguments['sexual_activity'] : null,
+            hobbies: is_string($arguments['hobbies'] ?? null) ? $arguments['hobbies'] : null,
+            weather: is_string($arguments['weather'] ?? null) ? $arguments['weather'] : null,
+            people: $people,
+            tags: $tags,
+            sort: ($arguments['sort'] ?? 'newest') === 'oldest' ? 'oldest' : 'newest',
+            page: $this->optionalInt($arguments, 'page') ?? 1,
+            perPage: $this->optionalInt($arguments, 'per_page') ?? 25,
+        )->execute();
+
+        return SearchJournalEntries::toMarkdown($journal, $result);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetStats(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess(
+            journal: $journal,
+            requestUrl: $request->fullUrl() . '#mcp:get_stats',
+            year: null,
+            month: null,
+            day: null,
+            action: LlmAccessAction::READ,
+        )->execute();
+
+        $from = is_string($arguments['from'] ?? null) ? $arguments['from'] : null;
+        $to = is_string($arguments['to'] ?? null) ? $arguments['to'] : null;
+        $defaultRange = ($from !== null || $to !== null) ? 'custom' : 'all';
+        $range = is_string($arguments['range'] ?? null) ? $arguments['range'] : $defaultRange;
+
+        $stats = new GetJournalAnalytics(
+            journal: $journal,
+            range: $range,
+            date: is_string($arguments['date'] ?? null) ? $arguments['date'] : null,
+            year: $this->optionalInt($arguments, 'year'),
+            month: $this->optionalInt($arguments, 'month'),
+            from: $from,
+            to: $to,
+        )->execute();
+
+        return GetJournalAnalytics::toMarkdown($journal, $stats);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callBulkUpdateEntries(Request $request, Journal $journal, array $arguments): string
+    {
+        $entries = $arguments['entries'] ?? null;
+        if (!is_array($entries)) {
+            throw ValidationException::withMessages(['entries' => 'The entries field must be an array.']);
+        }
+
+        $result = new BulkUpdateJournalEntriesForLLM(
+            journal: $journal,
+            entries: $entries,
+            atomic: (bool) ($arguments['atomic'] ?? false),
+        )->execute();
+
+        new LogJournalLlmAccess(
+            journal: $journal,
+            requestUrl: $request->fullUrl() . '#mcp:bulk_update_entries',
+            year: null,
+            month: null,
+            day: null,
+            action: LlmAccessAction::WRITE,
+        )->execute();
+
+        return (string) json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -601,6 +727,63 @@ final class McpController extends Controller
                     'openWorldHint' => false,
                 ],
             ],
+            [
+                'name' => 'search_entries',
+                'description' => 'Full-text search in notes and multi-criteria filtering across journal entries (date range, mood, energy, health, day_type, work, physical_activity, sexual_activity, hobbies, weather, people, tags).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'query' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Full-text search terms for entry notes.'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'Start date (YYYY-MM-DD).'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'End date (YYYY-MM-DD).'],
+                        'mood' => ['type' => 'string', 'description' => 'Mood filter value.'],
+                        'energy' => ['type' => 'string', 'description' => 'Energy filter value.'],
+                        'health' => ['type' => 'string', 'description' => 'Health filter value.'],
+                        'day_type' => ['type' => 'string', 'description' => 'Day type filter value.'],
+                        'work_mode' => ['type' => 'string', 'description' => 'Work mode filter value.'],
+                        'work_load' => ['type' => 'string', 'description' => 'Work load filter value.'],
+                        'work_procrastinated' => ['type' => 'string', 'enum' => ['yes', 'no'], 'description' => 'Whether user procrastinated at work.'],
+                        'physical_activity' => ['type' => 'string', 'description' => 'yes, no, or specific activity type (e.g. weights, running, motorsport).'],
+                        'sexual_activity' => ['type' => 'string', 'description' => 'yes, no, or specific sexual activity type.'],
+                        'hobbies' => ['type' => 'string', 'description' => 'yes, no, or specific hobby type (e.g. tech_homelab, concerts_live).'],
+                        'weather' => ['type' => 'string', 'description' => 'Weather condition filter.'],
+                        'people' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Filter by people names (matches entries containing all listed people).'],
+                        'tags' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Filter by tags (matches entries containing all listed tags).'],
+                        'sort' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'Chronological sort order (default newest).'],
+                        'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page number (default 1).'],
+                        'per_page' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Results per page (default 25, max 100).'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => [
+                    'readOnlyHint' => true,
+                    'destructiveHint' => false,
+                    'idempotentHint' => true,
+                    'openWorldHint' => false,
+                ],
+            ],
+            [
+                'name' => 'get_stats',
+                'description' => 'Compute multi-horizon analytics, averages, distributions, streaks, multi-year comparisons, and automatic correlations (mood/energy vs workouts, sleep, work, weather, social density, alcohol).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'Optional start date (YYYY-MM-DD).'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'Optional end date (YYYY-MM-DD).'],
+                        'range' => ['type' => 'string', 'enum' => GetJournalAnalytics::RANGES, 'description' => 'Period horizon (day, week, month, year, all, custom).'],
+                        'year' => ['type' => 'integer', 'minimum' => 1900, 'maximum' => 2100, 'description' => 'Optional year selector.'],
+                        'month' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 12, 'description' => 'Optional month selector (1-12).'],
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$', 'description' => 'Optional anchor date for day/week range.'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => [
+                    'readOnlyHint' => true,
+                    'destructiveHint' => false,
+                    'idempotentHint' => true,
+                    'openWorldHint' => false,
+                ],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -752,6 +935,34 @@ final class McpController extends Controller
                         'remove_books' => LlmModuleSchema::bookRemoveSchema(),
                     ]),
                     'required' => ['year', 'month', 'day'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => [
+                    'readOnlyHint' => false,
+                    'destructiveHint' => false,
+                    'idempotentHint' => false,
+                    'openWorldHint' => false,
+                ],
+            ],
+            [
+                'name' => 'bulk_update_entries',
+                'description' => 'Batch create or update up to 100 journal entries in a single call.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'entries' => [
+                            'type' => 'array',
+                            'minItems' => 1,
+                            'maxItems' => BulkUpdateJournalEntriesForLLM::MAX_ENTRIES,
+                            'description' => 'Array of entry payloads (each with date YYYY-MM-DD or year/month/day, plus notes/modules/reset_modules/add_books/remove_books).',
+                            'items' => ['type' => 'object'],
+                        ],
+                        'atomic' => [
+                            'type' => 'boolean',
+                            'description' => 'If true, roll back the entire batch if any entry fails validation or authorization.',
+                        ],
+                    ],
+                    'required' => ['entries'],
                     'additionalProperties' => false,
                 ],
                 'annotations' => [

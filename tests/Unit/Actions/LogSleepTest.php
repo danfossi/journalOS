@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Unit\Actions;
 
@@ -53,25 +53,25 @@ final class LogSleepTest extends TestCase
         Queue::assertPushedOn(
             queue: 'low',
             job: LogUserAction::class,
-            callback: fn (LogUserAction $job) => $job->action === 'sleep_logged' && $job->user->id === $user->id,
+            callback: fn(LogUserAction $job) => $job->action === 'sleep_logged' && $job->user->id === $user->id,
         );
 
         Queue::assertPushedOn(
             queue: 'low',
             job: UpdateUserLastActivityDate::class,
-            callback: fn (UpdateUserLastActivityDate $job) => $job->user->id === $user->id,
+            callback: fn(UpdateUserLastActivityDate $job) => $job->user->id === $user->id,
         );
 
         Queue::assertPushedOn(
             queue: 'low',
             job: CalculateSleepDuration::class,
-            callback: fn (CalculateSleepDuration $job) => $job->entry->id === $entry->id,
+            callback: fn(CalculateSleepDuration $job) => $job->entry->id === $entry->id,
         );
 
         Queue::assertPushedOn(
             queue: 'low',
             job: CheckPresenceOfContentInJournalEntry::class,
-            callback: fn (CheckPresenceOfContentInJournalEntry $job) => $job->entry->id === $entry->id,
+            callback: fn(CheckPresenceOfContentInJournalEntry $job) => $job->entry->id === $entry->id,
         );
     }
 
@@ -242,6 +242,76 @@ final class LogSleepTest extends TestCase
             entry: $entry,
             bedtime: null,
             wakeUpTime: '07:61',
+        )->execute();
+    }
+
+    #[Test]
+    public function it_logs_sleep_quality_awakenings_and_nap_minutes(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+        ]);
+
+        $entry = new LogSleep(
+            user: $user,
+            entry: $entry,
+            bedtime: null,
+            wakeUpTime: null,
+            sleepQuality: 'great',
+            awakenings: '1-2',
+            napMinutes: 25,
+        )->execute();
+
+        $this->assertSame('great', $entry->moduleSleep->sleep_quality);
+        $this->assertSame('1-2', $entry->moduleSleep->awakenings);
+        $this->assertSame(25, $entry->moduleSleep->napMinutesInt());
+    }
+
+    #[Test]
+    public function it_throws_when_sleep_quality_is_invalid(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+        ]);
+
+        new LogSleep(
+            user: $user,
+            entry: $entry,
+            bedtime: null,
+            wakeUpTime: null,
+            sleepQuality: 'amazing',
+        )->execute();
+    }
+
+    #[Test]
+    public function it_throws_when_nap_minutes_is_negative(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+        ]);
+
+        new LogSleep(
+            user: $user,
+            entry: $entry,
+            bedtime: null,
+            wakeUpTime: null,
+            napMinutes: -10,
         )->execute();
     }
 }

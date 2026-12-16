@@ -293,8 +293,9 @@ final readonly class UpdateJournalEntryForLLM
      *   aliases: array<string, string>,
      *   required: array<int, string>,
      *   fields: array<string, array{
-     *     type: 'enum'|'array_enum'|'time'|'string',
+     *     type: 'enum'|'array_enum'|'time'|'string'|'integer'|'array_string'|'string_or_array',
      *     values?: array<int, string>,
+     *     min?: int,
      *     max?: int,
      *     description: string
      *   }>
@@ -440,6 +441,107 @@ final readonly class UpdateJournalEntryForLLM
                 }
 
                 $sanitized[$fieldName] = $clean;
+                continue;
+            }
+
+            if ($fieldConfig['type'] === 'integer') {
+                if (is_int($value)) {
+                    $intValue = $value;
+                } elseif (is_string($value) && preg_match('/^\d+$/', mb_trim($value)) === 1) {
+                    $intValue = (int) mb_trim($value);
+                } else {
+                    $errors[$errorKey][] = 'Must be an integer.';
+                    continue;
+                }
+
+                $minValue = $fieldConfig['min'] ?? 0;
+                $maxValue = $fieldConfig['max'] ?? null;
+
+                if ($intValue < $minValue) {
+                    $errors[$errorKey][] = sprintf('Must be at least %d.', $minValue);
+                    continue;
+                }
+
+                if ($maxValue !== null && $intValue > $maxValue) {
+                    $errors[$errorKey][] = sprintf('May not be greater than %d.', $maxValue);
+                    continue;
+                }
+
+                $sanitized[$fieldName] = $intValue;
+                continue;
+            }
+
+            if ($fieldConfig['type'] === 'array_string') {
+                $maxLength = $fieldConfig['max'] ?? 120;
+
+                if (!is_array($value)) {
+                    $errors[$errorKey][] = 'Must be an array of strings.';
+                    continue;
+                }
+
+                $cleanItems = [];
+                foreach ($value as $item) {
+                    if (!is_string($item)) {
+                        $errors[$errorKey][] = 'All items must be strings.';
+                        continue 2;
+                    }
+
+                    $clean = TextSanitizer::nullablePlainText($item);
+                    if ($clean === null) {
+                        continue;
+                    }
+
+                    if (mb_strlen($clean) > $maxLength) {
+                        $errors[$errorKey][] = sprintf('Each item may not be greater than %d characters.', $maxLength);
+                        continue 2;
+                    }
+
+                    $cleanItems[] = $clean;
+                }
+
+                $sanitized[$fieldName] = array_values(array_unique($cleanItems));
+                continue;
+            }
+
+            if ($fieldConfig['type'] === 'string_or_array') {
+                $maxLength = $fieldConfig['max'] ?? 100;
+
+                if (is_string($value)) {
+                    $clean = TextSanitizer::plainText($value);
+                    if (mb_strlen($clean) > 1000) {
+                        $errors[$errorKey][] = 'May not be greater than 1000 characters.';
+                        continue;
+                    }
+                    $sanitized[$fieldName] = $clean;
+                    continue;
+                }
+
+                if (is_array($value)) {
+                    $cleanItems = [];
+                    foreach ($value as $item) {
+                        if (!is_string($item)) {
+                            $errors[$errorKey][] = 'All items must be strings.';
+                            continue 2;
+                        }
+
+                        $clean = TextSanitizer::nullablePlainText($item);
+                        if ($clean === null) {
+                            continue;
+                        }
+
+                        if (mb_strlen($clean) > $maxLength) {
+                            $errors[$errorKey][] = sprintf('Each item may not be greater than %d characters.', $maxLength);
+                            continue 2;
+                        }
+
+                        $cleanItems[] = $clean;
+                    }
+
+                    $sanitized[$fieldName] = array_values(array_unique($cleanItems));
+                    continue;
+                }
+
+                $errors[$errorKey][] = 'Must be a string or an array of strings.';
             }
         }
 
@@ -609,6 +711,9 @@ final readonly class UpdateJournalEntryForLLM
                 entry: $entry,
                 bedtime: $data['bedtime'] ?? null,
                 wakeUpTime: $data['wake_up_time'] ?? null,
+                sleepQuality: $data['sleep_quality'] ?? null,
+                awakenings: $data['awakenings'] ?? null,
+                napMinutes: $data['nap_minutes'] ?? null,
             )->execute(),
             'work' => new LogWork(
                 user: $user,
@@ -679,6 +784,8 @@ final readonly class UpdateJournalEntryForLLM
                 hasDonePhysicalActivity: $data['has_done_physical_activity'] ?? null,
                 activityType: $data['activity_type'] ?? null,
                 activityIntensity: $data['activity_intensity'] ?? null,
+                activityTypes: $data['activity_types'] ?? null,
+                durationMinutes: $data['duration_minutes'] ?? null,
             )->execute(),
             'health' => new LogHealth(
                 user: $user,
@@ -737,6 +844,33 @@ final readonly class UpdateJournalEntryForLLM
                 tone: $data['tone'] ?? null,
                 duration: $data['duration'] ?? null,
             )->execute(),
+            'hobbies' => new LogHobbies(
+                user: $user,
+                entry: $entry,
+                didHobbies: $data['did_hobbies'] ?? null,
+                hobbyTypes: $data['hobby_types'] ?? null,
+                durationMinutes: $data['duration_minutes'] ?? null,
+                enjoyment: $data['enjoyment'] ?? null,
+            )->execute(),
+            'substances_habits' => new LogSubstancesHabits(
+                user: $user,
+                entry: $entry,
+                alcohol: $data['alcohol'] ?? null,
+                caffeineCups: $data['caffeine_cups'] ?? null,
+                nicotine: $data['nicotine'] ?? null,
+                medicationsSupplements: $data['medications_supplements'] ?? null,
+                drugs: $data['drugs'] ?? null,
+            )->execute(),
+            'people_tags' => new LogPeopleTags(
+                user: $user,
+                entry: $entry,
+                people: array_key_exists('people', $data) ? $data['people'] : null,
+                tags: array_key_exists('tags', $data) ? $data['tags'] : null,
+                addPeople: $data['add_people'] ?? [],
+                removePeople: $data['remove_people'] ?? [],
+                addTags: $data['add_tags'] ?? [],
+                removeTags: $data['remove_tags'] ?? [],
+            )->execute(),
             default => $entry,
         };
     }
@@ -764,6 +898,9 @@ final readonly class UpdateJournalEntryForLLM
             'cognitive_load' => new ResetCognitiveLoadData(user: $user, entry: $entry)->execute(),
             'social_density' => new ResetSocialDensityData(user: $user, entry: $entry)->execute(),
             'social_events' => new ResetSocialEventsData(user: $user, entry: $entry)->execute(),
+            'hobbies' => new ResetHobbiesData(user: $user, entry: $entry)->execute(),
+            'substances_habits' => new ResetSubstancesHabitsData(user: $user, entry: $entry)->execute(),
+            'people_tags' => new ResetPeopleTagsData(user: $user, entry: $entry)->execute(),
             default => $entry,
         };
     }

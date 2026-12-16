@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\ModuleType;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('module_hobbies', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('journal_entry_id');
+            $table->string('category')->default(ModuleType::MIND_EMOTION->value);
+            $table->text('did_hobbies')->nullable();
+            $table->text('hobby_types')->nullable();
+            $table->text('duration_minutes')->nullable();
+            $table->text('enjoyment')->nullable();
+            $table->timestamps();
+            $table->foreign('journal_entry_id')->references('id')->on('journal_entries')->onDelete('cascade');
+            $table->index('journal_entry_id');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('module_hobbies');
+    }
+};

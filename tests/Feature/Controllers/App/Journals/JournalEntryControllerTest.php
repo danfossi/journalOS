@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers\App\Journals;
 
@@ -84,5 +84,41 @@ final class JournalEntryControllerTest extends TestCase
         );
 
         $response->assertRedirect('/login');
+    }
+
+    #[Test]
+    public function it_renders_year_selector_with_dark_mode_contrast_classes(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $layout = Layout::factory()->create([
+            'journal_id' => $journal->id,
+            'is_active' => true,
+        ]);
+        JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'layout_id' => $layout->id,
+            'day' => 15,
+            'month' => 6,
+            'year' => 2024,
+        ]);
+        JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'layout_id' => $layout->id,
+            'day' => 15,
+            'month' => 6,
+            'year' => 2025,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            "/journals/{$journal->slug}/entries/2025/6/15/edit",
+        );
+
+        $response->assertOk();
+        $response->assertSee('id="years-listing"', false);
+        $response->assertSee('text-gray-900 dark:text-gray-100', false);
+        $response->assertSee('dark:hover:bg-indigo-900/40', false);
     }
 }

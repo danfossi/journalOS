@@ -137,7 +137,23 @@ Route::middleware(['auth', 'verified', 'throttle:60,1', 'set.locale'])->group(fu
                 Route::put('journals/{slug}/entries/{year}/{month}/{day}/social-density/reset', [Journals\Modules\SocialDensity\SocialDensityResetController::class, 'update'])->name('journal.entry.social-density.reset');
                 Route::put('journals/{slug}/entries/{year}/{month}/{day}/social-events', [Journals\Modules\SocialEvents\SocialEventsController::class, 'update'])->name('journal.entry.social-events.update');
                 Route::put('journals/{slug}/entries/{year}/{month}/{day}/social-events/reset', [Journals\Modules\SocialEvents\SocialEventsResetController::class, 'update'])->name('journal.entry.social-events.reset');
+
+                // hobbies
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/hobbies', [Journals\Modules\Hobbies\HobbiesController::class, 'update'])->name('journal.entry.hobbies.update');
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/hobbies/reset', [Journals\Modules\Hobbies\HobbiesResetController::class, 'update'])->name('journal.entry.hobbies.reset');
+
+                // substances & habits
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/substances-habits', [Journals\Modules\SubstancesHabits\SubstancesHabitsController::class, 'update'])->name('journal.entry.substances-habits.update');
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/substances-habits/reset', [Journals\Modules\SubstancesHabits\SubstancesHabitsResetController::class, 'update'])->name('journal.entry.substances-habits.reset');
+
+                // people & tags
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/people-tags', [Journals\Modules\PeopleTags\PeopleTagsController::class, 'update'])->name('journal.entry.people-tags.update');
+                Route::put('journals/{slug}/entries/{year}/{month}/{day}/people-tags/reset', [Journals\Modules\PeopleTags\PeopleTagsResetController::class, 'update'])->name('journal.entry.people-tags.reset');
             });
+
+            // search & analytics
+            Route::get('journals/{slug}/search', [Journals\JournalSearchController::class, 'index'])->name('journal.search.index');
+            Route::get('journals/{slug}/analytics', [Journals\JournalAnalyticsController::class, 'index'])->name('journal.analytics.index');
 
             // settings
             Route::get('journals/{slug}/settings/modules', [Journals\Settings\JournalModulesSettingsController::class, 'show'])->name('journal.settings.modules.index');

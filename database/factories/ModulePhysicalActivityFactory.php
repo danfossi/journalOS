@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Database\Factories;
 
@@ -25,8 +25,8 @@ final class ModulePhysicalActivityFactory extends Factory
         return [
             'journal_entry_id' => JournalEntry::factory(),
             'has_done_physical_activity' => $this->faker->randomElement(['yes', 'no']),
-            'activity_type' => $this->faker->randomElement(['running', 'cycling', 'swimming', 'gym', 'walking']),
-            'activity_intensity' => $this->faker->randomElement(['light', 'moderate', 'intense']),
+            'activity_type' => $this->faker->randomElement(ModulePhysicalActivity::ACTIVITY_TYPES),
+            'activity_intensity' => $this->faker->randomElement(ModulePhysicalActivity::ACTIVITY_INTENSITIES),
         ];
     }
 }

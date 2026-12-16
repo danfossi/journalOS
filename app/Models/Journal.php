@@ -112,6 +112,26 @@ final class Journal extends Model
     }
 
     /**
+     * Get the indexed people associated with the journal.
+     *
+     * @return HasMany<JournalPerson, $this>
+     */
+    public function people(): HasMany
+    {
+        return $this->hasMany(JournalPerson::class);
+    }
+
+    /**
+     * Get the indexed tags associated with the journal.
+     *
+     * @return HasMany<JournalTag, $this>
+     */
+    public function tags(): HasMany
+    {
+        return $this->hasMany(JournalTag::class);
+    }
+
+    /**
      * Get the journal avatar.
      */
     public function avatar(): string

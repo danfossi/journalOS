@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers\App\Journals\Modules\PhysicalActivity;
 
@@ -151,5 +151,35 @@ final class PhysicalActivityControllerTest extends TestCase
         );
 
         $response->assertNotFound();
+    }
+
+    #[Test]
+    public function it_updates_multiple_activity_types_and_duration_minutes(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2024,
+            'month' => 6,
+            'day' => 15,
+        ]);
+
+        $response = $this->actingAs($user)->put(
+            "/journals/{$journal->slug}/entries/2024/6/15/physical-activity",
+            [
+                'activity_types_submitted' => 1,
+                'activity_types' => ['weights', 'stretching'],
+                'duration_minutes' => 60,
+            ],
+        );
+
+        $response->assertRedirectContains("/journals/{$journal->slug}/entries/2024/6/15");
+
+        $entry->refresh();
+        $this->assertSame(['weights', 'stretching'], $entry->modulePhysicalActivity->resolvedActivityTypes());
+        $this->assertSame(60, $entry->modulePhysicalActivity->durationMinutesInt());
     }
 }

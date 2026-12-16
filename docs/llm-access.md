@@ -60,12 +60,15 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_journal_schema` | Read | *(none)* | *(none)* | Returns journal metadata, `access_mode`, `can_edit_past`, active layout modules, endpoints, and allowed module values |
 | `get_entry` | Read | `year`, `month`, `day` | *(none)* | Reads a single day's entry as Markdown |
 | `get_entries` | Read | `year` | `month` | Reads all entries for a full year or a single month as Markdown |
+| `search_entries` | Read | *(none)* | `query`, `from`, `to`, `mood`, `energy`, `health`, `day_type`, `work_mode`, `work_load`, `work_procrastinated`, `physical_activity`, `sexual_activity`, `hobbies`, `weather`, `people`, `tags`, `sort`, `page`, `per_page` | Full-text search in notes and multi-criteria filtering across journal entries |
+| `get_stats` | Read | *(none)* | `from`, `to`, `range`, `year`, `month`, `date` | Multi-horizon analytics, averages, distributions, streaks, multi-year comparison, and automatic correlations |
 | `update_entry` | Write | `year`, `month`, `day` | `notes`, `append_notes`, `reset_notes`, `modules`, `reset_modules`, `add_books`, `remove_books` | Creates or updates notes, multiple modules, resets, and books atomically; returns updated Markdown |
 | `update_notes` | Write | `year`, `month`, `day`, `notes` | `append` (bool) | Writes or appends notes for a date; returns updated Markdown |
 | `reset_notes` | Write | `year`, `month`, `day` | *(none)* | Clears notes for a date |
 | `update_module` | Write | `year`, `month`, `day`, `module`, `data` | *(none)* | Updates one module (see Section 4 for `module` keys and `data` fields) |
 | `reset_module` | Write | `year`, `month`, `day`, `module` | *(none)* | Clears all data for one module on a date |
 | `manage_reading_books` | Write | `year`, `month`, `day` | `add_books`, `remove_books` | Adds and/or removes books logged on a date |
+| `bulk_update_entries` | Write | `entries` | `atomic` (bool) | Batch creates or updates up to 100 journal entries in a single call |
 
 ### Raw JSON-RPC 2.0 Examples
 
@@ -141,6 +144,9 @@ Use this option with `curl`, ChatGPT Custom Actions, n8n, scripts, or any HTTP-c
 | `GET` | `/llm/{ACCESS_KEY}/{year}` | Read | Read all entries in a year (Markdown) |
 | `GET` | `/llm/{ACCESS_KEY}/{year}/{month}` | Read | Read all entries in a month (Markdown) |
 | `GET` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}` | Read | Read a single day entry (Markdown) |
+| `GET` | `/llm/{ACCESS_KEY}/search` | Read | Full-text search & combinable filters (JSON default, Markdown with `Accept: text/markdown` or `?format=markdown`) |
+| `GET` | `/llm/{ACCESS_KEY}/stats` | Read | Multi-horizon analytics, averages, streaks, distributions & correlations (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, JSON or Markdown) |
+| `POST` | `/llm/{ACCESS_KEY}/bulk` | Write | Batch create/update up to 100 entries in one request (`{"entries": [...], "atomic": false}`) |
 | `PUT` / `POST` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}` | Write | Create or update full entry (notes, modules, resets, books) |
 | `PUT` / `POST` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/notes` | Write | Write or append notes (JSON or raw `text/markdown`) |
 | `DELETE` | `/llm/{ACCESS_KEY}/{year}/{month}/{day}/notes` | Write | Clear notes for that day |
@@ -233,7 +239,7 @@ curl -sS -X DELETE "{BASE_URL}/llm/{ACCESS_KEY}/2026/1/27/modules/day-type"
 
 ---
 
-## 4. Complete Module Reference (All 20 Modules)
+## 4. Complete Module Reference (All 23 Modules)
 
 Notes:
 - Unless marked **(required)**, at least one field must be provided for the module.
@@ -243,6 +249,9 @@ Notes:
 ### `sleep`
 - `bedtime`: 24-hour `HH:MM` (e.g. `"23:00"`)
 - `wake_up_time`: 24-hour `HH:MM` (e.g. `"07:15"`)
+- `sleep_quality`: `"terrible"`, `"poor"`, `"fair"`, `"good"`, `"great"`
+- `awakenings`: `"0"`, `"1-2"`, `"3+"`
+- `nap_minutes`: integer (`0`–`1440`)
 
 ### `work`
 - `worked`: `"yes"`, `"no"`
@@ -291,15 +300,17 @@ Notes:
 
 ### `physical_activity`
 - `has_done_physical_activity`: `"yes"`, `"no"`
-- `activity_type`: `"running"`, `"cycling"`, `"swimming"`, `"gym"`, `"walking"`
+- `activity_types`: non-empty array of `"running"`, `"cycling"`, `"swimming"`, `"gym"`, `"walking"`, `"weights"`, `"martial_arts"`, `"motorsport"`, `"calisthenics"`, `"stretching"`, `"other"`
+- `activity_type`: single activity type (legacy shorthand; same allowed values as `activity_types`)
 - `activity_intensity`: `"light"`, `"moderate"`, `"intense"`
+- `duration_minutes`: integer (`0`–`1440`)
 
 ### `health`
 - `health` **(required)**: `"not great"`, `"okay"`, `"good"`
 
 ### `hygiene`
 - `showered`: `"yes"`, `"no"`
-- `brushed_teeth`: `"no"`, `"am"`, `"pm"`
+- `brushed_teeth`: `"no"`, `"am"`, `"pm"`, `"both"`
 - `skincare`: `"yes"`, `"no"`
 
 ### `mood`
@@ -334,3 +345,22 @@ Notes:
 - `event_type`: `"friends"`, `"family"`, `"work"`, `"networking"`, `"romantic"`, `"other"`
 - `tone`: `"positive"`, `"neutral"`, `"draining"`
 - `duration`: `"short"`, `"medium"`, `"long"`
+
+### `hobbies`
+- `did_hobbies`: `"yes"`, `"no"`
+- `hobby_types`: non-empty array of `"music_instrument"`, `"gaming"`, `"concerts_live"`, `"motorsport"`, `"tech_homelab"`, `"movies_tv"`, `"art_creative"`, `"other"`
+- `duration_minutes`: integer (`0`–`1440`)
+- `enjoyment`: `"low"`, `"medium"`, `"high"`
+
+### `substances_habits`
+- `alcohol`: `"none"`, `"light"`, `"moderate"`, `"heavy"`
+- `caffeine_cups`: integer (`0`–`50`)
+- `nicotine`: `"no"`, `"light"`, `"moderate"`, `"heavy"`
+- `medications_supplements`: comma-separated string or array of strings (max 30 items, 100 chars each)
+- `drugs`: `"no"`, `"light"`, `"moderate"`, `"heavy"`
+
+### `people_tags`
+- `people`: array of person names (replaces existing people on the entry)
+- `tags`: array of free-form tags (replaces existing tags on the entry; leading `#` stripped)
+- `add_people` / `remove_people`: incremental arrays of person names
+- `add_tags` / `remove_tags`: incremental arrays of tags

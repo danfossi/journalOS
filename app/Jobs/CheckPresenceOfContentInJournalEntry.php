@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Jobs;
 
@@ -44,7 +44,11 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             'moduleWeatherInfluence',
             'moduleShopping',
             'moduleMeals',
+            'moduleHobbies',
+            'moduleSubstancesHabits',
             'books',
+            'people',
+            'tags',
         ]);
 
         $hasContent = false;
@@ -55,6 +59,9 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
                 $moduleSleep->bedtime !== null
                 || $moduleSleep->wake_up_time !== null
                 || $moduleSleep->sleep_duration_in_minutes !== null
+                || $moduleSleep->sleep_quality !== null
+                || $moduleSleep->awakenings !== null
+                || $moduleSleep->nap_minutes !== null
             ) {
                 $hasContent = true;
             }
@@ -97,7 +104,9 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             if (
                 $modulePhysicalActivity->has_done_physical_activity !== null
                 || $modulePhysicalActivity->activity_type !== null
+                || $modulePhysicalActivity->activity_types !== null
                 || $modulePhysicalActivity->activity_intensity !== null
+                || $modulePhysicalActivity->duration_minutes !== null
             ) {
                 $hasContent = true;
             }
@@ -241,6 +250,35 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             ) {
                 $hasContent = true;
             }
+        }
+
+        if (!$hasContent && $this->entry->moduleHobbies !== null) {
+            $moduleHobbies = $this->entry->moduleHobbies;
+            if (
+                $moduleHobbies->did_hobbies !== null
+                || $moduleHobbies->hobby_types !== null
+                || $moduleHobbies->duration_minutes !== null
+                || $moduleHobbies->enjoyment !== null
+            ) {
+                $hasContent = true;
+            }
+        }
+
+        if (!$hasContent && $this->entry->moduleSubstancesHabits !== null) {
+            $moduleSubstances = $this->entry->moduleSubstancesHabits;
+            if (
+                $moduleSubstances->alcohol !== null
+                || $moduleSubstances->caffeine_cups !== null
+                || $moduleSubstances->nicotine !== null
+                || $moduleSubstances->medications_supplements !== null
+                || $moduleSubstances->drugs !== null
+            ) {
+                $hasContent = true;
+            }
+        }
+
+        if (!$hasContent && ($this->entry->people->isNotEmpty() || $this->entry->tags->isNotEmpty())) {
+            $hasContent = true;
         }
 
         if (!$hasContent && $this->entry->books->isNotEmpty()) {

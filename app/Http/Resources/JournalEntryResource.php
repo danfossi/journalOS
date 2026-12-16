@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Resources;
 
@@ -38,6 +38,9 @@ final class JournalEntryResource extends JsonResource
                         'bedtime' => $this->moduleSleep?->bedtime,
                         'wake_up_time' => $this->moduleSleep?->wake_up_time,
                         'sleep_duration_in_minutes' => $this->moduleSleep?->sleep_duration_in_minutes,
+                        'sleep_quality' => $this->moduleSleep?->sleep_quality,
+                        'awakenings' => $this->moduleSleep?->awakenings,
+                        'nap_minutes' => $this->moduleSleep?->napMinutesInt(),
                     ],
                     'work' => [
                         'worked' => $this->moduleWork?->worked,
@@ -87,7 +90,11 @@ final class JournalEntryResource extends JsonResource
                     'physical_activity' => [
                         'has_done_physical_activity' => $this->modulePhysicalActivity?->has_done_physical_activity,
                         'activity_type' => $this->modulePhysicalActivity?->activity_type,
+                        'activity_types' => $this->modulePhysicalActivity !== null
+                            ? ($this->modulePhysicalActivity->resolvedActivityTypes() !== [] ? $this->modulePhysicalActivity->resolvedActivityTypes() : null)
+                            : null,
                         'activity_intensity' => $this->modulePhysicalActivity?->activity_intensity,
+                        'duration_minutes' => $this->modulePhysicalActivity?->durationMinutesInt(),
                     ],
                     'health' => [
                         'health' => $this->moduleHealth?->health,
@@ -102,7 +109,7 @@ final class JournalEntryResource extends JsonResource
                     ],
                     'reading' => [
                         'did_read_today' => $this->moduleReading?->did_read_today,
-                        'books' => $this->books->map(fn ($book) => [
+                        'books' => $this->books->map(fn($book) => [
                             'id' => $book->id,
                             'name' => $book->name,
                             'status' => $book->pivot?->status,
@@ -132,6 +139,23 @@ final class JournalEntryResource extends JsonResource
                         'event_type' => $this->moduleSocialEvents?->event_type,
                         'tone' => $this->moduleSocialEvents?->tone,
                         'duration' => $this->moduleSocialEvents?->duration,
+                    ],
+                    'hobbies' => [
+                        'did_hobbies' => $this->moduleHobbies?->did_hobbies,
+                        'hobby_types' => $this->moduleHobbies?->hobby_types,
+                        'duration_minutes' => $this->moduleHobbies?->durationMinutesInt(),
+                        'enjoyment' => $this->moduleHobbies?->enjoyment,
+                    ],
+                    'substances_habits' => [
+                        'alcohol' => $this->moduleSubstancesHabits?->alcohol,
+                        'caffeine_cups' => $this->moduleSubstancesHabits?->caffeineCupsInt(),
+                        'nicotine' => $this->moduleSubstancesHabits?->nicotine,
+                        'medications_supplements' => $this->moduleSubstancesHabits?->medicationsSupplementsList(),
+                        'drugs' => $this->moduleSubstancesHabits?->drugs,
+                    ],
+                    'people_tags' => [
+                        'people' => $this->people->pluck('name')->sort()->values()->all(),
+                        'tags' => $this->tags->pluck('name')->sort()->values()->all(),
                     ],
                 ],
                 'created_at' => $this->created_at->timestamp,

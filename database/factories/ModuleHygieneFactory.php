@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Database\Factories;
 
@@ -25,7 +25,7 @@ final class ModuleHygieneFactory extends Factory
         return [
             'journal_entry_id' => JournalEntry::factory(),
             'showered' => $this->faker->randomElement(['yes', 'no']),
-            'brushed_teeth' => $this->faker->randomElement(['no', 'am', 'pm']),
+            'brushed_teeth' => $this->faker->randomElement(ModuleHygiene::BRUSHED_TEETH_VALUES),
             'skincare' => $this->faker->randomElement(['yes', 'no']),
         ];
     }

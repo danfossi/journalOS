@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
@@ -18,8 +18,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $journal_entry_id
  * @property string $category # Format: string
  * @property string|null $has_done_physical_activity # Format: 'yes'|'no'
- * @property string|null $activity_type # Format: 'running', 'cycling', 'swimming', 'gym', 'walking'
+ * @property string|null $activity_type # Legacy single activity type
+ * @property array<int, string>|null $activity_types # Multiple activity types
  * @property string|null $activity_intensity # Format: 'light', 'moderate', 'intense'
+ * @property string|null $duration_minutes # Format: '45'
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,6 +36,12 @@ final class ModulePhysicalActivity extends Model
         'swimming',
         'gym',
         'walking',
+        'weights',
+        'martial_arts',
+        'motorsport',
+        'calisthenics',
+        'stretching',
+        'other',
     ];
 
     public const array ACTIVITY_INTENSITIES = [
@@ -59,7 +67,9 @@ final class ModulePhysicalActivity extends Model
         'category',
         'has_done_physical_activity',
         'activity_type',
+        'activity_types',
         'activity_intensity',
+        'duration_minutes',
     ];
 
     /**
@@ -72,7 +82,9 @@ final class ModulePhysicalActivity extends Model
         return [
             'has_done_physical_activity' => 'encrypted',
             'activity_type' => 'encrypted',
+            'activity_types' => 'encrypted:array',
             'activity_intensity' => 'encrypted',
+            'duration_minutes' => 'encrypted',
         ];
     }
 
@@ -84,5 +96,32 @@ final class ModulePhysicalActivity extends Model
     public function entry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
+    }
+
+    /**
+     * Get all activity types for this entry, falling back to legacy single activity_type.
+     *
+     * @return array<int, string>
+     */
+    public function resolvedActivityTypes(): array
+    {
+        if (is_array($this->activity_types) && $this->activity_types !== []) {
+            return array_values(array_unique($this->activity_types));
+        }
+
+        if ($this->activity_type !== null && $this->activity_type !== '') {
+            return [$this->activity_type];
+        }
+
+        return [];
+    }
+
+    public function durationMinutesInt(): ?int
+    {
+        if ($this->duration_minutes === null || $this->duration_minutes === '') {
+            return null;
+        }
+
+        return (int) $this->duration_minutes;
     }
 }

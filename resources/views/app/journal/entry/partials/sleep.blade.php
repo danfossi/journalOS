@@ -74,5 +74,60 @@
         @endforeach
       </div>
     </div>
+
+    <!-- Sleep quality -->
+    <div class="space-y-2">
+      <p>{{ __('Sleep quality') }}</p>
+      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+        @foreach ($module['sleep_quality_options'] as $option)
+          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+            <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
+              <input type="hidden" name="sleep_quality" value="{{ $option['value'] }}" />
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center text-xs hover:bg-green-50 dark:hover:bg-green-900/40">
+                {{ $option['label'] }}
+              </button>
+            </x-form>
+          </div>
+        @endforeach
+      </div>
+    </div>
+
+    <!-- Awakenings -->
+    <div class="space-y-2">
+      <p>{{ __('Awakenings') }}</p>
+      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+        @foreach ($module['awakenings_options'] as $option)
+          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+            <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
+              <input type="hidden" name="awakenings" value="{{ $option['value'] }}" />
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center hover:bg-green-50 dark:hover:bg-green-900/40">
+                {{ $option['label'] }}
+              </button>
+            </x-form>
+          </div>
+        @endforeach
+      </div>
+    </div>
+
+    <!-- Nap duration -->
+    <div class="space-y-2">
+      <p>{{ __('Nap (minutes)') }}</p>
+      <div class="flex flex-wrap gap-1.5">
+        @foreach ($module['nap_presets'] as $preset)
+          <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put">
+            <input type="hidden" name="nap_minutes" value="{{ $preset }}" />
+            <button type="submit" class="{{ $module['nap_minutes'] === $preset ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1 text-xs hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              {{ $preset === 0 ? __('None') : $preset . 'm' }}
+            </button>
+          </x-form>
+        @endforeach
+      </div>
+      <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="flex items-center gap-2">
+        <input type="number" name="nap_minutes" min="0" max="1440" value="{{ $module['nap_minutes'] ?? '' }}" placeholder="{{ __('Custom minutes') }}" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+        <button type="submit" class="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+          {{ __('Save') }}
+        </button>
+      </x-form>
+    </div>
   </div>
 </x-module>

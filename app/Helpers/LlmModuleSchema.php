@@ -11,6 +11,7 @@ use App\Models\ModuleCognitiveLoad;
 use App\Models\ModuleDayType;
 use App\Models\ModuleEnergy;
 use App\Models\ModuleHealth;
+use App\Models\ModuleHobbies;
 use App\Models\ModuleHygiene;
 use App\Models\ModuleMeals;
 use App\Models\ModuleMood;
@@ -19,8 +20,10 @@ use App\Models\ModulePrimaryObligation;
 use App\Models\ModuleReading;
 use App\Models\ModuleSexualActivity;
 use App\Models\ModuleShopping;
+use App\Models\ModuleSleep;
 use App\Models\ModuleSocialDensity;
 use App\Models\ModuleSocialEvents;
+use App\Models\ModuleSubstancesHabits;
 use App\Models\ModuleTravel;
 use App\Models\ModuleWeather;
 use App\Models\ModuleWeatherInfluence;
@@ -53,8 +56,9 @@ final class LlmModuleSchema
      *   aliases: array<string, string>,
      *   required: array<int, string>,
      *   fields: array<string, array{
-     *     type: 'enum'|'array_enum'|'time'|'string',
+     *     type: 'enum'|'array_enum'|'time'|'string'|'integer'|'array_string'|'string_or_array',
      *     values?: array<int, string>,
+     *     min?: int,
      *     max?: int,
      *     description: string
      *   }>
@@ -74,6 +78,22 @@ final class LlmModuleSchema
                     'wake_up_time' => [
                         'type' => 'time',
                         'description' => 'Wake up time in 24-hour HH:MM format (e.g. 07:15).',
+                    ],
+                    'sleep_quality' => [
+                        'type' => 'enum',
+                        'values' => ModuleSleep::SLEEP_QUALITIES,
+                        'description' => 'Perceived sleep quality.',
+                    ],
+                    'awakenings' => [
+                        'type' => 'enum',
+                        'values' => ModuleSleep::AWAKENINGS_VALUES,
+                        'description' => 'Number of awakenings during the night.',
+                    ],
+                    'nap_minutes' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1440,
+                        'description' => 'Optional daytime nap duration in minutes (0-1440).',
                     ],
                 ],
             ],
@@ -281,15 +301,26 @@ final class LlmModuleSchema
                         'values' => self::YES_NO,
                         'description' => 'Whether the user did physical activity today.',
                     ],
+                    'activity_types' => [
+                        'type' => 'array_enum',
+                        'values' => ModulePhysicalActivity::ACTIVITY_TYPES,
+                        'description' => 'One or more types of physical activity performed today.',
+                    ],
                     'activity_type' => [
                         'type' => 'enum',
                         'values' => ModulePhysicalActivity::ACTIVITY_TYPES,
-                        'description' => 'Type of physical activity.',
+                        'description' => 'Single type of physical activity (legacy shorthand; prefer activity_types for multiple activities).',
                     ],
                     'activity_intensity' => [
                         'type' => 'enum',
                         'values' => ModulePhysicalActivity::ACTIVITY_INTENSITIES,
                         'description' => 'Intensity level of the physical activity.',
+                    ],
+                    'duration_minutes' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1440,
+                        'description' => 'Optional total physical activity duration in minutes (0-1440).',
                     ],
                 ],
             ],
@@ -449,6 +480,101 @@ final class LlmModuleSchema
                         'type' => 'enum',
                         'values' => ModuleSocialEvents::DURATION_VALUES,
                         'description' => 'Duration of the social event.',
+                    ],
+                ],
+            ],
+            'hobbies' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'did_hobbies' => [
+                        'type' => 'enum',
+                        'values' => self::YES_NO,
+                        'description' => 'Whether the user spent time on hobbies today.',
+                    ],
+                    'hobby_types' => [
+                        'type' => 'array_enum',
+                        'values' => ModuleHobbies::HOBBY_TYPES,
+                        'description' => 'One or more hobbies performed today.',
+                    ],
+                    'duration_minutes' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1440,
+                        'description' => 'Optional total time spent on hobbies in minutes (0-1440).',
+                    ],
+                    'enjoyment' => [
+                        'type' => 'enum',
+                        'values' => ModuleHobbies::ENJOYMENT_VALUES,
+                        'description' => 'Enjoyment level of hobbies.',
+                    ],
+                ],
+            ],
+            'substances_habits' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'alcohol' => [
+                        'type' => 'enum',
+                        'values' => ModuleSubstancesHabits::ALCOHOL_VALUES,
+                        'description' => 'Alcohol consumption level.',
+                    ],
+                    'caffeine_cups' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 50,
+                        'description' => 'Number of caffeinated cups consumed today (0-50).',
+                    ],
+                    'nicotine' => [
+                        'type' => 'enum',
+                        'values' => ModuleSubstancesHabits::NICOTINE_VALUES,
+                        'description' => 'Nicotine consumption level.',
+                    ],
+                    'medications_supplements' => [
+                        'type' => 'string_or_array',
+                        'max' => 100,
+                        'description' => 'Optional medications or supplements taken today (comma-separated string or array of strings).',
+                    ],
+                    'drugs' => [
+                        'type' => 'enum',
+                        'values' => ModuleSubstancesHabits::DRUGS_VALUES,
+                        'description' => 'Recreational drug consumption level.',
+                    ],
+                ],
+            ],
+            'people_tags' => [
+                'aliases' => [],
+                'required' => [],
+                'fields' => [
+                    'people' => [
+                        'type' => 'array_string',
+                        'max' => 120,
+                        'description' => 'Full list of people met/interacted with today (replaces existing people on the entry).',
+                    ],
+                    'tags' => [
+                        'type' => 'array_string',
+                        'max' => 100,
+                        'description' => 'Full list of free-form tags for the entry (replaces existing tags on the entry).',
+                    ],
+                    'add_people' => [
+                        'type' => 'array_string',
+                        'max' => 120,
+                        'description' => 'People names to add to this entry without removing existing ones.',
+                    ],
+                    'remove_people' => [
+                        'type' => 'array_string',
+                        'max' => 120,
+                        'description' => 'People names to remove from this entry.',
+                    ],
+                    'add_tags' => [
+                        'type' => 'array_string',
+                        'max' => 100,
+                        'description' => 'Tags to add to this entry without removing existing ones.',
+                    ],
+                    'remove_tags' => [
+                        'type' => 'array_string',
+                        'max' => 100,
+                        'description' => 'Tags to remove from this entry.',
                     ],
                 ],
             ],
@@ -657,6 +783,8 @@ final class LlmModuleSchema
             'read_day' => 'GET ' . $baseLlmUrl . '/{year}/{month}/{day}',
             'read_month' => 'GET ' . $baseLlmUrl . '/{year}/{month}',
             'read_year' => 'GET ' . $baseLlmUrl . '/{year}',
+            'search' => 'GET ' . $baseLlmUrl . '/search?q=...&from=YYYY-MM-DD&to=YYYY-MM-DD&mood=...&people=...&tags=...',
+            'stats' => 'GET ' . $baseLlmUrl . '/stats?from=YYYY-MM-DD&to=YYYY-MM-DD',
             'mcp' => 'POST ' . $baseLlmUrl . '/mcp',
         ];
 
@@ -666,6 +794,7 @@ final class LlmModuleSchema
             $endpoints['reset_notes'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/notes';
             $endpoints['write_module'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
             $endpoints['reset_module'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
+            $endpoints['bulk_write'] = 'POST ' . $baseLlmUrl . '/bulk';
         }
 
         return [
@@ -719,6 +848,8 @@ final class LlmModuleSchema
         $lines[] = '- Read one day (Markdown): `GET ' . $baseLlmUrl . '/2026/1/27`';
         $lines[] = '- Read one month (Markdown): `GET ' . $baseLlmUrl . '/2026/1`';
         $lines[] = '- Read one year (Markdown): `GET ' . $baseLlmUrl . '/2026`';
+        $lines[] = '- Search entries (JSON by default, Markdown with `Accept: text/markdown` or `?format=markdown`): `GET ' . $baseLlmUrl . '/search?q=concert&mood=great&from=2025-01-01&to=2026-12-31&people=Marco&tags=concerto`';
+        $lines[] = '- Analytics & correlations (JSON by default, Markdown with `Accept: text/markdown` or `?format=markdown`): `GET ' . $baseLlmUrl . '/stats?from=2025-01-01&to=2026-12-31`';
         $lines[] = '- Read this schema as JSON: `GET ' . $baseLlmUrl . '` with header `Accept: application/json`';
         $lines[] = '- Missing dates return HTTP `404`.';
 
@@ -761,9 +892,9 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }
@@ -802,8 +933,9 @@ final class LlmModuleSchema
 
     /**
      * @param  array{
-     *   type: 'enum'|'array_enum'|'time'|'string',
+     *   type: 'enum'|'array_enum'|'time'|'string'|'integer'|'array_string'|'string_or_array',
      *   values?: array<int, string>,
+     *   min?: int,
      *   max?: int,
      *   description: string
      * }  $fieldConfig
@@ -834,6 +966,36 @@ final class LlmModuleSchema
             'string' => [
                 'type' => 'string',
                 'maxLength' => $fieldConfig['max'] ?? 1000,
+                'description' => $fieldConfig['description'],
+            ],
+            'integer' => array_filter([
+                'type' => 'integer',
+                'minimum' => $fieldConfig['min'] ?? null,
+                'maximum' => $fieldConfig['max'] ?? null,
+                'description' => $fieldConfig['description'],
+            ], static fn(mixed $val): bool => $val !== null),
+            'array_string' => [
+                'type' => 'array',
+                'items' => [
+                    'type' => 'string',
+                    'maxLength' => $fieldConfig['max'] ?? 120,
+                ],
+                'description' => $fieldConfig['description'],
+            ],
+            'string_or_array' => [
+                'oneOf' => [
+                    [
+                        'type' => 'string',
+                        'maxLength' => 1000,
+                    ],
+                    [
+                        'type' => 'array',
+                        'items' => [
+                            'type' => 'string',
+                            'maxLength' => $fieldConfig['max'] ?? 100,
+                        ],
+                    ],
+                ],
                 'description' => $fieldConfig['description'],
             ],
         };

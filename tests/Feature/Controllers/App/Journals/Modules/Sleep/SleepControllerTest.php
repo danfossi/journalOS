@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers\App\Journals\Modules\Sleep;
 
@@ -189,5 +189,36 @@ final class SleepControllerTest extends TestCase
 
         $response->assertViewHas('module');
         $this->assertIsArray($response['module']);
+    }
+
+    #[Test]
+    public function it_updates_sleep_quality_awakenings_and_nap_minutes(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2024,
+            'month' => 6,
+            'day' => 15,
+        ]);
+
+        $response = $this->actingAs($user)->put(
+            "/journals/{$journal->slug}/entries/2024/6/15/sleep",
+            [
+                'sleep_quality' => 'fair',
+                'awakenings' => '3+',
+                'nap_minutes' => 30,
+            ],
+        );
+
+        $response->assertRedirectContains("/journals/{$journal->slug}/entries/2024/6/15");
+
+        $entry->refresh();
+        $this->assertSame('fair', $entry->moduleSleep->sleep_quality);
+        $this->assertSame('3+', $entry->moduleSleep->awakenings);
+        $this->assertSame(30, $entry->moduleSleep->napMinutesInt());
     }
 }

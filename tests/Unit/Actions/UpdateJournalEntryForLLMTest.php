@@ -234,4 +234,78 @@ final class UpdateJournalEntryForLLMTest extends TestCase
             $this->assertSame(0, JournalEntry::query()->where('journal_id', $journal->id)->count());
         }
     }
+
+    #[Test]
+    public function it_updates_extended_hygiene_sleep_and_physical_activity_fields(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'has_llm_access' => true,
+            'llm_access_mode' => LlmAccessMode::READ_WRITE,
+            'llm_access_key' => 'write-key-123',
+        ]);
+
+        $entry = new UpdateJournalEntryForLLM(
+            journal: $journal,
+            year: 2026,
+            month: 2,
+            day: 10,
+            modules: [
+                'hygiene' => [
+                    'brushed_teeth' => 'both',
+                ],
+                'sleep' => [
+                    'bedtime' => '23:00',
+                    'wake_up_time' => '07:00',
+                    'sleep_quality' => 'good',
+                    'awakenings' => '0',
+                    'nap_minutes' => 20,
+                ],
+                'physical_activity' => [
+                    'has_done_physical_activity' => 'yes',
+                    'activity_types' => ['weights', 'calisthenics', 'motorsport'],
+                    'activity_intensity' => 'intense',
+                    'duration_minutes' => 90,
+                ],
+            ],
+        )->execute();
+
+        $this->assertSame('both', $entry->moduleHygiene?->brushed_teeth);
+        $this->assertSame('good', $entry->moduleSleep?->sleep_quality);
+        $this->assertSame('0', $entry->moduleSleep?->awakenings);
+        $this->assertSame(20, $entry->moduleSleep?->napMinutesInt());
+        $this->assertSame(['weights', 'calisthenics', 'motorsport'], $entry->modulePhysicalActivity?->resolvedActivityTypes());
+        $this->assertSame(90, $entry->modulePhysicalActivity?->durationMinutesInt());
+    }
+
+    #[Test]
+    public function it_rejects_out_of_bounds_integer_fields(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'has_llm_access' => true,
+            'llm_access_mode' => LlmAccessMode::READ_WRITE,
+            'llm_access_key' => 'write-key-123',
+        ]);
+
+        try {
+            new UpdateJournalEntryForLLM(
+                journal: $journal,
+                year: 2026,
+                month: 2,
+                day: 10,
+                modules: [
+                    'sleep' => [
+                        'nap_minutes' => 2000,
+                    ],
+                ],
+            )->execute();
+
+            $this->fail('Expected ValidationException to be thrown.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('modules.sleep.nap_minutes', $e->errors());
+        }
+    }
 }

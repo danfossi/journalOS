@@ -10,10 +10,12 @@ use App\Http\Controllers\Api\Journals\Modules\DayType\DayTypeController;
 use App\Http\Controllers\Api\Journals\Modules\CognitiveLoad\CognitiveLoadController as CognitiveLoadModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Energy\EnergyController as EnergyModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Health\HealthController as HealthModuleController;
+use App\Http\Controllers\Api\Journals\Modules\Hobbies\HobbiesController as HobbiesModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Hygiene\HygieneController as HygieneModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Kids\KidsController as KidsModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Meals\MealsController as MealsModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Mood\MoodController as MoodModuleController;
+use App\Http\Controllers\Api\Journals\Modules\PeopleTags\PeopleTagsController as PeopleTagsModuleController;
 use App\Http\Controllers\Api\Journals\Modules\PhysicalActivity\PhysicalActivityController;
 use App\Http\Controllers\Api\Journals\Modules\Reading\ReadingBookController;
 use App\Http\Controllers\Api\Journals\Modules\Reading\ReadingController as ReadingModuleController;
@@ -23,6 +25,7 @@ use App\Http\Controllers\Api\Journals\Modules\SexualActivity\SexualActivityContr
 use App\Http\Controllers\Api\Journals\Modules\SocialDensity\SocialDensityController as SocialDensityModuleController;
 use App\Http\Controllers\Api\Journals\Modules\SocialEvents\SocialEventsController as SocialEventsModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Sleep\SleepController;
+use App\Http\Controllers\Api\Journals\Modules\SubstancesHabits\SubstancesHabitsController as SubstancesHabitsModuleController;
 use App\Http\Controllers\Api\Journals\Modules\Travel\TravelController;
 use App\Http\Controllers\Api\Journals\Modules\Weather\WeatherController as WeatherModuleController;
 use App\Http\Controllers\Api\Journals\Modules\WeatherInfluence\WeatherInfluenceController;
@@ -132,6 +135,15 @@ Route::name('api.')->group(function (): void {
 
                         Route::put('social-events', [SocialEventsModuleController::class, 'update'])
                             ->name('journal.entry.social-events.update');
+
+                        Route::put('hobbies', [HobbiesModuleController::class, 'update'])
+                            ->name('journal.entry.hobbies.update');
+
+                        Route::put('substances-habits', [SubstancesHabitsModuleController::class, 'update'])
+                            ->name('journal.entry.substances-habits.update');
+
+                        Route::put('people-tags', [PeopleTagsModuleController::class, 'update'])
+                            ->name('journal.entry.people-tags.update');
 
                         Route::put('notes', [NotesController::class, 'update'])
                             ->name('journal.entry.notes.update');
