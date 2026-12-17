@@ -12,8 +12,13 @@ use App\Actions\LogSleep;
 use App\Actions\LogSubstancesHabits;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\LifeEvent;
+use App\Models\ModuleCognitiveLoad;
 use App\Models\ModuleEnergy;
+use App\Models\ModuleHygiene;
 use App\Models\ModuleMood;
+use App\Models\ModuleReading;
+use App\Models\ModuleSexualActivity;
 use App\Models\ModuleSocialDensity;
 use App\Models\ModuleWeather;
 use App\Models\ModuleWork;
@@ -111,5 +116,94 @@ final class GetJournalAnalyticsTest extends TestCase
         $markdown = GetJournalAnalytics::toMarkdown($journal, $allStats);
         $this->assertStringContainsString('## Automatic Insights & Correlations', $markdown);
         $this->assertStringContainsString('## Multi-Year Comparison', $markdown);
+    }
+
+    #[Test]
+    public function it_builds_multi_year_custom_heatmaps_all_module_trends_and_event_hover_points(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $entry2024 = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2024,
+            'month' => 11,
+            'day' => 15,
+        ]);
+        ModuleMood::factory()->create(['journal_entry_id' => $entry2024->id, 'mood' => 'good']);
+        ModuleSexualActivity::factory()->create(['journal_entry_id' => $entry2024->id, 'had_sexual_activity' => 'yes', 'sexual_activity_type' => 'with-partner']);
+        ModuleHygiene::factory()->create(['journal_entry_id' => $entry2024->id, 'showered' => 'yes', 'brushed_teeth' => 'both', 'skincare' => 'yes']);
+        ModuleSocialDensity::factory()->create(['journal_entry_id' => $entry2024->id, 'social_density' => 'few people']);
+        ModuleCognitiveLoad::factory()->create(['journal_entry_id' => $entry2024->id, 'cognitive_load' => 'high']);
+        ModuleReading::factory()->create(['journal_entry_id' => $entry2024->id, 'did_read_today' => 'yes', 'reading_amount' => 'deep immersion']);
+        new LogHobbies($user, $entry2024, didHobbies: 'yes', hobbyTypes: ['music_instrument'], durationMinutes: 30, enjoyment: 'high')->execute();
+        new LogSubstancesHabits($user, $entry2024, alcohol: 'light', caffeineCups: 3)->execute();
+
+        LifeEvent::query()->create([
+            'journal_id' => $journal->id,
+            'journal_entry_id' => $entry2024->id,
+            'event_type' => 'concert',
+            'name' => 'Live Rock Concert',
+            'event_date' => '2024-11-15',
+            'started_at' => '2024-11-15 21:00:00',
+            'temporal_precision' => 'minute',
+            'status' => 'actual',
+            'inference_level' => 'observed',
+            'verification_status' => 'verified',
+        ]);
+
+        $entry2025 = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2025,
+            'month' => 2,
+            'day' => 10,
+        ]);
+        ModuleMood::factory()->create(['journal_entry_id' => $entry2025->id, 'mood' => 'great']);
+
+        $custom = new GetJournalAnalytics(
+            journal: $journal,
+            range: 'custom',
+            from: '2024-11-01',
+            to: '2025-03-01',
+        )->execute();
+
+        // Multi-year custom heatmap spans BOTH 2025 and 2024 (newest first) with range clipping
+        $this->assertCount(2, $custom['heatmaps']);
+        $this->assertSame(2025, $custom['heatmaps'][0]['year']);
+        $this->assertSame(2024, $custom['heatmaps'][1]['year']);
+        $this->assertTrue($custom['heatmaps'][0]['clipped']);
+        $this->assertSame('2025-01-01', $custom['heatmaps'][0]['from']);
+        $this->assertSame('2025-03-01', $custom['heatmaps'][0]['to']);
+        $this->assertSame('2024-11-01', $custom['heatmaps'][1]['from']);
+        $this->assertSame('2024-12-31', $custom['heatmaps'][1]['to']);
+
+        // All module trend charts populated & interactive points include LifeEvent context
+        foreach ([
+            'mood_chart',
+            'hobbies_chart',
+            'sexual_activity_chart',
+            'hygiene_chart',
+            'social_density_chart',
+            'cognitive_load_chart',
+            'reading_chart',
+            'caffeine_chart',
+            'alcohol_chart',
+        ] as $chartKey) {
+            $this->assertTrue($custom['trends'][$chartKey]['has_data'], "Expected {$chartKey} to have data");
+            $this->assertNotEmpty($custom['trends'][$chartKey]['points'], "Expected {$chartKey} to include hover points");
+        }
+
+        $nov15Point = collect($custom['trends']['mood_chart']['points'])->firstWhere('date', '2024-11-15');
+        $this->assertNotNull($nov15Point);
+        $this->assertContains('Live Rock Concert', $nov15Point['events']);
+        $this->assertStringContainsString('/entries/2024/11/15', $nov15Point['url']);
+
+        // Distributions include expanded modules
+        $this->assertNotEmpty($custom['distributions']['sexual_activity']);
+        $this->assertNotEmpty($custom['distributions']['social_density']);
+        $this->assertNotEmpty($custom['distributions']['cognitive_load']);
+        $this->assertNotEmpty($custom['distributions']['reading']);
     }
 }

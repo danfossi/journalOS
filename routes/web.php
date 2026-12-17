@@ -197,6 +197,8 @@ Route::middleware(['auth', 'verified', 'throttle:60,1', 'set.locale'])->group(fu
             // llm
             Route::get('journals/{slug}/settings/llm', [Journals\Settings\JournalLLMSettingsController::class, 'show'])->name('journal.settings.llm.index');
             Route::put('journals/{slug}/settings/llm', [Journals\Settings\JournalLLMSettingsController::class, 'update'])->name('journal.settings.llm.update');
+            Route::put('journals/{slug}/settings/llm/local', [Journals\Settings\JournalLLMSettingsController::class, 'updateLocal'])->name('journal.settings.llm.local.update');
+            Route::post('journals/{slug}/settings/llm/local/test', [Journals\Settings\JournalLLMSettingsController::class, 'testLocal'])->name('journal.settings.llm.local.test');
             Route::get('journals/{slug}/settings/llm/logs', [Journals\Settings\JournalLlmAccessLogController::class, 'index'])
                 ->name('journal.settings.llm.logs.index');
         });

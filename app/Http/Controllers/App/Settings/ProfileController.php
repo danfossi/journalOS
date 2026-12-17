@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Settings;
 
@@ -58,7 +58,7 @@ final class ProfileController extends Controller
                 'max:255',
                 Rule::unique(User::class)->ignore(Auth::user()->id),
             ],
-            'locale' => ['required', 'string', 'max:255', Rule::in(['en', 'fr'])],
+            'locale' => ['required', 'string', 'max:255', Rule::in(config('app.supported_locales'))],
             'time_format_24h' => ['required', Rule::in(['true', 'false'])],
         ]);
 

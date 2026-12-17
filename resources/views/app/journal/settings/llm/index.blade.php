@@ -173,6 +173,203 @@
           @endif
         </div>
 
+        <!-- Local LLM for Life Intelligence (Ollama / OpenAI-compatible) -->
+        <div
+          id="local-llm-settings"
+          x-data="{
+            provider: @js(old('local_llm_provider', $journal->local_llm_provider ?: 'ollama')),
+            endpoint: @js(old('local_llm_endpoint', $journal->local_llm_endpoint ?? 'http://127.0.0.1:11434')),
+            model: @js(old('local_llm_model', $journal->local_llm_model ?? '')),
+            apiKey: '',
+            testing: false,
+            testOk: null,
+            testMsg: '',
+            models: [],
+            async testConnection() {
+              this.testing = true;
+              this.testOk = null;
+              this.testMsg = '';
+              try {
+                const res = await fetch('{{ route('journal.settings.llm.local.test', ['slug' => $journal->slug]) }}', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '{{ csrf_token() }}',
+                  },
+                  body: JSON.stringify({
+                    local_llm_provider: this.provider,
+                    local_llm_endpoint: this.endpoint,
+                    local_llm_api_key: this.apiKey || null,
+                  }),
+                });
+                const data = await res.json();
+                this.testOk = Boolean(data.ok);
+                this.testMsg = data.message || (res.ok ? '{{ __('Connected') }}' : '{{ __('Connection failed') }}');
+                this.models = Array.isArray(data.models) ? data.models : [];
+                if (this.testOk && !this.model && this.models.length > 0) {
+                  this.model = this.models[0];
+                }
+              } catch (e) {
+                this.testOk = false;
+                this.testMsg = '{{ __('Request error while testing local LLM connection.') }}';
+              } finally {
+                this.testing = false;
+              }
+            }
+          }"
+        >
+          <x-box padding="p-0">
+            <x-slot:title>
+              {{ __('Local LLM for Life Intelligence') }}
+            </x-slot>
+
+            <x-slot:description>
+              {{ __('Connect a local inference server (Ollama, LM Studio, llama.cpp, vLLM, or Open WebUI) to synthesize deeper natural-language answers in Life Intelligence grounded strictly in your deterministic database evidence. All data stays on your own network.') }}
+            </x-slot>
+
+            <form method="POST" action="{{ route('journal.settings.llm.local.update', ['slug' => $journal->slug]) }}" class="divide-y divide-gray-200 dark:divide-gray-700">
+              @csrf
+              @method('PUT')
+
+              <div class="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <label for="local_llm_enabled" class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ __('Enable local LLM synthesis') }}</label>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Adds a Local LLM + Evidence mode alongside deterministic queries on the Intelligence page.') }}</p>
+                </div>
+                <input
+                  id="local_llm_enabled"
+                  type="checkbox"
+                  name="local_llm_enabled"
+                  value="1"
+                  @checked((bool) old('local_llm_enabled', $journal->local_llm_enabled))
+                  class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900"
+                />
+              </div>
+
+              <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
+                <div>
+                  <label for="local_llm_provider" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Provider API') }}</label>
+                  <select
+                    id="local_llm_provider"
+                    name="local_llm_provider"
+                    x-model="provider"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  >
+                    <option value="ollama">Ollama (/api/chat)</option>
+                    <option value="openai_compatible">{{ __('OpenAI-compatible (LM Studio / llama.cpp / vLLM)') }}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="local_llm_timeout" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Timeout (seconds)') }}</label>
+                  <input
+                    id="local_llm_timeout"
+                    type="number"
+                    min="5"
+                    max="300"
+                    name="local_llm_timeout"
+                    value="{{ old('local_llm_timeout', $journal->local_llm_timeout ?: 60) }}"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  />
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label for="local_llm_endpoint" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Endpoint URL') }}</label>
+                  <input
+                    id="local_llm_endpoint"
+                    type="url"
+                    name="local_llm_endpoint"
+                    x-model="endpoint"
+                    placeholder="http://127.0.0.1:11434"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  />
+                  @error('local_llm_endpoint')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                  @enderror
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label for="local_llm_model" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Model name') }}</label>
+                  <input
+                    id="local_llm_model"
+                    type="text"
+                    name="local_llm_model"
+                    x-model="model"
+                    placeholder="llama3.1:8b"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  />
+                  @error('local_llm_model')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                  @enderror
+
+                  <template x-if="models.length > 0">
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                      <template x-for="m in models" :key="m">
+                        <button
+                          type="button"
+                          @click="model = m"
+                          :class="model === m ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-gray-200 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+                          class="cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors"
+                          x-text="m"
+                        ></button>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label for="local_llm_api_key" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
+                    {{ __('API key (optional)') }}
+                    @if ($journal->local_llm_api_key)
+                      <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{{ __('Saved & encrypted') }}</span>
+                    @endif
+                  </label>
+                  <input
+                    id="local_llm_api_key"
+                    type="password"
+                    name="local_llm_api_key"
+                    x-model="apiKey"
+                    autocomplete="off"
+                    placeholder="{{ $journal->local_llm_api_key ? __('Leave blank to keep existing key') : __('Optional bearer token') }}"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  />
+                  @if ($journal->local_llm_api_key)
+                    <label class="mt-1.5 inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                      <input type="checkbox" name="clear_local_llm_api_key" value="1" class="rounded border-gray-300 text-rose-600 dark:border-gray-600" />
+                      {{ __('Remove saved API key') }}
+                    </label>
+                  @endif
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    @click="testConnection()"
+                    :disabled="testing || !endpoint"
+                    class="cursor-pointer rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    <span x-show="!testing">{{ __('Test connection & list models') }}</span>
+                    <span x-show="testing">{{ __('Testing...') }}</span>
+                  </button>
+
+                  <template x-if="testMsg">
+                    <span
+                      class="rounded-md px-2 py-1 text-xs font-medium"
+                      :class="testOk ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'"
+                      x-text="testMsg"
+                    ></span>
+                  </template>
+                </div>
+
+                <x-button>{{ __('Save Local LLM') }}</x-button>
+              </div>
+            </form>
+          </x-box>
+        </div>
+
         <div class="mt-4">
           <x-box padding="p-0">
             <x-slot:title>

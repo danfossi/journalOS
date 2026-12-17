@@ -10,12 +10,25 @@
     <!-- Left side - Login form -->
     <div class="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-10 sm:px-30">
       <div class="w-full">
-        @if (config('app.show_marketing_site'))
-          <p class="group mb-10 flex items-center gap-x-1 text-sm text-gray-600">
+        <div class="mb-8 flex items-center justify-between gap-2">
+          <p class="group flex items-center gap-x-1 text-sm text-gray-600 dark:text-gray-400">
             <x-phosphor-arrow-left class="h-4 w-4 transition-transform duration-150 group-hover:-translate-x-1" />
-            <x-link href="{{ route('marketing.index') }}" class="group-hover:underline">{{ __('Back to the marketing website') }}</x-link>
+            <x-link href="{{ route('marketing.index') }}" class="group-hover:underline">{{ __('Back to home') }}</x-link>
           </p>
-        @endif
+
+          <div class="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+            @foreach (['it' => 'IT', 'en' => 'EN', 'fr' => 'FR'] as $locCode => $locLabel)
+              <form method="POST" action="{{ route('locale.update') }}">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="locale" value="{{ $locCode }}" />
+                <button type="submit" class="cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors {{ app()->getLocale() === $locCode ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                  {{ $locLabel }}
+                </button>
+              </form>
+            @endforeach
+          </div>
+        </div>
 
         <!-- Session status -->
         <x-auth-session-status class="mb-4" :status="session('status')" />

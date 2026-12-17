@@ -25,6 +25,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $has_llm_access
  * @property LlmAccessMode|null $llm_access_mode
  * @property string|null $llm_access_key
+ * @property bool $local_llm_enabled
+ * @property string $local_llm_provider
+ * @property string|null $local_llm_endpoint
+ * @property string|null $local_llm_model
+ * @property string|null $local_llm_api_key
+ * @property int $local_llm_timeout
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
  */
@@ -53,6 +59,12 @@ final class Journal extends Model
         'has_llm_access',
         'llm_access_mode',
         'llm_access_key',
+        'local_llm_enabled',
+        'local_llm_provider',
+        'local_llm_endpoint',
+        'local_llm_model',
+        'local_llm_api_key',
+        'local_llm_timeout',
     ];
 
     /**
@@ -68,6 +80,9 @@ final class Journal extends Model
             'can_edit_past' => 'boolean',
             'has_llm_access' => 'boolean',
             'llm_access_mode' => LlmAccessMode::class,
+            'local_llm_enabled' => 'boolean',
+            'local_llm_api_key' => 'encrypted',
+            'local_llm_timeout' => 'integer',
         ];
     }
 
@@ -209,6 +224,18 @@ final class Journal extends Model
     public function canLlmWrite(): bool
     {
         return $this->llmAccessMode()->canWrite();
+    }
+
+    /**
+     * Determine if a local LLM server is enabled and configured for Life Intelligence.
+     */
+    public function hasLocalLlmConfigured(): bool
+    {
+        return $this->local_llm_enabled
+            && is_string($this->local_llm_endpoint)
+            && mb_trim($this->local_llm_endpoint) !== ''
+            && is_string($this->local_llm_model)
+            && mb_trim($this->local_llm_model) !== '';
     }
 
     /**

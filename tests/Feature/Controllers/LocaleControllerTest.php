@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Tests\Feature\Controllers;
 
@@ -44,6 +44,33 @@ final class LocaleControllerTest extends TestCase
         $this->assertEquals('fr', session('locale'));
         $this->assertEquals('fr', App::getLocale());
         $this->assertEquals('fr', $user->fresh()->locale);
+    }
+
+    #[Test]
+    public function it_supports_italian_locale_for_guests_and_authenticated_users(): void
+    {
+        $guestResponse = $this->from('/')
+            ->put('/locale', [
+                'locale' => 'it',
+            ]);
+
+        $guestResponse->assertRedirect('/');
+        $this->assertEquals('it', session('locale'));
+        $this->assertEquals('it', App::getLocale());
+        $this->assertSame('Statistiche e Analisi', __('Analytics & Insights'));
+
+        $user = User::factory()->create([
+            'locale' => 'en',
+        ]);
+
+        $authResponse = $this->actingAs($user)
+            ->from('/')
+            ->put('/locale', [
+                'locale' => 'it',
+            ]);
+
+        $authResponse->assertRedirect('/');
+        $this->assertEquals('it', $user->fresh()->locale);
     }
 
     #[Test]

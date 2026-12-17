@@ -144,6 +144,24 @@
 
           <div class="-mx-1 my-1 h-px bg-gray-200 dark:bg-gray-700"></div>
 
+          <div class="px-2 py-1.5">
+            <p class="mb-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Language') }}</p>
+            <div class="grid grid-cols-3 gap-1">
+              @foreach (['it' => 'IT', 'en' => 'EN', 'fr' => 'FR'] as $locCode => $locLabel)
+                <form method="POST" action="{{ route('locale.update') }}">
+                  @csrf
+                  @method('PUT')
+                  <input type="hidden" name="locale" value="{{ $locCode }}" />
+                  <button type="submit" class="w-full cursor-pointer rounded px-2 py-1 text-center text-xs font-medium transition-colors {{ app()->getLocale() === $locCode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' }}">
+                    {{ $locLabel }}
+                  </button>
+                </form>
+              @endforeach
+            </div>
+          </div>
+
+          <div class="-mx-1 my-1 h-px bg-gray-200 dark:bg-gray-700"></div>
+
           <form method="POST" action="{{ route('logout') }}" class="w-full">
             @csrf
             <button @click="menuOpen = false" type="submit" class="relative flex w-full cursor-default items-center rounded px-2 py-1.5 outline-none select-none hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-100">
@@ -225,6 +243,22 @@
             <x-phosphor-user class="size-5 text-gray-600 dark:text-gray-400" />
             {{ __('Profile') }}
           </a>
+
+          <div class="px-3 pt-2">
+            <p class="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Language') }}</p>
+            <div class="grid grid-cols-3 gap-2">
+              @foreach (['it' => 'Italiano', 'en' => 'English', 'fr' => 'Français'] as $locCode => $locLabel)
+                <form method="POST" action="{{ route('locale.update') }}">
+                  @csrf
+                  @method('PUT')
+                  <input type="hidden" name="locale" value="{{ $locCode }}" />
+                  <button type="submit" class="w-full cursor-pointer rounded-md px-3 py-2 text-center text-sm font-medium transition-colors {{ app()->getLocale() === $locCode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' }}">
+                    {{ $locLabel }}
+                  </button>
+                </form>
+              @endforeach
+            </div>
+          </div>
         </div>
 
         <!-- Mobile Menu Footer -->

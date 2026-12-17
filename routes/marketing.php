@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/infra/cloudflare/purge-marketing', CloudflarePurgeMarketingController::class);
 
-Route::middleware(['marketing'])->group(function (): void {
+Route::middleware(['marketing', 'set.locale'])->group(function (): void {
 
     Route::get('/', [MarketingController::class, 'index'])->name('marketing.index');
     Route::get('/docs', [Docs\DocController::class, 'index'])->name('marketing.docs.index');
