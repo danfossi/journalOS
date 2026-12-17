@@ -121,6 +121,76 @@ final class LlmModuleSchema
                         'values' => self::YES_NO,
                         'description' => 'Whether the user procrastinated at work.',
                     ],
+                    'work_sessions_count' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 50,
+                        'description' => 'Number of work sessions.',
+                    ],
+                    'focus_minutes' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1440,
+                        'description' => 'Focused deep-work minutes.',
+                    ],
+                    'meetings_count' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 50,
+                        'description' => 'Number of meetings attended.',
+                    ],
+                    'context_switches' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 500,
+                        'description' => 'Estimated context switches.',
+                    ],
+                    'tasks_completed' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 500,
+                        'description' => 'Tasks completed.',
+                    ],
+                    'tasks_postponed' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 500,
+                        'description' => 'Tasks postponed.',
+                    ],
+                    'deadlines_met' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 100,
+                        'description' => 'Deadlines met.',
+                    ],
+                    'overtime_minutes' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1440,
+                        'description' => 'Overtime minutes worked.',
+                    ],
+                    'interruptions_count' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 500,
+                        'description' => 'Interruptions count.',
+                    ],
+                    'breaks_count' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 100,
+                        'description' => 'Breaks taken.',
+                    ],
+                    'project_progress' => [
+                        'type' => 'string',
+                        'max' => 500,
+                        'description' => 'Summary of project progress.',
+                    ],
+                    'work_travel' => [
+                        'type' => 'string',
+                        'max' => 500,
+                        'description' => 'Work-related travel note.',
+                    ],
                 ],
             ],
             'travel' => [
@@ -257,6 +327,51 @@ final class LlmModuleSchema
                         'max' => 1000,
                         'description' => 'Optional free-text notes about meals (max 1000 chars).',
                     ],
+                    'water_intake_ml' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 20000,
+                        'description' => 'Daily water intake in milliliters.',
+                    ],
+                    'supplements' => [
+                        'type' => 'array_string',
+                        'description' => 'Supplements taken today.',
+                    ],
+                    'total_calories' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 20000,
+                        'description' => 'Total daily calories (kcal).',
+                    ],
+                    'protein_g' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1000,
+                        'description' => 'Total daily protein in grams.',
+                    ],
+                    'carbs_g' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 2000,
+                        'description' => 'Total daily carbohydrates in grams.',
+                    ],
+                    'fats_g' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 1000,
+                        'description' => 'Total daily fats in grams.',
+                    ],
+                    'fiber_g' => [
+                        'type' => 'integer',
+                        'min' => 0,
+                        'max' => 500,
+                        'description' => 'Total daily fiber in grams.',
+                    ],
+                    'measurement_kind' => [
+                        'type' => 'enum',
+                        'values' => ModuleMeals::MEASUREMENT_KINDS,
+                        'description' => 'Whether nutrition totals are measured or estimated.',
+                    ],
                 ],
             ],
             'kids' => [
@@ -326,12 +441,31 @@ final class LlmModuleSchema
             ],
             'health' => [
                 'aliases' => [],
-                'required' => ['health'],
+                'required' => [],
                 'fields' => [
                     'health' => [
                         'type' => 'enum',
                         'values' => ModuleHealth::HEALTH_VALUES,
                         'description' => 'Overall physical health feeling.',
+                    ],
+                    'subjective_fatigue' => [
+                        'type' => 'enum',
+                        'values' => ModuleHealth::FATIGUE_LEVELS,
+                        'description' => 'Subjective fatigue level.',
+                    ],
+                    'pain_discomfort' => [
+                        'type' => 'string',
+                        'max' => 500,
+                        'description' => 'Reported pain or physical discomfort.',
+                    ],
+                    'reported_symptoms' => [
+                        'type' => 'array_string',
+                        'description' => 'List of explicitly reported symptoms (never inferred diagnoses).',
+                    ],
+                    'illness_event' => [
+                        'type' => 'string',
+                        'max' => 255,
+                        'description' => 'Explicitly documented illness event.',
                     ],
                 ],
             ],
@@ -849,7 +983,11 @@ final class LlmModuleSchema
         $lines[] = '- Read one month (Markdown): `GET ' . $baseLlmUrl . '/2026/1`';
         $lines[] = '- Read one year (Markdown): `GET ' . $baseLlmUrl . '/2026`';
         $lines[] = '- Search entries (JSON by default, Markdown with `Accept: text/markdown` or `?format=markdown`): `GET ' . $baseLlmUrl . '/search?q=concert&mood=great&from=2025-01-01&to=2026-12-31&people=Marco&tags=concerto`';
-        $lines[] = '- Analytics & correlations (JSON by default, Markdown with `Accept: text/markdown` or `?format=markdown`): `GET ' . $baseLlmUrl . '/stats?from=2025-01-01&to=2026-12-31`';
+        $lines[] = '- Unified Life Timeline (JSON/Markdown): `GET ' . $baseLlmUrl . '/timeline?horizon=month&anchor=2026-06-15&person=Marco`';
+        $lines[] = '- Analytics, correlation matrix, baselines & anomalies (JSON/Markdown): `GET ' . $baseLlmUrl . '/stats?from=2025-01-01&to=2026-12-31`';
+        $lines[] = '- Life Intelligence natural-language evidence query (JSON/Markdown): `POST ' . $baseLlmUrl . '/intelligence` with `{"question": "..."}`';
+        $lines[] = '- Provenance & structured records: `GET ' . $baseLlmUrl . '/assertions`, `GET ' . $baseLlmUrl . '/events`, `GET ' . $baseLlmUrl . '/entities`, `GET ' . $baseLlmUrl . '/goals`, `GET ' . $baseLlmUrl . '/reports`';
+        $lines[] = '- Extended tracking records: `GET ' . $baseLlmUrl . '/tracking/health-metrics`, `/tracking/nutrition`, `/tracking/social-interactions`, `/tracking/finance/transactions`';
         $lines[] = '- Read this schema as JSON: `GET ' . $baseLlmUrl . '` with header `Accept: application/json`';
         $lines[] = '- Missing dates return HTTP `404`.';
 
@@ -892,9 +1030,9 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }

@@ -364,3 +364,35 @@ Notes:
 - `tags`: array of free-form tags (replaces existing tags on the entry; leading `#` stripped)
 - `add_people` / `remove_people`: incremental arrays of person names
 - `add_tags` / `remove_tags`: incremental arrays of tags
+
+---
+
+## 5. Personal Intelligence System Endpoints & MCP Tools (Phases 5–10)
+
+All Personal Intelligence capabilities integrate seamlessly with the same scoped `{ACCESS_KEY}` auth, rate limiting, and audit logs.
+
+### Additional Read Endpoints (`read` or `read_write`)
+- `GET /llm/{ACCESS_KEY}/timeline` — Unified chronological timeline (deduplicated multi-source life events + journal modules)
+- `GET /llm/{ACCESS_KEY}/assertions` — Provenance-backed structured facts & assertions (`observed|extracted|inferred|calculated`)
+- `GET /llm/{ACCESS_KEY}/events` — Deduplicated structured life events with temporal precision, entities, and sources
+- `GET /llm/{ACCESS_KEY}/entities` — Canonical entities (`person|organization|location|project|activity`) and aliases
+- `GET /llm/{ACCESS_KEY}/tracking/health-metrics` — Quantitative biometric & health measurements
+- `GET /llm/{ACCESS_KEY}/tracking/nutrition` — Granular food/macro records (explicitly distinguishing `measured` vs `estimated`)
+- `GET /llm/{ACCESS_KEY}/tracking/social-interactions` — In-person vs digital interactions linked to canonical people
+- `GET /llm/{ACCESS_KEY}/tracking/finance/transactions` — Financial transactions & budgets
+- `GET /llm/{ACCESS_KEY}/goals` — Goals, milestones, and progress logs
+- `POST /llm/{ACCESS_KEY}/intelligence` — Evidence-backed natural-language Life Intelligence queries (deterministic grounding + limitations)
+- `GET /llm/{ACCESS_KEY}/reports` and `GET /llm/{ACCESS_KEY}/reports/{report}/versions/{version}` — Immutable historical life reports
+
+### Additional Write Endpoints (`read_write` only)
+- `POST /llm/{ACCESS_KEY}/assertions` & `PUT /llm/{ACCESS_KEY}/assertions/{assertion}` — Record / bitemporally correct assertions
+- `POST /llm/{ACCESS_KEY}/events` & `POST /llm/{ACCESS_KEY}/events/merge` — Record multi-source events / reversible fusion
+- `POST /llm/{ACCESS_KEY}/entities/merge` — Reversible entity merge preserving alias history
+- `POST /llm/{ACCESS_KEY}/sources/{source}/invalidate` — Cascade invalidation from deleted/retracted source records
+- `POST /llm/{ACCESS_KEY}/tracking/health-metrics`, `/tracking/nutrition`, `/tracking/social-interactions`, `/tracking/finance/transactions`, `/tracking/digital-activity`
+- `POST /llm/{ACCESS_KEY}/goals` & `POST /llm/{ACCESS_KEY}/goals/{goal}/progress`
+- `POST /llm/{ACCESS_KEY}/reports` & `POST /llm/{ACCESS_KEY}/reports/{report}/regenerate` — Generate immutable PDF/JSON historical life reports
+
+### Additional MCP Tools
+- **Read:** `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`
+- **Write:** `record_assertion`, `record_event`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`

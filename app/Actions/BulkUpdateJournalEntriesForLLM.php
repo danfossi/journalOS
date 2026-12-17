@@ -124,6 +124,9 @@ final readonly class BulkUpdateJournalEntriesForLLM
                     resetModules: is_array($rawItem['reset_modules'] ?? null) ? $rawItem['reset_modules'] : [],
                     addBooks: is_array($rawItem['add_books'] ?? null) ? $rawItem['add_books'] : [],
                     removeBooks: is_array($rawItem['remove_books'] ?? null) ? $rawItem['remove_books'] : [],
+                    provenance: is_array($rawItem['provenance'] ?? null) ? $rawItem['provenance'] : null,
+                    assertions: is_array($rawItem['assertions'] ?? null) ? $rawItem['assertions'] : [],
+                    events: is_array($rawItem['events'] ?? null) ? $rawItem['events'] : [],
                 )->execute();
 
                 $succeeded++;

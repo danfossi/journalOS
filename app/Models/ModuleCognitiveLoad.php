@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $cognitive_load # Format: 'very low', 'low', 'high', 'overwhelming'
  * @property string|null $primary_source # Format: 'work', 'personal life', 'relationships', 'health', 'uncertainty', 'mixed'
  * @property string|null $load_quality # Format: 'productive', 'mixed', 'mostly wasteful'
+ * @property string|null $is_proxy_estimate # Format: 'yes'|'no'
+ * @property string|null $proxy_basis
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
  */
@@ -68,6 +70,8 @@ final class ModuleCognitiveLoad extends Model
         'cognitive_load',
         'primary_source',
         'load_quality',
+        'is_proxy_estimate',
+        'proxy_basis',
     ];
 
     /**
@@ -81,6 +85,8 @@ final class ModuleCognitiveLoad extends Model
             'cognitive_load' => 'encrypted',
             'primary_source' => 'encrypted',
             'load_quality' => 'encrypted',
+            'is_proxy_estimate' => 'encrypted',
+            'proxy_basis' => 'encrypted',
         ];
     }
 

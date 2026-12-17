@@ -11,8 +11,33 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
 
     Route::get('llm/{accessKey}/search', [Llm\JournalSearchController::class, 'index'])
         ->name('llm.journal.search');
+    Route::get('llm/{accessKey}/timeline', [Llm\JournalTimelineController::class, 'index'])
+        ->name('llm.journal.timeline');
     Route::get('llm/{accessKey}/stats', [Llm\JournalStatsController::class, 'show'])
         ->name('llm.journal.stats');
+    Route::get('llm/{accessKey}/assertions', [Llm\JournalIntelligenceFoundationController::class, 'indexAssertions'])
+        ->name('llm.journal.assertions.index');
+    Route::get('llm/{accessKey}/events', [Llm\JournalIntelligenceFoundationController::class, 'indexEvents'])
+        ->name('llm.journal.events.index');
+    Route::get('llm/{accessKey}/entities', [Llm\JournalIntelligenceFoundationController::class, 'indexEntities'])
+        ->name('llm.journal.entities.index');
+    Route::get('llm/{accessKey}/tracking/health-metrics', [Llm\JournalTrackingController::class, 'indexHealthMetrics'])
+        ->name('llm.journal.tracking.health-metrics.index');
+    Route::get('llm/{accessKey}/tracking/nutrition', [Llm\JournalTrackingController::class, 'indexNutrition'])
+        ->name('llm.journal.tracking.nutrition.index');
+    Route::get('llm/{accessKey}/tracking/social-interactions', [Llm\JournalTrackingController::class, 'indexSocialInteractions'])
+        ->name('llm.journal.tracking.social-interactions.index');
+    Route::get('llm/{accessKey}/tracking/finance/transactions', [Llm\JournalTrackingController::class, 'indexTransactions'])
+        ->name('llm.journal.tracking.finance.transactions.index');
+    Route::get('llm/{accessKey}/goals', [Llm\JournalTrackingController::class, 'indexGoals'])
+        ->name('llm.journal.goals.index');
+    Route::post('llm/{accessKey}/intelligence', [Llm\JournalIntelligenceQueryController::class, 'query'])
+        ->name('llm.journal.intelligence.query');
+    Route::get('llm/{accessKey}/reports', [Llm\JournalReportController::class, 'index'])
+        ->name('llm.journal.reports.index');
+    Route::get('llm/{accessKey}/reports/{report}/versions/{version}', [Llm\JournalReportController::class, 'showVersion'])
+        ->whereNumber(['report', 'version'])
+        ->name('llm.journal.reports.versions.show');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -31,6 +56,40 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
 Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): void {
     Route::post('llm/{accessKey}/bulk', [Llm\JournalBulkController::class, 'store'])
         ->name('llm.journal.bulk');
+    Route::post('llm/{accessKey}/assertions', [Llm\JournalIntelligenceFoundationController::class, 'storeAssertion'])
+        ->name('llm.journal.assertions.store');
+    Route::put('llm/{accessKey}/assertions/{assertion}', [Llm\JournalIntelligenceFoundationController::class, 'updateAssertion'])
+        ->whereNumber('assertion')
+        ->name('llm.journal.assertions.update');
+    Route::post('llm/{accessKey}/events', [Llm\JournalIntelligenceFoundationController::class, 'storeEvent'])
+        ->name('llm.journal.events.store');
+    Route::post('llm/{accessKey}/events/merge', [Llm\JournalIntelligenceFoundationController::class, 'mergeEvents'])
+        ->name('llm.journal.events.merge');
+    Route::post('llm/{accessKey}/entities/merge', [Llm\JournalIntelligenceFoundationController::class, 'mergeEntities'])
+        ->name('llm.journal.entities.merge');
+    Route::post('llm/{accessKey}/sources/{source}/invalidate', [Llm\JournalIntelligenceFoundationController::class, 'invalidateSource'])
+        ->whereNumber('source')
+        ->name('llm.journal.sources.invalidate');
+    Route::post('llm/{accessKey}/tracking/health-metrics', [Llm\JournalTrackingController::class, 'storeHealthMetric'])
+        ->name('llm.journal.tracking.health-metrics.store');
+    Route::post('llm/{accessKey}/tracking/nutrition', [Llm\JournalTrackingController::class, 'storeNutrition'])
+        ->name('llm.journal.tracking.nutrition.store');
+    Route::post('llm/{accessKey}/tracking/social-interactions', [Llm\JournalTrackingController::class, 'storeSocialInteraction'])
+        ->name('llm.journal.tracking.social-interactions.store');
+    Route::post('llm/{accessKey}/tracking/finance/transactions', [Llm\JournalTrackingController::class, 'storeTransaction'])
+        ->name('llm.journal.tracking.finance.transactions.store');
+    Route::post('llm/{accessKey}/tracking/digital-activity', [Llm\JournalTrackingController::class, 'storeDigitalActivity'])
+        ->name('llm.journal.tracking.digital-activity.store');
+    Route::post('llm/{accessKey}/goals', [Llm\JournalTrackingController::class, 'storeGoal'])
+        ->name('llm.journal.goals.store');
+    Route::post('llm/{accessKey}/goals/{goal}/progress', [Llm\JournalTrackingController::class, 'storeGoalProgress'])
+        ->whereNumber('goal')
+        ->name('llm.journal.goals.progress.store');
+    Route::post('llm/{accessKey}/reports', [Llm\JournalReportController::class, 'store'])
+        ->name('llm.journal.reports.store');
+    Route::post('llm/{accessKey}/reports/{report}/regenerate', [Llm\JournalReportController::class, 'regenerate'])
+        ->whereNumber('report')
+        ->name('llm.journal.reports.regenerate');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

@@ -80,6 +80,9 @@ final class JournalEntryController extends Controller
                 'reset_modules' => ['sometimes', 'array'],
                 'add_books' => ['sometimes', 'array'],
                 'remove_books' => ['sometimes', 'array'],
+                'provenance' => ['sometimes', 'nullable', 'array'],
+                'assertions' => ['sometimes', 'array'],
+                'events' => ['sometimes', 'array'],
             ]);
 
             $entry = new UpdateJournalEntryForLLM(
@@ -94,6 +97,9 @@ final class JournalEntryController extends Controller
                 resetModules: $validated['reset_modules'] ?? [],
                 addBooks: $validated['add_books'] ?? [],
                 removeBooks: $validated['remove_books'] ?? [],
+                provenance: $validated['provenance'] ?? null,
+                assertions: $validated['assertions'] ?? [],
+                events: $validated['events'] ?? [],
             )->execute();
         }
 

@@ -669,5 +669,126 @@
         </div>
       </div>
     @endif
+
+    <!-- Phase 8: Advanced Statistical & Temporal Intelligence -->
+    @if (isset($analytics['advanced']) && is_array($analytics['advanced']))
+      @php
+        $adv = $analytics['advanced'];
+        $cov = $adv['data_coverage'];
+      @endphp
+      <div class="space-y-4 rounded-xl border border-indigo-200/70 bg-white p-5 shadow-xs dark:border-indigo-900/70 dark:bg-gray-900">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ __('Advanced Statistical & Temporal Intelligence') }}</h2>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              {{ __('Observed days:') }} <strong>{{ $cov['observed_days'] }}/{{ $cov['days_in_period'] }}</strong> ({{ $cov['coverage_pct'] }}% &middot; {{ $cov['missing_days'] }} {{ __('missing days') }})
+            </p>
+          </div>
+          <span class="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+            {{ $adv['causation_disclaimer'] }}
+          </span>
+        </div>
+
+        <!-- Correlation Matrix (Pearson / Spearman + 95% CI) -->
+        @php
+          $validCorrRows = array_values(array_filter($adv['correlation_matrix'], static fn (array $r): bool => $r['n'] > 0));
+        @endphp
+        @if ($validCorrRows !== [])
+          <div>
+            <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Cross-Module Correlation Matrix') }}</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead>
+                  <tr class="border-b border-gray-200 text-left text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                    <th class="py-1.5 pr-3">{{ __('Pair') }}</th>
+                    <th class="py-1.5 pr-3 text-right">n</th>
+                    <th class="py-1.5 pr-3 text-right">{{ __('Missing') }}</th>
+                    <th class="py-1.5 pr-3 text-right">Pearson r</th>
+                    <th class="py-1.5 pr-3 text-right">Spearman &rho;</th>
+                    <th class="py-1.5 text-right">95% CI</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                  @foreach ($validCorrRows as $row)
+                    <tr>
+                      <td class="py-1.5 pr-3 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', $row['metric_x']) }} &harr; {{ str_replace('_', ' ', $row['metric_y']) }}</td>
+                      <td class="py-1.5 pr-3 text-right text-gray-600 dark:text-gray-400">{{ $row['n'] }}</td>
+                      <td class="py-1.5 pr-3 text-right text-gray-400">{{ $row['missing_pairs'] }}</td>
+                      <td class="py-1.5 pr-3 text-right font-mono {{ $row['sufficient_sample'] ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400' }}">
+                        {{ $row['sufficient_sample'] && $row['pearson_r'] !== null ? number_format((float) $row['pearson_r'], 2) : __('low n') }}
+                      </td>
+                      <td class="py-1.5 pr-3 text-right font-mono {{ $row['sufficient_sample'] ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400' }}">
+                        {{ $row['sufficient_sample'] && $row['spearman_rho'] !== null ? number_format((float) $row['spearman_rho'], 2) : '—' }}
+                      </td>
+                      <td class="py-1.5 text-right font-mono text-gray-500 dark:text-gray-400">
+                        @if ($row['ci_95_low'] !== null && $row['ci_95_high'] !== null)
+                          [{{ number_format((float) $row['ci_95_low'], 2) }}, {{ number_format((float) $row['ci_95_high'], 2) }}]
+                        @else
+                          —
+                        @endif
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          </div>
+        @endif
+
+        <!-- Personal Rolling Baselines & Anomalies -->
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+            <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Personal Rolling Baselines (7d / 30d / 90d / 365d)') }}</h3>
+            @if ($adv['personal_baselines'] !== [])
+              <table class="w-full text-xs">
+                <thead>
+                  <tr class="border-b border-gray-200 text-left text-gray-400 dark:border-gray-700">
+                    <th class="pb-1">{{ __('Metric') }}</th>
+                    <th class="pb-1 text-right">7d</th>
+                    <th class="pb-1 text-right">30d</th>
+                    <th class="pb-1 text-right">90d</th>
+                    <th class="pb-1 text-right">365d</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                  @foreach ($adv['personal_baselines'] as $mKey => $wins)
+                    <tr>
+                      <td class="py-1 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', ucfirst($mKey)) }}</td>
+                      @foreach (['7d', '30d', '90d', '365d'] as $w)
+                        <td class="py-1 text-right font-mono text-gray-700 dark:text-gray-300">
+                          {{ $wins[$w]['mean'] !== null ? number_format((float) $wins[$w]['mean'], 2) : '—' }}
+                        </td>
+                      @endforeach
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            @else
+              <p class="text-xs text-gray-400">{{ __('Not enough observations yet.') }}</p>
+            @endif
+          </div>
+
+          <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+            <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Detected Baseline Anomalies & Change Points') }}</h3>
+            @if ($adv['anomalies'] !== [] || $adv['change_points'] !== [])
+              <ul class="space-y-1.5 text-xs">
+                @foreach ($adv['change_points'] as $cp)
+                  <li class="rounded bg-indigo-50 px-2 py-1 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
+                    <strong>{{ __('Shift:') }} {{ str_replace('_', ' ', $cp['metric']) }}</strong> {{ __('around') }} {{ $cp['change_date'] }} ({{ $cp['before_mean'] }} &rarr; {{ $cp['after_mean'] }}, d={{ $cp['effect_size'] }})
+                  </li>
+                @endforeach
+                @foreach (array_slice($adv['anomalies'], 0, 5) as $an)
+                  <li class="rounded bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                    {{ $an['date'] }} &middot; <strong>{{ str_replace('_', ' ', $an['metric']) }}</strong>: {{ $an['observed_value'] }} ({{ __('baseline') }} {{ $an['baseline_mean'] }}, z={{ $an['z_score'] }})
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="text-xs text-gray-400">{{ __('No statistically significant anomalies or shifts detected in this window.') }}</p>
+            @endif
+          </div>
+        </div>
+      </div>
+    @endif
   </div>
 </x-app-layout>

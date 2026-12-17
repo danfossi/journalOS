@@ -47,6 +47,9 @@ final class JournalEntryResource extends JsonResource
                         'work_mode' => $this->moduleWork?->work_mode,
                         'work_load' => $this->moduleWork?->work_load,
                         'work_procrastinated' => $this->moduleWork?->work_procrastinated,
+                        'focus_minutes' => $this->moduleWork?->focusMinutesInt(),
+                        'tasks_completed' => $this->moduleWork?->tasksCompletedInt(),
+                        'overtime_minutes' => $this->moduleWork?->overtimeMinutesInt(),
                     ],
                     'travel' => [
                         'has_traveled_today' => $this->moduleTravel?->has_traveled_today,
@@ -77,6 +80,9 @@ final class JournalEntryResource extends JsonResource
                         'social_context' => $this->moduleMeals?->social_context,
                         'has_notes' => $this->moduleMeals?->has_notes,
                         'notes' => $this->moduleMeals?->notes,
+                        'water_intake_ml' => $this->moduleMeals?->waterIntakeMlInt(),
+                        'total_calories' => $this->moduleMeals?->totalCaloriesFloat(),
+                        'measurement_kind' => $this->moduleMeals?->measurement_kind,
                     ],
                     'kids' => [
                         'had_kids_today' => $this->moduleKids?->had_kids_today,
@@ -98,6 +104,10 @@ final class JournalEntryResource extends JsonResource
                     ],
                     'health' => [
                         'health' => $this->moduleHealth?->health,
+                        'subjective_fatigue' => $this->moduleHealth?->subjective_fatigue,
+                        'pain_discomfort' => $this->moduleHealth?->pain_discomfort,
+                        'reported_symptoms' => $this->moduleHealth?->reported_symptoms,
+                        'illness_event' => $this->moduleHealth?->illness_event,
                     ],
                     'hygiene' => [
                         'showered' => $this->moduleHygiene?->showered,

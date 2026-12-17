@@ -132,6 +132,46 @@ final class Journal extends Model
     }
 
     /**
+     * @return HasMany<SourceRecord, $this>
+     */
+    public function sourceRecords(): HasMany
+    {
+        return $this->hasMany(SourceRecord::class);
+    }
+
+    /**
+     * @return HasMany<JournalEntity, $this>
+     */
+    public function entities(): HasMany
+    {
+        return $this->hasMany(JournalEntity::class);
+    }
+
+    /**
+     * @return HasMany<DataAssertion, $this>
+     */
+    public function assertions(): HasMany
+    {
+        return $this->hasMany(DataAssertion::class);
+    }
+
+    /**
+     * @return HasMany<LifeEvent, $this>
+     */
+    public function lifeEvents(): HasMany
+    {
+        return $this->hasMany(LifeEvent::class);
+    }
+
+    /**
+     * @return HasMany<JournalAttachment, $this>
+     */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(JournalAttachment::class);
+    }
+
+    /**
      * Get the journal avatar.
      */
     public function avatar(): string
@@ -169,5 +209,61 @@ final class Journal extends Model
     public function canLlmWrite(): bool
     {
         return $this->llmAccessMode()->canWrite();
+    }
+
+    /**
+     * @return HasMany<HealthMetric, $this>
+     */
+    public function healthMetrics(): HasMany
+    {
+        return $this->hasMany(HealthMetric::class);
+    }
+
+    /**
+     * @return HasMany<NutritionItem, $this>
+     */
+    public function nutritionItems(): HasMany
+    {
+        return $this->hasMany(NutritionItem::class);
+    }
+
+    /**
+     * @return HasMany<SocialInteraction, $this>
+     */
+    public function socialInteractions(): HasMany
+    {
+        return $this->hasMany(SocialInteraction::class);
+    }
+
+    /**
+     * @return HasMany<FinancialTransaction, $this>
+     */
+    public function financialTransactions(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class);
+    }
+
+    /**
+     * @return HasMany<FinancialBudget, $this>
+     */
+    public function financialBudgets(): HasMany
+    {
+        return $this->hasMany(FinancialBudget::class);
+    }
+
+    /**
+     * @return HasMany<Goal, $this>
+     */
+    public function goals(): HasMany
+    {
+        return $this->hasMany(Goal::class);
+    }
+
+    /**
+     * @return HasMany<HistoricalReport, $this>
+     */
+    public function historicalReports(): HasMany
+    {
+        return $this->hasMany(HistoricalReport::class);
     }
 }

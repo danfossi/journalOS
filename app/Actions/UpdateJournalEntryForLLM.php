@@ -4,12 +4,23 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Actions\Intelligence\RecordDataAssertion;
+use App\Actions\Intelligence\RecordLifeEvent;
+use App\Actions\Intelligence\ResolveEntity;
+use App\Actions\Intelligence\ResolveSourceRecord;
+use App\Enums\AssertionKind;
 use App\Enums\BookStatus;
+use App\Enums\EventStatus;
+use App\Enums\InferenceLevel;
+use App\Enums\MissingDataState;
+use App\Enums\TemporalPrecision;
+use App\Enums\VerificationStatus;
 use App\Helpers\LlmModuleSchema;
 use App\Helpers\TextSanitizer;
 use App\Models\Book;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\SourceRecord;
 use App\Models\User;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +36,9 @@ final readonly class UpdateJournalEntryForLLM
      * @param  array<int, mixed>  $resetModules
      * @param  array<int, mixed>  $addBooks
      * @param  array<int, mixed>  $removeBooks
+     * @param  array<string, mixed>|null  $provenance
+     * @param  array<int, mixed>  $assertions
+     * @param  array<int, mixed>  $events
      */
     public function __construct(
         private Journal $journal,
@@ -38,6 +52,9 @@ final readonly class UpdateJournalEntryForLLM
         private array $resetModules = [],
         private array $addBooks = [],
         private array $removeBooks = [],
+        private ?array $provenance = null,
+        private array $assertions = [],
+        private array $events = [],
     ) {}
 
     /**
@@ -103,6 +120,19 @@ final readonly class UpdateJournalEntryForLLM
 
             if ($normalizedAddBooks !== []) {
                 $this->applyAddBooks($user, $entry, $normalizedAddBooks);
+            }
+
+            $defaultSource = $this->resolveDefaultProvenanceSource();
+            if ($defaultSource !== null && $normalizedModules !== []) {
+                $this->recordModuleProvenanceAssertions($entry, $normalizedModules, $defaultSource);
+            }
+
+            if ($this->assertions !== []) {
+                $this->applyStructuredAssertions($entry, $defaultSource);
+            }
+
+            if ($this->events !== []) {
+                $this->applyStructuredEvents($entry, $defaultSource);
             }
 
             return $entry;
@@ -270,9 +300,11 @@ final readonly class UpdateJournalEntryForLLM
             && $normalizedResetModules === []
             && $normalizedAddBooks === []
             && $normalizedRemoveBooks === []
+            && $this->assertions === []
+            && $this->events === []
             && $errors === []
         ) {
-            $errors['entry'][] = 'At least one update is required (notes, reset_notes, modules, reset_modules, add_books, or remove_books).';
+            $errors['entry'][] = 'At least one update is required (notes, reset_notes, modules, reset_modules, add_books, remove_books, assertions, or events).';
         }
 
         if ($errors !== []) {
@@ -722,6 +754,18 @@ final readonly class UpdateJournalEntryForLLM
                 workMode: $data['work_mode'] ?? null,
                 workLoad: $data['work_load'] ?? null,
                 workProcrastinated: $data['work_procrastinated'] ?? null,
+                workSessionsCount: $data['work_sessions_count'] ?? null,
+                focusMinutes: $data['focus_minutes'] ?? null,
+                meetingsCount: $data['meetings_count'] ?? null,
+                contextSwitches: $data['context_switches'] ?? null,
+                tasksCompleted: $data['tasks_completed'] ?? null,
+                tasksPostponed: $data['tasks_postponed'] ?? null,
+                deadlinesMet: $data['deadlines_met'] ?? null,
+                overtimeMinutes: $data['overtime_minutes'] ?? null,
+                interruptionsCount: $data['interruptions_count'] ?? null,
+                breaksCount: $data['breaks_count'] ?? null,
+                projectProgress: $data['project_progress'] ?? null,
+                workTravel: $data['work_travel'] ?? null,
             )->execute(),
             'travel' => new LogTravel(
                 user: $user,
@@ -762,6 +806,14 @@ final readonly class UpdateJournalEntryForLLM
                 socialContext: $data['social_context'] ?? null,
                 hasNotes: $data['has_notes'] ?? null,
                 notes: $data['notes'] ?? null,
+                waterIntakeMl: $data['water_intake_ml'] ?? null,
+                supplements: $data['supplements'] ?? null,
+                totalCalories: isset($data['total_calories']) ? (float) $data['total_calories'] : null,
+                proteinG: isset($data['protein_g']) ? (float) $data['protein_g'] : null,
+                carbsG: isset($data['carbs_g']) ? (float) $data['carbs_g'] : null,
+                fatsG: isset($data['fats_g']) ? (float) $data['fats_g'] : null,
+                fiberG: isset($data['fiber_g']) ? (float) $data['fiber_g'] : null,
+                measurementKind: $data['measurement_kind'] ?? null,
             )->execute(),
             'kids' => new LogHadKidsToday(
                 user: $user,
@@ -790,7 +842,11 @@ final readonly class UpdateJournalEntryForLLM
             'health' => new LogHealth(
                 user: $user,
                 entry: $entry,
-                health: $data['health'],
+                health: $data['health'] ?? null,
+                subjectiveFatigue: $data['subjective_fatigue'] ?? null,
+                painDiscomfort: $data['pain_discomfort'] ?? null,
+                reportedSymptoms: $data['reported_symptoms'] ?? null,
+                illnessEvent: $data['illness_event'] ?? null,
             )->execute(),
             'hygiene' => new LogHygiene(
                 user: $user,
@@ -984,6 +1040,168 @@ final readonly class UpdateJournalEntryForLLM
             )->execute();
 
             $entry->load('books');
+        }
+    }
+
+    private function resolveDefaultProvenanceSource(): ?SourceRecord
+    {
+        if ($this->provenance === null || $this->provenance === []) {
+            return null;
+        }
+
+        $sourceType = is_string($this->provenance['source_type'] ?? null)
+            ? $this->provenance['source_type']
+            : 'other';
+        $sourceId = is_string($this->provenance['source_identifier'] ?? null) && mb_trim($this->provenance['source_identifier']) !== ''
+            ? $this->provenance['source_identifier']
+            : sprintf('llm-ingestion:%04d-%02d-%02d', $this->year, $this->month, $this->day);
+
+        return new ResolveSourceRecord(
+            journal: $this->journal,
+            sourceType: $sourceType,
+            sourceIdentifier: $sourceId,
+            sourceTimestamp: is_string($this->provenance['source_timestamp'] ?? null) ? $this->provenance['source_timestamp'] : null,
+            title: is_string($this->provenance['title'] ?? null) ? $this->provenance['title'] : null,
+            excerpt: is_string($this->provenance['excerpt'] ?? null) ? $this->provenance['excerpt'] : null,
+            metadata: is_array($this->provenance['metadata'] ?? null) ? $this->provenance['metadata'] : null,
+        )->execute();
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $normalizedModules
+     */
+    private function recordModuleProvenanceAssertions(JournalEntry $entry, array $normalizedModules, SourceRecord $source): void
+    {
+        $inferenceLevel = is_string($this->provenance['inference_level'] ?? null)
+            ? $this->provenance['inference_level']
+            : InferenceLevel::Extracted->value;
+        $confidence = isset($this->provenance['confidence']) && is_numeric($this->provenance['confidence'])
+            ? (float) $this->provenance['confidence']
+            : null;
+        $method = is_string($this->provenance['extraction_method'] ?? null)
+            ? $this->provenance['extraction_method']
+            : 'llm_pipeline';
+
+        foreach ($normalizedModules as $moduleKey => $fields) {
+            foreach ($fields as $attrKey => $attrVal) {
+                new RecordDataAssertion(
+                    journal: $this->journal,
+                    domain: $moduleKey,
+                    attributeKey: (string) $attrKey,
+                    value: $attrVal,
+                    assertionKind: AssertionKind::Observation,
+                    missingState: $attrVal === null ? MissingDataState::Unknown : MissingDataState::Present,
+                    inferenceLevel: $inferenceLevel,
+                    verificationStatus: VerificationStatus::Unverified,
+                    confidence: $confidence,
+                    extractionMethod: $method,
+                    entry: $entry,
+                    observedAt: Date::create($entry->year, $entry->month, $entry->day)->startOfDay(),
+                    evidences: [['source' => $source, 'excerpt' => $source->excerpt]],
+                )->execute();
+            }
+        }
+    }
+
+    private function applyStructuredAssertions(JournalEntry $entry, ?SourceRecord $defaultSource): void
+    {
+        foreach ($this->assertions as $raw) {
+            if (!is_array($raw) || !is_string($raw['domain'] ?? null) || !is_string($raw['attribute_key'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'assertions' => 'Each assertion must include string domain and attribute_key.',
+                ]);
+            }
+
+            $source = $defaultSource;
+            if (is_string($raw['source_type'] ?? null) && is_string($raw['source_identifier'] ?? null)) {
+                $source = new ResolveSourceRecord(
+                    journal: $this->journal,
+                    sourceType: $raw['source_type'],
+                    sourceIdentifier: $raw['source_identifier'],
+                    sourceTimestamp: is_string($raw['source_timestamp'] ?? null) ? $raw['source_timestamp'] : null,
+                    excerpt: is_string($raw['evidence_excerpt'] ?? null) ? $raw['evidence_excerpt'] : null,
+                )->execute();
+            }
+
+            $subjectEntity = null;
+            if (is_string($raw['subject_name'] ?? null) && is_string($raw['subject_type'] ?? null)) {
+                $subjectEntity = new ResolveEntity(
+                    journal: $this->journal,
+                    entityType: $raw['subject_type'],
+                    name: $raw['subject_name'],
+                )->execute();
+            }
+
+            new RecordDataAssertion(
+                journal: $this->journal,
+                domain: $raw['domain'],
+                attributeKey: $raw['attribute_key'],
+                value: $raw['value'] ?? null,
+                unit: is_string($raw['unit'] ?? null) ? $raw['unit'] : null,
+                assertionKind: is_string($raw['assertion_kind'] ?? null) ? $raw['assertion_kind'] : AssertionKind::Fact,
+                missingState: is_string($raw['missing_state'] ?? null) ? $raw['missing_state'] : MissingDataState::Present,
+                inferenceLevel: is_string($raw['inference_level'] ?? null) ? $raw['inference_level'] : InferenceLevel::Extracted,
+                verificationStatus: is_string($raw['verification_status'] ?? null) ? $raw['verification_status'] : VerificationStatus::Unverified,
+                confidence: isset($raw['confidence']) && is_numeric($raw['confidence']) ? (float) $raw['confidence'] : null,
+                extractionMethod: is_string($raw['extraction_method'] ?? null) ? $raw['extraction_method'] : 'llm_pipeline',
+                entry: $entry,
+                subjectEntity: $subjectEntity,
+                validFrom: is_string($raw['valid_from'] ?? null) ? $raw['valid_from'] : null,
+                validTo: is_string($raw['valid_to'] ?? null) ? $raw['valid_to'] : null,
+                observedAt: is_string($raw['observed_at'] ?? null) ? $raw['observed_at'] : Date::create($entry->year, $entry->month, $entry->day)->startOfDay(),
+                evidences: $source !== null ? [['source' => $source, 'excerpt' => is_string($raw['evidence_excerpt'] ?? null) ? $raw['evidence_excerpt'] : $source->excerpt]] : [],
+            )->execute();
+        }
+    }
+
+    private function applyStructuredEvents(JournalEntry $entry, ?SourceRecord $defaultSource): void
+    {
+        foreach ($this->events as $raw) {
+            if (!is_array($raw) || !is_string($raw['event_type'] ?? null) || !is_string($raw['name'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'events' => 'Each event must include string event_type and name.',
+                ]);
+            }
+
+            $source = $defaultSource;
+            if (is_string($raw['source_type'] ?? null) && is_string($raw['source_identifier'] ?? null)) {
+                $source = new ResolveSourceRecord(
+                    journal: $this->journal,
+                    sourceType: $raw['source_type'],
+                    sourceIdentifier: $raw['source_identifier'],
+                    sourceTimestamp: is_string($raw['source_timestamp'] ?? null) ? $raw['source_timestamp'] : null,
+                    excerpt: is_string($raw['evidence_excerpt'] ?? null) ? $raw['evidence_excerpt'] : null,
+                )->execute();
+            }
+
+            new RecordLifeEvent(
+                journal: $this->journal,
+                eventType: $raw['event_type'],
+                name: $raw['name'],
+                description: is_string($raw['description'] ?? null) ? $raw['description'] : null,
+                entry: $entry,
+                eventDate: is_string($raw['event_date'] ?? null) ? $raw['event_date'] : sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day),
+                startedAt: is_string($raw['started_at'] ?? null) ? $raw['started_at'] : null,
+                endedAt: is_string($raw['ended_at'] ?? null) ? $raw['ended_at'] : null,
+                durationMinutes: isset($raw['duration_minutes']) && is_numeric($raw['duration_minutes']) ? (int) $raw['duration_minutes'] : null,
+                temporalPrecision: is_string($raw['temporal_precision'] ?? null) ? $raw['temporal_precision'] : TemporalPrecision::Day,
+                dateUncertainty: is_string($raw['date_uncertainty'] ?? null) ? $raw['date_uncertainty'] : null,
+                timezone: is_string($raw['timezone'] ?? null) ? $raw['timezone'] : null,
+                status: is_string($raw['status'] ?? null) ? $raw['status'] : EventStatus::Actual,
+                inferenceLevel: is_string($raw['inference_level'] ?? null) ? $raw['inference_level'] : InferenceLevel::Extracted,
+                verificationStatus: is_string($raw['verification_status'] ?? null) ? $raw['verification_status'] : VerificationStatus::Unverified,
+                confidence: isset($raw['confidence']) && is_numeric($raw['confidence']) ? (float) $raw['confidence'] : null,
+                extractionMethod: is_string($raw['extraction_method'] ?? null) ? $raw['extraction_method'] : 'llm_pipeline',
+                sourceRecord: $source,
+                evidenceExcerpt: is_string($raw['evidence_excerpt'] ?? null) ? $raw['evidence_excerpt'] : null,
+                people: is_array($raw['people'] ?? null) ? array_values(array_filter($raw['people'], 'is_string')) : [],
+                locations: is_array($raw['locations'] ?? null) ? array_values(array_filter($raw['locations'], 'is_string')) : [],
+                organizations: is_array($raw['organizations'] ?? null) ? array_values(array_filter($raw['organizations'], 'is_string')) : [],
+                projects: is_array($raw['projects'] ?? null) ? array_values(array_filter($raw['projects'], 'is_string')) : [],
+                activities: is_array($raw['activities'] ?? null) ? array_values(array_filter($raw['activities'], 'is_string')) : [],
+                relatedModules: is_array($raw['related_modules'] ?? null) ? array_values(array_filter($raw['related_modules'], 'is_string')) : [],
+                metadata: is_array($raw['metadata'] ?? null) ? $raw['metadata'] : null,
+            )->execute();
         }
     }
 }

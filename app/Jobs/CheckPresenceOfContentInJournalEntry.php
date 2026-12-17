@@ -46,6 +46,7 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             'moduleMeals',
             'moduleHobbies',
             'moduleSubstancesHabits',
+            'moduleDigitalActivity',
             'books',
             'people',
             'tags',
@@ -272,6 +273,21 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
                 || $moduleSubstances->nicotine !== null
                 || $moduleSubstances->medications_supplements !== null
                 || $moduleSubstances->drugs !== null
+            ) {
+                $hasContent = true;
+            }
+        }
+
+        if (!$hasContent && $this->entry->moduleDigitalActivity !== null) {
+            $da = $this->entry->moduleDigitalActivity;
+            if (
+                $da->screen_time_minutes !== null
+                || $da->desktop_minutes !== null
+                || $da->social_media_minutes !== null
+                || $da->gaming_minutes !== null
+                || $da->music_minutes !== null
+                || $da->video_minutes !== null
+                || ($da->app_usage !== null && $da->app_usage !== [])
             ) {
                 $hasContent = true;
             }

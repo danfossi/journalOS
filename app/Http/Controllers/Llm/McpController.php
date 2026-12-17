@@ -8,13 +8,32 @@ use App\Actions\BulkUpdateJournalEntriesForLLM;
 use App\Actions\GetJournalAnalytics;
 use App\Actions\GetJournalEntriesMarkdownForLLM;
 use App\Actions\GetJournalEntryMarkdownForLLM;
+use App\Actions\Intelligence\AnswerLifeIntelligenceQuery;
+use App\Actions\Intelligence\GetUnifiedLifeTimeline;
+use App\Actions\Intelligence\RecordDataAssertion;
+use App\Actions\Intelligence\RecordLifeEvent;
+use App\Actions\Intelligence\ResolveSourceRecord;
 use App\Actions\LogJournalLlmAccess;
+use App\Actions\Reports\GenerateHistoricalReport;
 use App\Actions\SearchJournalEntries;
+use App\Actions\Tracking\LogDigitalActivity;
+use App\Actions\Tracking\LogFinancialTransaction;
+use App\Actions\Tracking\LogHealthMetric;
+use App\Actions\Tracking\LogNutritionItem;
+use App\Actions\Tracking\LogSocialInteraction;
+use App\Actions\Tracking\ManageGoal;
 use App\Actions\UpdateJournalEntryForLLM;
 use App\Enums\LlmAccessAction;
 use App\Helpers\LlmModuleSchema;
 use App\Http\Controllers\Controller;
+use App\Models\DataAssertion;
+use App\Models\Goal;
+use App\Models\HistoricalReport;
 use App\Models\Journal;
+use App\Models\JournalEntity;
+use App\Models\JournalEntry;
+use App\Models\LifeEvent;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -42,6 +61,15 @@ final class McpController extends Controller
         'reset_module',
         'manage_reading_books',
         'bulk_update_entries',
+        'record_assertion',
+        'record_event',
+        'log_health_metric',
+        'log_nutrition_item',
+        'log_social_interaction',
+        'log_financial_transaction',
+        'log_digital_activity',
+        'manage_goal',
+        'generate_report',
     ];
 
     private const array ALL_TOOLS = [
@@ -50,6 +78,13 @@ final class McpController extends Controller
         'get_entries',
         'search_entries',
         'get_stats',
+        'get_assertions',
+        'get_events',
+        'get_entities',
+        'get_timeline',
+        'get_goals',
+        'ask_life_intelligence',
+        'list_reports',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -57,6 +92,15 @@ final class McpController extends Controller
         'reset_module',
         'manage_reading_books',
         'bulk_update_entries',
+        'record_assertion',
+        'record_event',
+        'log_health_metric',
+        'log_nutrition_item',
+        'log_social_interaction',
+        'log_financial_transaction',
+        'log_digital_activity',
+        'manage_goal',
+        'generate_report',
     ];
 
     public function handle(Request $request): Response|JsonResponse
@@ -169,6 +213,13 @@ final class McpController extends Controller
                 'get_entries' => $this->callGetEntries($request, $journal, $arguments),
                 'search_entries' => $this->callSearchEntries($request, $journal, $arguments),
                 'get_stats' => $this->callGetStats($request, $journal, $arguments),
+                'get_assertions' => $this->callGetAssertions($request, $journal, $arguments),
+                'get_events' => $this->callGetEvents($request, $journal, $arguments),
+                'get_entities' => $this->callGetEntities($request, $journal, $arguments),
+                'get_timeline' => $this->callGetTimeline($request, $journal, $arguments),
+                'get_goals' => $this->callGetGoals($request, $journal, $arguments),
+                'ask_life_intelligence' => $this->callAskLifeIntelligence($request, $journal, $arguments),
+                'list_reports' => $this->callListReports($request, $journal),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -176,6 +227,15 @@ final class McpController extends Controller
                 'reset_module' => $this->callResetModule($request, $journal, $arguments),
                 'manage_reading_books' => $this->callManageReadingBooks($request, $journal, $arguments),
                 'bulk_update_entries' => $this->callBulkUpdateEntries($request, $journal, $arguments),
+                'record_assertion' => $this->callRecordAssertion($request, $journal, $arguments),
+                'record_event' => $this->callRecordEvent($request, $journal, $arguments),
+                'log_health_metric' => $this->callLogHealthMetric($request, $journal, $arguments),
+                'log_nutrition_item' => $this->callLogNutritionItem($request, $journal, $arguments),
+                'log_social_interaction' => $this->callLogSocialInteraction($request, $journal, $arguments),
+                'log_financial_transaction' => $this->callLogFinancialTransaction($request, $journal, $arguments),
+                'log_digital_activity' => $this->callLogDigitalActivity($request, $journal, $arguments),
+                'manage_goal' => $this->callManageGoal($request, $journal, $arguments),
+                'generate_report' => $this->callGenerateReport($request, $journal, $arguments),
             };
         } catch (ValidationException $e) {
             return $this->toolError($id, $this->formatValidationErrors($e), $protocolVersion);
@@ -382,6 +442,519 @@ final class McpController extends Controller
         )->execute();
 
         return (string) json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetAssertions(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_assertions', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = DataAssertion::query()
+            ->where('journal_id', $journal->id)
+            ->whereNull('invalidated_at')
+            ->with(['evidences.sourceRecord', 'subjectEntity']);
+
+        if (is_string($arguments['domain'] ?? null) && $arguments['domain'] !== '') {
+            $query->where('domain', $arguments['domain']);
+        }
+        if (is_string($arguments['attribute_key'] ?? null) && $arguments['attribute_key'] !== '') {
+            $query->where('attribute_key', $arguments['attribute_key']);
+        }
+
+        $items = $query->orderByDesc('observed_at')->orderByDesc('id')->limit(100)->get();
+
+        return (string) json_encode(['assertions' => $items->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetEvents(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_events', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = LifeEvent::query()
+            ->where('journal_id', $journal->id)
+            ->whereNull('merged_into_event_id')
+            ->with(['eventSources.sourceRecord', 'entities', 'outgoingRelations']);
+
+        if (is_string($arguments['from'] ?? null) && $arguments['from'] !== '') {
+            $query->where('event_date', '>=', $arguments['from']);
+        }
+        if (is_string($arguments['to'] ?? null) && $arguments['to'] !== '') {
+            $query->where('event_date', '<=', $arguments['to']);
+        }
+        if (is_string($arguments['event_type'] ?? null) && $arguments['event_type'] !== '') {
+            $query->where('event_type', $arguments['event_type']);
+        }
+
+        $items = $query->orderByDesc('event_date')->orderByDesc('id')->limit(100)->get();
+
+        return (string) json_encode(['events' => $items->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetEntities(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_entities', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = JournalEntity::query()
+            ->where('journal_id', $journal->id)
+            ->whereNull('merged_into_entity_id')
+            ->with('aliases');
+
+        if (is_string($arguments['entity_type'] ?? null) && $arguments['entity_type'] !== '') {
+            $query->where('entity_type', $arguments['entity_type']);
+        }
+
+        return (string) json_encode(['entities' => $query->orderBy('canonical_name')->limit(200)->get()->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetTimeline(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_timeline', null, null, null, LlmAccessAction::READ)->execute();
+
+        $minConf = $arguments['min_confidence'] ?? null;
+
+        $timeline = new GetUnifiedLifeTimeline(
+            journal: $journal,
+            horizon: is_string($arguments['horizon'] ?? null) ? $arguments['horizon'] : 'month',
+            anchorDate: is_string($arguments['anchor'] ?? null) ? $arguments['anchor'] : null,
+            from: is_string($arguments['from'] ?? null) ? $arguments['from'] : null,
+            to: is_string($arguments['to'] ?? null) ? $arguments['to'] : null,
+            eventType: is_string($arguments['event_type'] ?? null) ? $arguments['event_type'] : null,
+            module: is_string($arguments['module'] ?? null) ? $arguments['module'] : null,
+            person: is_string($arguments['person'] ?? null) ? $arguments['person'] : null,
+            tag: is_string($arguments['tag'] ?? null) ? $arguments['tag'] : null,
+            sourceType: is_string($arguments['source_type'] ?? null) ? $arguments['source_type'] : null,
+            minConfidence: is_numeric($minConf) ? (float) $minConf : null,
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : null,
+            status: is_string($arguments['status'] ?? null) ? $arguments['status'] : null,
+            query: is_string($arguments['q'] ?? null) ? $arguments['q'] : null,
+            groupBy: is_string($arguments['group_by'] ?? null) ? $arguments['group_by'] : 'day',
+            sort: ($arguments['sort'] ?? 'newest') === 'oldest' ? 'oldest' : 'newest',
+            includeModuleItems: (bool) ($arguments['include_modules'] ?? true),
+            limit: $this->optionalInt($arguments, 'limit') ?? 200,
+        )->execute();
+
+        return (string) json_encode($timeline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetGoals(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_goals', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = Goal::query()->where('journal_id', $journal->id)->with(['milestones', 'progressLogs']);
+        if (is_string($arguments['status'] ?? null) && $arguments['status'] !== '') {
+            $query->where('status', $arguments['status']);
+        }
+        if (is_string($arguments['category'] ?? null) && $arguments['category'] !== '') {
+            $query->where('category', $arguments['category']);
+        }
+
+        $goals = $query->orderByDesc('updated_at')->get()->map(static fn(Goal $g): array => array_merge($g->toArray(), [
+            'progress_percent' => $g->progressPercent(),
+        ]))->all();
+
+        return (string) json_encode(['goals' => $goals], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callAskLifeIntelligence(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['question'] ?? null) || mb_trim($arguments['question']) === '') {
+            throw ValidationException::withMessages(['question' => 'question is required.']);
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:ask_life_intelligence', null, null, null, LlmAccessAction::READ)->execute();
+
+        $answer = new AnswerLifeIntelligenceQuery(
+            journal: $journal,
+            question: $arguments['question'],
+            from: is_string($arguments['from'] ?? null) ? $arguments['from'] : null,
+            to: is_string($arguments['to'] ?? null) ? $arguments['to'] : null,
+        )->execute();
+
+        return (string) json_encode($answer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callListReports(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:list_reports', null, null, null, LlmAccessAction::READ)->execute();
+
+        $reports = HistoricalReport::query()
+            ->where('journal_id', $journal->id)
+            ->with('versions')
+            ->orderByDesc('created_at')
+            ->limit(50)
+            ->get();
+
+        return (string) json_encode(['reports' => $reports->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGenerateReport(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['start_date'] ?? null) || !is_string($arguments['end_date'] ?? null)) {
+            throw ValidationException::withMessages(['date_range' => 'start_date and end_date are required.']);
+        }
+
+        $report = GenerateHistoricalReport::createConfiguration($journal, $arguments);
+        $version = GenerateHistoricalReport::generateNewVersion($report, async: (bool) ($arguments['async'] ?? false));
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:generate_report', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode([
+            'report' => $report->fresh()?->toArray(),
+            'version' => $version->toArray(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callLogHealthMetric(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['metric_type'] ?? null) || !is_numeric($arguments['value'] ?? null) || !is_string($arguments['unit'] ?? null)) {
+            throw ValidationException::withMessages(['health_metric' => 'metric_type, value, and unit are required.']);
+        }
+        $source = $this->resolveMcpSource($journal, $arguments);
+        $entry = $this->resolveMcpEntry($journal, is_string($arguments['date'] ?? null) ? $arguments['date'] : null);
+
+        $metric = new LogHealthMetric(
+            journal: $journal,
+            metricType: $arguments['metric_type'],
+            value: (float) $arguments['value'],
+            unit: $arguments['unit'],
+            entry: $entry,
+            measuredAt: is_string($arguments['measured_at'] ?? null) ? $arguments['measured_at'] : null,
+            device: is_string($arguments['device'] ?? null) ? $arguments['device'] : null,
+            methodology: is_string($arguments['methodology'] ?? null) ? $arguments['methodology'] : null,
+            measurementKind: is_string($arguments['measurement_kind'] ?? null) ? $arguments['measurement_kind'] : 'measured',
+            confidence: is_numeric($arguments['confidence'] ?? null) ? (float) $arguments['confidence'] : null,
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'observed',
+            sourceRecord: $source,
+            notes: is_string($arguments['notes'] ?? null) ? $arguments['notes'] : null,
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:log_health_metric', $entry?->year, $entry?->month, $entry?->day, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['health_metric' => $metric->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callLogNutritionItem(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['food_name'] ?? null)) {
+            throw ValidationException::withMessages(['food_name' => 'food_name is required.']);
+        }
+        $source = $this->resolveMcpSource($journal, $arguments);
+        $entry = $this->resolveMcpEntry($journal, is_string($arguments['date'] ?? null) ? $arguments['date'] : null);
+
+        $item = new LogNutritionItem(
+            journal: $journal,
+            foodName: $arguments['food_name'],
+            mealType: is_string($arguments['meal_type'] ?? null) ? $arguments['meal_type'] : 'meal',
+            entry: $entry,
+            eatenAt: is_string($arguments['eaten_at'] ?? null) ? $arguments['eaten_at'] : null,
+            calories: is_numeric($arguments['calories'] ?? null) ? (float) $arguments['calories'] : null,
+            proteinG: is_numeric($arguments['protein_g'] ?? null) ? (float) $arguments['protein_g'] : null,
+            carbsG: is_numeric($arguments['carbs_g'] ?? null) ? (float) $arguments['carbs_g'] : null,
+            fatsG: is_numeric($arguments['fats_g'] ?? null) ? (float) $arguments['fats_g'] : null,
+            fiberG: is_numeric($arguments['fiber_g'] ?? null) ? (float) $arguments['fiber_g'] : null,
+            waterMl: $this->optionalInt($arguments, 'water_ml'),
+            measurementKind: is_string($arguments['measurement_kind'] ?? null) ? $arguments['measurement_kind'] : 'estimated',
+            estimationSource: is_string($arguments['estimation_source'] ?? null) ? $arguments['estimation_source'] : null,
+            confidence: is_numeric($arguments['confidence'] ?? null) ? (float) $arguments['confidence'] : null,
+            sourceRecord: $source,
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:log_nutrition_item', $entry?->year, $entry?->month, $entry?->day, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['nutrition_item' => $item->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callLogSocialInteraction(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['person_name'] ?? null)) {
+            throw ValidationException::withMessages(['person_name' => 'person_name is required.']);
+        }
+        $source = $this->resolveMcpSource($journal, $arguments);
+        $entry = $this->resolveMcpEntry($journal, is_string($arguments['date'] ?? null) ? $arguments['date'] : null);
+
+        $item = new LogSocialInteraction(
+            journal: $journal,
+            personName: $arguments['person_name'],
+            interactionType: is_string($arguments['interaction_type'] ?? null) ? $arguments['interaction_type'] : 'conversation',
+            channel: is_string($arguments['channel'] ?? null) ? $arguments['channel'] : 'in_person',
+            entry: $entry,
+            durationMinutes: $this->optionalInt($arguments, 'duration_minutes'),
+            initiator: is_string($arguments['initiator'] ?? null) ? $arguments['initiator'] : null,
+            context: is_string($arguments['context'] ?? null) ? $arguments['context'] : null,
+            sharedActivity: is_string($arguments['shared_activity'] ?? null) ? $arguments['shared_activity'] : null,
+            interactedAt: is_string($arguments['interacted_at'] ?? null) ? $arguments['interacted_at'] : null,
+            sourceRecord: $source,
+            confidence: is_numeric($arguments['confidence'] ?? null) ? (float) $arguments['confidence'] : null,
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'observed',
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:log_social_interaction', $entry?->year, $entry?->month, $entry?->day, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['social_interaction' => $item->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callLogFinancialTransaction(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['transaction_type'] ?? null) || !is_numeric($arguments['amount'] ?? null)) {
+            throw ValidationException::withMessages(['transaction' => 'transaction_type and amount are required.']);
+        }
+        $source = $this->resolveMcpSource($journal, $arguments);
+        $entry = $this->resolveMcpEntry($journal, is_string($arguments['date'] ?? null) ? $arguments['date'] : null);
+
+        $tx = new LogFinancialTransaction(
+            journal: $journal,
+            transactionType: $arguments['transaction_type'],
+            amount: (float) $arguments['amount'],
+            currency: is_string($arguments['currency'] ?? null) ? $arguments['currency'] : 'EUR',
+            category: is_string($arguments['category'] ?? null) ? $arguments['category'] : null,
+            merchant: is_string($arguments['merchant'] ?? null) ? $arguments['merchant'] : null,
+            paymentMethod: is_string($arguments['payment_method'] ?? null) ? $arguments['payment_method'] : null,
+            isRecurring: (bool) ($arguments['is_recurring'] ?? false),
+            isSubscription: (bool) ($arguments['is_subscription'] ?? false),
+            transactionStatus: is_string($arguments['transaction_status'] ?? null) ? $arguments['transaction_status'] : 'unverified',
+            entry: $entry,
+            transactedAt: is_string($arguments['transacted_at'] ?? null) ? $arguments['transacted_at'] : null,
+            description: is_string($arguments['description'] ?? null) ? $arguments['description'] : null,
+            sourceRecord: $source,
+            confidence: is_numeric($arguments['confidence'] ?? null) ? (float) $arguments['confidence'] : null,
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'observed',
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:log_financial_transaction', $entry?->year, $entry?->month, $entry?->day, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['transaction' => $tx->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callLogDigitalActivity(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['date'] ?? null)) {
+            throw ValidationException::withMessages(['date' => 'date (YYYY-MM-DD) is required.']);
+        }
+        $entry = $this->resolveMcpEntry($journal, $arguments['date']);
+        if ($entry === null) {
+            throw ValidationException::withMessages(['date' => 'Invalid date.']);
+        }
+        $source = $this->resolveMcpSource($journal, $arguments);
+
+        $record = new LogDigitalActivity(
+            entry: $entry,
+            screenTimeMinutes: $this->optionalInt($arguments, 'screen_time_minutes'),
+            desktopMinutes: $this->optionalInt($arguments, 'desktop_minutes'),
+            socialMediaMinutes: $this->optionalInt($arguments, 'social_media_minutes'),
+            gamingMinutes: $this->optionalInt($arguments, 'gaming_minutes'),
+            musicMinutes: $this->optionalInt($arguments, 'music_minutes'),
+            videoMinutes: $this->optionalInt($arguments, 'video_minutes'),
+            appUsage: is_array($arguments['app_usage'] ?? null) ? $arguments['app_usage'] : null,
+            browserActivity: is_array($arguments['browser_activity'] ?? null) ? $arguments['browser_activity'] : null,
+            contentConsumed: is_array($arguments['content_consumed'] ?? null) ? $arguments['content_consumed'] : null,
+            measurementKind: is_string($arguments['measurement_kind'] ?? null) ? $arguments['measurement_kind'] : 'measured',
+            sourceRecord: $source,
+            confidence: is_numeric($arguments['confidence'] ?? null) ? (float) $arguments['confidence'] : null,
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'observed',
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:log_digital_activity', $entry->year, $entry->month, $entry->day, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['digital_activity' => $record->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callManageGoal(Request $request, Journal $journal, array $arguments): string
+    {
+        $action = is_string($arguments['action'] ?? null) ? $arguments['action'] : 'create';
+
+        if ($action === 'record_progress') {
+            $goalId = $this->requireInt($arguments, 'goal_id');
+            if (!is_numeric($arguments['value'] ?? null)) {
+                throw ValidationException::withMessages(['value' => 'value is required for record_progress.']);
+            }
+            $goal = Goal::query()->where('journal_id', $journal->id)->findOrFail($goalId);
+            $log = ManageGoal::recordProgress(
+                goal: $goal,
+                value: (float) $arguments['value'],
+                recordedDate: is_string($arguments['recorded_date'] ?? null) ? $arguments['recorded_date'] : null,
+                note: is_string($arguments['note'] ?? null) ? $arguments['note'] : null,
+                isCumulative: (bool) ($arguments['is_cumulative'] ?? false),
+            );
+            new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:manage_goal', null, null, null, LlmAccessAction::WRITE)->execute();
+
+            return (string) json_encode(['progress_log' => $log->toArray(), 'goal' => $goal->fresh('milestones')?->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        $goal = ManageGoal::create(
+            $journal,
+            $arguments,
+            is_array($arguments['milestones'] ?? null) ? $arguments['milestones'] : [],
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:manage_goal', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['goal' => $goal->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function resolveMcpSource(Journal $journal, array $arguments): ?\App\Models\SourceRecord
+    {
+        if (!is_string($arguments['source_type'] ?? null) || !is_string($arguments['source_identifier'] ?? null)) {
+            return null;
+        }
+
+        return new ResolveSourceRecord(
+            journal: $journal,
+            sourceType: $arguments['source_type'],
+            sourceIdentifier: $arguments['source_identifier'],
+            sourceTimestamp: is_string($arguments['source_timestamp'] ?? null) ? $arguments['source_timestamp'] : null,
+            excerpt: is_string($arguments['evidence_excerpt'] ?? null) ? $arguments['evidence_excerpt'] : null,
+        )->execute();
+    }
+
+    private function resolveMcpEntry(Journal $journal, ?string $dateStr): ?JournalEntry
+    {
+        if ($dateStr === null || mb_trim($dateStr) === '') {
+            return null;
+        }
+        $d = Date::parse($dateStr);
+
+        return JournalEntry::query()->firstOrCreate([
+            'journal_id' => $journal->id,
+            'year' => $d->year,
+            'month' => $d->month,
+            'day' => $d->day,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordAssertion(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['domain'] ?? null) || !is_string($arguments['attribute_key'] ?? null)) {
+            throw ValidationException::withMessages(['assertion' => 'domain and attribute_key are required.']);
+        }
+
+        $source = null;
+        if (is_string($arguments['source_type'] ?? null) && is_string($arguments['source_identifier'] ?? null)) {
+            $source = new ResolveSourceRecord(
+                journal: $journal,
+                sourceType: $arguments['source_type'],
+                sourceIdentifier: $arguments['source_identifier'],
+                sourceTimestamp: is_string($arguments['source_timestamp'] ?? null) ? $arguments['source_timestamp'] : null,
+                excerpt: is_string($arguments['evidence_excerpt'] ?? null) ? $arguments['evidence_excerpt'] : null,
+            )->execute();
+        }
+
+        $assertion = new RecordDataAssertion(
+            journal: $journal,
+            domain: $arguments['domain'],
+            attributeKey: $arguments['attribute_key'],
+            value: $arguments['value'] ?? null,
+            unit: is_string($arguments['unit'] ?? null) ? $arguments['unit'] : null,
+            assertionKind: is_string($arguments['assertion_kind'] ?? null) ? $arguments['assertion_kind'] : 'fact',
+            missingState: is_string($arguments['missing_state'] ?? null) ? $arguments['missing_state'] : 'true',
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'extracted',
+            verificationStatus: is_string($arguments['verification_status'] ?? null) ? $arguments['verification_status'] : 'unverified',
+            confidence: isset($arguments['confidence']) && is_numeric($arguments['confidence']) ? (float) $arguments['confidence'] : null,
+            extractionMethod: 'mcp',
+            observedAt: is_string($arguments['observed_at'] ?? null) ? $arguments['observed_at'] : null,
+            evidences: $source !== null ? [['source' => $source, 'excerpt' => is_string($arguments['evidence_excerpt'] ?? null) ? $arguments['evidence_excerpt'] : null]] : [],
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_assertion', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['assertion' => $assertion->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordEvent(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['event_type'] ?? null) || !is_string($arguments['name'] ?? null)) {
+            throw ValidationException::withMessages(['event' => 'event_type and name are required.']);
+        }
+
+        $source = null;
+        if (is_string($arguments['source_type'] ?? null) && is_string($arguments['source_identifier'] ?? null)) {
+            $source = new ResolveSourceRecord(
+                journal: $journal,
+                sourceType: $arguments['source_type'],
+                sourceIdentifier: $arguments['source_identifier'],
+                sourceTimestamp: is_string($arguments['source_timestamp'] ?? null) ? $arguments['source_timestamp'] : null,
+                excerpt: is_string($arguments['evidence_excerpt'] ?? null) ? $arguments['evidence_excerpt'] : null,
+            )->execute();
+        }
+
+        $result = new RecordLifeEvent(
+            journal: $journal,
+            eventType: $arguments['event_type'],
+            name: $arguments['name'],
+            description: is_string($arguments['description'] ?? null) ? $arguments['description'] : null,
+            eventDate: is_string($arguments['event_date'] ?? null) ? $arguments['event_date'] : null,
+            startedAt: is_string($arguments['started_at'] ?? null) ? $arguments['started_at'] : null,
+            endedAt: is_string($arguments['ended_at'] ?? null) ? $arguments['ended_at'] : null,
+            durationMinutes: $this->optionalInt($arguments, 'duration_minutes'),
+            temporalPrecision: is_string($arguments['temporal_precision'] ?? null) ? $arguments['temporal_precision'] : 'day',
+            dateUncertainty: is_string($arguments['date_uncertainty'] ?? null) ? $arguments['date_uncertainty'] : null,
+            status: is_string($arguments['status'] ?? null) ? $arguments['status'] : 'actual',
+            inferenceLevel: is_string($arguments['inference_level'] ?? null) ? $arguments['inference_level'] : 'extracted',
+            verificationStatus: is_string($arguments['verification_status'] ?? null) ? $arguments['verification_status'] : 'unverified',
+            confidence: isset($arguments['confidence']) && is_numeric($arguments['confidence']) ? (float) $arguments['confidence'] : null,
+            extractionMethod: 'mcp',
+            sourceRecord: $source,
+            evidenceExcerpt: is_string($arguments['evidence_excerpt'] ?? null) ? $arguments['evidence_excerpt'] : null,
+            people: is_array($arguments['people'] ?? null) ? array_values(array_filter($arguments['people'], 'is_string')) : [],
+            locations: is_array($arguments['locations'] ?? null) ? array_values(array_filter($arguments['locations'], 'is_string')) : [],
+            organizations: is_array($arguments['organizations'] ?? null) ? array_values(array_filter($arguments['organizations'], 'is_string')) : [],
+            projects: is_array($arguments['projects'] ?? null) ? array_values(array_filter($arguments['projects'], 'is_string')) : [],
+            activities: is_array($arguments['activities'] ?? null) ? array_values(array_filter($arguments['activities'], 'is_string')) : [],
+        )->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_event', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode([
+            'resolution' => $result['resolution'],
+            'matched_event_id' => $result['matched_event_id'],
+            'similarity_score' => $result['similarity_score'],
+            'event' => $result['event']->toArray(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -784,6 +1357,111 @@ final class McpController extends Controller
                     'openWorldHint' => false,
                 ],
             ],
+            [
+                'name' => 'get_assertions',
+                'description' => 'Retrieve structured facts and provenance-backed assertions for this journal.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'domain' => ['type' => 'string', 'description' => 'Optional domain filter.'],
+                        'attribute_key' => ['type' => 'string', 'description' => 'Optional attribute key filter.'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_events',
+                'description' => 'Retrieve deduplicated, multi-source life events with temporal metadata, entities, and provenance.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'event_type' => ['type' => 'string'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_entities',
+                'description' => 'Retrieve canonical entities (people, organizations, locations, projects, activities) and their aliases.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'entity_type' => ['type' => 'string', 'enum' => ['person', 'organization', 'location', 'project', 'activity']],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_timeline',
+                'description' => 'Query the unified chronological life timeline across structured multi-source events and journal modules with filters for category, module, person, tag, source, confidence, and grouping.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'horizon' => ['type' => 'string', 'enum' => GetUnifiedLifeTimeline::HORIZONS],
+                        'anchor' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'event_type' => ['type' => 'string'],
+                        'module' => ['type' => 'string'],
+                        'person' => ['type' => 'string'],
+                        'tag' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'min_confidence' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1],
+                        'inference_level' => ['type' => 'string', 'enum' => ['observed', 'extracted', 'inferred', 'calculated']],
+                        'status' => ['type' => 'string', 'enum' => ['planned', 'actual', 'reported', 'inferred', 'cancelled']],
+                        'q' => ['type' => 'string'],
+                        'group_by' => ['type' => 'string', 'enum' => GetUnifiedLifeTimeline::GROUP_MODES],
+                        'sort' => ['type' => 'string', 'enum' => ['newest', 'oldest']],
+                        'include_modules' => ['type' => 'boolean'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_goals',
+                'description' => 'List personal goals, milestones, progress logs, and completion percentages across life categories.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'status' => ['type' => 'string', 'enum' => Goal::STATUSES],
+                        'category' => ['type' => 'string', 'enum' => Goal::CATEGORIES],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'ask_life_intelligence',
+                'description' => 'Ask a natural-language historical or behavioral question answered strictly from deterministic database records, analytics, and provenance-backed evidence (always exposes sample size, sources, observed vs hypothesis distinction, and limitations).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'question' => ['type' => 'string', 'maxLength' => 500],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                    ],
+                    'required' => ['question'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'list_reports',
+                'description' => 'List configured historical life reports and their immutable generated versions.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -971,6 +1649,239 @@ final class McpController extends Controller
                     'idempotentHint' => false,
                     'openWorldHint' => false,
                 ],
+            ],
+            [
+                'name' => 'record_assertion',
+                'description' => 'Record a structured fact or observation with provenance, inference_level, confidence, and conflict preservation.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'domain' => ['type' => 'string'],
+                        'attribute_key' => ['type' => 'string'],
+                        'value' => [],
+                        'unit' => ['type' => 'string'],
+                        'assertion_kind' => ['type' => 'string', 'enum' => ['fact', 'observation', 'derived']],
+                        'missing_state' => ['type' => 'string', 'enum' => ['true', 'false', 'null', 'not_applicable']],
+                        'inference_level' => ['type' => 'string', 'enum' => ['observed', 'extracted', 'inferred', 'calculated']],
+                        'confidence' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1],
+                        'observed_at' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                        'source_timestamp' => ['type' => 'string'],
+                        'evidence_excerpt' => ['type' => 'string'],
+                    ],
+                    'required' => ['domain', 'attribute_key'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'record_event',
+                'description' => 'Record a structured life event with temporal precision, entities, provenance, and automatic multi-source deduplication/conflict detection.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'event_type' => ['type' => 'string'],
+                        'name' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'event_date' => ['type' => 'string'],
+                        'started_at' => ['type' => 'string'],
+                        'ended_at' => ['type' => 'string'],
+                        'duration_minutes' => ['type' => 'integer', 'minimum' => 0],
+                        'temporal_precision' => ['type' => 'string'],
+                        'date_uncertainty' => ['type' => 'string'],
+                        'status' => ['type' => 'string', 'enum' => ['planned', 'actual', 'reported', 'inferred', 'cancelled']],
+                        'inference_level' => ['type' => 'string', 'enum' => ['observed', 'extracted', 'inferred', 'calculated']],
+                        'confidence' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                        'source_timestamp' => ['type' => 'string'],
+                        'evidence_excerpt' => ['type' => 'string'],
+                        'people' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'locations' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'organizations' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'projects' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'activities' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    ],
+                    'required' => ['event_type', 'name'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'log_health_metric',
+                'description' => 'Record a quantitative health measurement (resting HR, HRV, SpO2, BP, body weight, body fat, temperature, respiratory rate) with unit, device, methodology, and provenance.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'metric_type' => ['type' => 'string'],
+                        'value' => ['type' => 'number'],
+                        'unit' => ['type' => 'string'],
+                        'date' => ['type' => 'string'],
+                        'measured_at' => ['type' => 'string'],
+                        'device' => ['type' => 'string'],
+                        'methodology' => ['type' => 'string'],
+                        'measurement_kind' => ['type' => 'string', 'enum' => ['measured', 'estimated']],
+                        'confidence' => ['type' => 'number'],
+                        'inference_level' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                    ],
+                    'required' => ['metric_type', 'value', 'unit'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'log_nutrition_item',
+                'description' => 'Record a meal, food item, or supplement with calories, macros, water, and measured vs estimated distinction.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'food_name' => ['type' => 'string'],
+                        'meal_type' => ['type' => 'string'],
+                        'date' => ['type' => 'string'],
+                        'calories' => ['type' => 'number'],
+                        'protein_g' => ['type' => 'number'],
+                        'carbs_g' => ['type' => 'number'],
+                        'fats_g' => ['type' => 'number'],
+                        'fiber_g' => ['type' => 'number'],
+                        'water_ml' => ['type' => 'integer'],
+                        'measurement_kind' => ['type' => 'string', 'enum' => ['measured', 'estimated']],
+                        'estimation_source' => ['type' => 'string'],
+                        'confidence' => ['type' => 'number'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                    ],
+                    'required' => ['food_name'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'log_social_interaction',
+                'description' => 'Record an explicit in-person or digital social interaction linked to canonical people entities.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'person_name' => ['type' => 'string'],
+                        'interaction_type' => ['type' => 'string'],
+                        'channel' => ['type' => 'string'],
+                        'date' => ['type' => 'string'],
+                        'duration_minutes' => ['type' => 'integer'],
+                        'initiator' => ['type' => 'string'],
+                        'context' => ['type' => 'string'],
+                        'shared_activity' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                    ],
+                    'required' => ['person_name'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'log_financial_transaction',
+                'description' => 'Record an income, expense, saving, or transfer transaction. Confirmed status requires direct observation or bank/document/receipt source.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'transaction_type' => ['type' => 'string', 'enum' => ['income', 'expense', 'saving', 'transfer']],
+                        'amount' => ['type' => 'number'],
+                        'currency' => ['type' => 'string'],
+                        'category' => ['type' => 'string'],
+                        'merchant' => ['type' => 'string'],
+                        'payment_method' => ['type' => 'string'],
+                        'is_recurring' => ['type' => 'boolean'],
+                        'is_subscription' => ['type' => 'boolean'],
+                        'transaction_status' => ['type' => 'string', 'enum' => ['confirmed', 'pending', 'unverified']],
+                        'date' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'inference_level' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                    ],
+                    'required' => ['transaction_type', 'amount'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'log_digital_activity',
+                'description' => 'Record legitimate observed/extracted screen time, desktop usage, social media, gaming, music, and video durations.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string'],
+                        'screen_time_minutes' => ['type' => 'integer'],
+                        'desktop_minutes' => ['type' => 'integer'],
+                        'social_media_minutes' => ['type' => 'integer'],
+                        'gaming_minutes' => ['type' => 'integer'],
+                        'music_minutes' => ['type' => 'integer'],
+                        'video_minutes' => ['type' => 'integer'],
+                        'measurement_kind' => ['type' => 'string', 'enum' => ['measured', 'estimated']],
+                        'inference_level' => ['type' => 'string'],
+                        'source_type' => ['type' => 'string'],
+                        'source_identifier' => ['type' => 'string'],
+                    ],
+                    'required' => ['date'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'manage_goal',
+                'description' => 'Create a personal goal with milestones or record goal progress.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'action' => ['type' => 'string', 'enum' => ['create', 'record_progress']],
+                        'goal_id' => ['type' => 'integer'],
+                        'title' => ['type' => 'string'],
+                        'category' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'start_date' => ['type' => 'string'],
+                        'target_date' => ['type' => 'string'],
+                        'target_value' => ['type' => 'number'],
+                        'current_value' => ['type' => 'number'],
+                        'unit' => ['type' => 'string'],
+                        'linked_module' => ['type' => 'string'],
+                        'value' => ['type' => 'number'],
+                        'recorded_date' => ['type' => 'string'],
+                        'note' => ['type' => 'string'],
+                        'is_cumulative' => ['type' => 'boolean'],
+                        'milestones' => ['type' => 'array'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'generate_report',
+                'description' => 'Configure and generate an immutable Complete Historical Life Report (A4 PDF and/or JSON) over any custom date range with all 13 sections.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'title' => ['type' => 'string'],
+                        'period_type' => ['type' => 'string', 'enum' => HistoricalReport::PERIOD_TYPES],
+                        'start_date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'end_date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'timezone' => ['type' => 'string'],
+                        'output_format' => ['type' => 'string', 'enum' => HistoricalReport::OUTPUT_FORMATS],
+                        'detail_level' => ['type' => 'string', 'enum' => HistoricalReport::DETAIL_LEVELS],
+                        'include_evidence' => ['type' => 'boolean'],
+                        'include_statistics' => ['type' => 'boolean'],
+                        'include_charts' => ['type' => 'boolean'],
+                        'include_photos' => ['type' => 'boolean'],
+                        'include_sources' => ['type' => 'boolean'],
+                        'enabled_sections' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'async' => ['type' => 'boolean'],
+                    ],
+                    'required' => ['start_date', 'end_date'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
             ],
         );
 

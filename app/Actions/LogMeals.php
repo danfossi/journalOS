@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -18,14 +18,26 @@ final readonly class LogMeals
 {
     use PreventPastEntryEdits;
 
+    /**
+     * @param  array<int, string>|null  $mealPresence
+     * @param  array<int, string>|null  $supplements
+     */
     public function __construct(
         private User $user,
         private JournalEntry $entry,
-        private ?array $mealPresence,
-        private ?string $mealType,
-        private ?string $socialContext,
-        private ?string $hasNotes,
-        private ?string $notes,
+        private ?array $mealPresence = null,
+        private ?string $mealType = null,
+        private ?string $socialContext = null,
+        private ?string $hasNotes = null,
+        private ?string $notes = null,
+        private ?int $waterIntakeMl = null,
+        private ?array $supplements = null,
+        private ?float $totalCalories = null,
+        private ?float $proteinG = null,
+        private ?float $carbsG = null,
+        private ?float $fatsG = null,
+        private ?float $fiberG = null,
+        private ?string $measurementKind = null,
     ) {}
 
     public function execute(): JournalEntry
@@ -55,6 +67,14 @@ final readonly class LogMeals
             && $this->socialContext === null
             && $this->hasNotes === null
             && $this->notes === null
+            && $this->waterIntakeMl === null
+            && $this->supplements === null
+            && $this->totalCalories === null
+            && $this->proteinG === null
+            && $this->carbsG === null
+            && $this->fatsG === null
+            && $this->fiberG === null
+            && $this->measurementKind === null
         ) {
             throw ValidationException::withMessages([
                 'meals' => 'At least one meal value is required.',
@@ -69,7 +89,7 @@ final readonly class LogMeals
             }
 
             foreach ($this->mealPresence as $presence) {
-                if (!( !is_string($presence) || !in_array($presence, ModuleMeals::MEAL_PRESENCE, true) )) {
+                if (!(!is_string($presence) || !in_array($presence, ModuleMeals::MEAL_PRESENCE, true))) {
                     continue;
                 }
 
@@ -137,6 +157,31 @@ final readonly class LogMeals
 
         if ($this->hasNotes === 'no') {
             $moduleMeals->notes = null;
+        }
+
+        if ($this->waterIntakeMl !== null) {
+            $moduleMeals->water_intake_ml = (string) max(0, $this->waterIntakeMl);
+        }
+        if ($this->supplements !== null) {
+            $moduleMeals->supplements = $this->supplements;
+        }
+        if ($this->totalCalories !== null) {
+            $moduleMeals->total_calories = (string) max(0.0, $this->totalCalories);
+        }
+        if ($this->proteinG !== null) {
+            $moduleMeals->protein_g = (string) max(0.0, $this->proteinG);
+        }
+        if ($this->carbsG !== null) {
+            $moduleMeals->carbs_g = (string) max(0.0, $this->carbsG);
+        }
+        if ($this->fatsG !== null) {
+            $moduleMeals->fats_g = (string) max(0.0, $this->fatsG);
+        }
+        if ($this->fiberG !== null) {
+            $moduleMeals->fiber_g = (string) max(0.0, $this->fiberG);
+        }
+        if ($this->measurementKind !== null && in_array($this->measurementKind, ModuleMeals::MEASUREMENT_KINDS, true)) {
+            $moduleMeals->measurement_kind = $this->measurementKind;
         }
 
         $moduleMeals->save();

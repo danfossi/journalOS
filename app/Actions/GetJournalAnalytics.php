@@ -10,6 +10,7 @@ use App\Models\ModuleSocialDensity;
 use App\Models\ModuleSubstancesHabits;
 use App\Models\ModuleWeather;
 use App\Models\ModuleWork;
+use App\Services\Analytics\AdvancedAnalyticsEngine;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class GetJournalAnalytics
 {
-    public const array RANGES = ['day', 'week', 'month', 'year', 'all', 'custom'];
+    public const array RANGES = ['day', 'week', 'month', 'quarter', 'year', 'all', 'custom'];
 
     private const array MOOD_SCORES = [
         'terrible' => 1,
@@ -153,6 +154,12 @@ final readonly class GetJournalAnalytics
         $distributions = $this->buildDistributions($periodEntries, $resolved['from_date'], $resolved['to_date']);
         $streaks = $this->computeStreaks($periodEntries);
         $correlations = $this->computeCorrelations($periodEntries);
+        $advanced = new AdvancedAnalyticsEngine()->compute(
+            journal: $this->journal,
+            entries: $periodEntries,
+            fromDate: $resolved['from_date'],
+            toDate: $resolved['to_date'],
+        );
 
         $multiYear = [];
         if ($resolved['range'] === 'all' || count($availableYears) > 1) {
@@ -197,6 +204,7 @@ final readonly class GetJournalAnalytics
             'streaks' => $streaks,
             'multi_year' => $multiYear,
             'correlations' => $correlations,
+            'advanced' => $advanced,
         ];
     }
 
@@ -304,6 +312,60 @@ final readonly class GetJournalAnalytics
             }
         }
 
+        if (isset($stats['advanced']) && is_array($stats['advanced'])) {
+            $adv = $stats['advanced'];
+            $cov = $adv['data_coverage'] ?? null;
+            if (is_array($cov)) {
+                $lines[] = '';
+                $lines[] = '## Data Completeness & Coverage';
+                $lines[] = sprintf(
+                    '- Observed days: %d / %d (%.1f%% coverage, %d missing days)',
+                    $cov['observed_days'],
+                    $cov['days_in_period'],
+                    $cov['coverage_pct'],
+                    $cov['missing_days'],
+                );
+                $lines[] = '- _Note: ' . ($adv['causation_disclaimer'] ?? 'Correlation does not establish causation.') . '_';
+            }
+
+            $sigCorrs = array_values(array_filter(
+                $adv['correlation_matrix'] ?? [],
+                static fn(array $row): bool => ($row['sufficient_sample'] ?? false) === true && $row['pearson_r'] !== null,
+            ));
+            if ($sigCorrs !== []) {
+                $lines[] = '';
+                $lines[] = '## Cross-Module Correlation Matrix (Pearson / Spearman)';
+                foreach ($sigCorrs as $row) {
+                    $lines[] = sprintf(
+                        '- %s vs %s: r=%.2f, rho=%.2f (n=%d, 95%% CI=[%s, %s])',
+                        $row['metric_x'],
+                        $row['metric_y'],
+                        $row['pearson_r'],
+                        $row['spearman_rho'] ?? 0.0,
+                        $row['n'],
+                        $row['ci_95_low'] !== null ? number_format((float) $row['ci_95_low'], 2) : 'n/a',
+                        $row['ci_95_high'] !== null ? number_format((float) $row['ci_95_high'], 2) : 'n/a',
+                    );
+                }
+            }
+
+            if (!empty($adv['anomalies'])) {
+                $lines[] = '';
+                $lines[] = '## Detected Baseline Anomalies (|z| >= 2.0)';
+                foreach (array_slice($adv['anomalies'], 0, 5) as $an) {
+                    $lines[] = sprintf(
+                        '- %s — %s: %.2f vs baseline %.2f (z=%.2f, n=%d)',
+                        $an['date'],
+                        $an['metric'],
+                        $an['observed_value'],
+                        $an['baseline_mean'],
+                        $an['z_score'],
+                        $an['sample_size'],
+                    );
+                }
+            }
+        }
+
         return mb_rtrim(implode("\n", $lines)) . "\n";
     }
 
@@ -389,6 +451,23 @@ final readonly class GetJournalAnalytics
                 'to_date' => $to,
                 'selected_year' => $defaultYear,
                 'selected_month' => $selectedMonth,
+                'heatmap_year' => $defaultYear,
+            ];
+        }
+
+        if ($effectiveRange === 'quarter') {
+            $quarter = (int) ceil($selectedMonth / 3);
+            $startMonth = (($quarter - 1) * 3) + 1;
+            $from = Date::create($defaultYear, $startMonth, 1)->startOfDay();
+            $to = $from->copy()->addMonths(2)->endOfMonth();
+
+            return [
+                'range' => 'quarter',
+                'label' => sprintf('Q%d %d', $quarter, $defaultYear),
+                'from_date' => $from,
+                'to_date' => $to,
+                'selected_year' => $defaultYear,
+                'selected_month' => $startMonth,
                 'heatmap_year' => $defaultYear,
             ];
         }

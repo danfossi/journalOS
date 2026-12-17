@@ -362,6 +362,70 @@ final class JournalEntry extends Model
     }
 
     /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<DataAssertion, $this>
+     */
+    public function assertions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DataAssertion::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<LifeEvent, $this>
+     */
+    public function lifeEvents(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LifeEvent::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<JournalAttachment, $this>
+     */
+    public function attachments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(JournalAttachment::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return HasOne<ModuleDigitalActivity, $this>
+     */
+    public function moduleDigitalActivity(): HasOne
+    {
+        return $this->hasOne(ModuleDigitalActivity::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<HealthMetric, $this>
+     */
+    public function healthMetrics(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(HealthMetric::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<NutritionItem, $this>
+     */
+    public function nutritionItems(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(NutritionItem::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<SocialInteraction, $this>
+     */
+    public function socialInteractions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SocialInteraction::class, 'journal_entry_id');
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<FinancialTransaction, $this>
+     */
+    public function financialTransactions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'journal_entry_id');
+    }
+
+    /**
      * Get the date of the entry in a human readable format, like "2024/12/23".
      */
     public function getDate(): string

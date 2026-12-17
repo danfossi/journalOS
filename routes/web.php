@@ -151,9 +151,28 @@ Route::middleware(['auth', 'verified', 'throttle:60,1', 'set.locale'])->group(fu
                 Route::put('journals/{slug}/entries/{year}/{month}/{day}/people-tags/reset', [Journals\Modules\PeopleTags\PeopleTagsResetController::class, 'update'])->name('journal.entry.people-tags.reset');
             });
 
-            // search & analytics
+            // search, timeline, goals & analytics
             Route::get('journals/{slug}/search', [Journals\JournalSearchController::class, 'index'])->name('journal.search.index');
+            Route::get('journals/{slug}/timeline', [Journals\JournalTimelineController::class, 'index'])->name('journal.timeline.index');
+            Route::post('journals/{slug}/timeline/events', [Journals\JournalTimelineController::class, 'storeEvent'])->name('journal.timeline.events.store');
+            Route::post('journals/{slug}/timeline/events/merge', [Journals\JournalTimelineController::class, 'mergeEvents'])->name('journal.timeline.events.merge');
+            Route::get('journals/{slug}/goals', [Journals\JournalGoalController::class, 'index'])->name('journal.goals.index');
+            Route::post('journals/{slug}/goals', [Journals\JournalGoalController::class, 'store'])->name('journal.goals.store');
+            Route::post('journals/{slug}/goals/{goal}/progress', [Journals\JournalGoalController::class, 'recordProgress'])->whereNumber('goal')->name('journal.goals.progress.store');
+            Route::post('journals/{slug}/goals/{goal}/milestones/{milestone}/complete', [Journals\JournalGoalController::class, 'completeMilestone'])->whereNumber(['goal', 'milestone'])->name('journal.goals.milestones.complete');
+            Route::put('journals/{slug}/goals/{goal}/status', [Journals\JournalGoalController::class, 'updateStatus'])->whereNumber('goal')->name('journal.goals.status.update');
+            Route::get('journals/{slug}/intelligence', [Journals\JournalIntelligenceController::class, 'index'])->name('journal.intelligence.index');
+            Route::get('journals/{slug}/reports', [Journals\JournalReportController::class, 'index'])->name('journal.reports.index');
+            Route::post('journals/{slug}/reports', [Journals\JournalReportController::class, 'store'])->name('journal.reports.store');
+            Route::post('journals/{slug}/reports/{report}/regenerate', [Journals\JournalReportController::class, 'regenerate'])->whereNumber('report')->name('journal.reports.regenerate');
+            Route::get('journals/{slug}/reports/{report}/versions/{version}/pdf', [Journals\JournalReportController::class, 'downloadPdf'])->whereNumber(['report', 'version'])->name('journal.reports.pdf');
+            Route::get('journals/{slug}/reports/{report}/versions/{version}/json', [Journals\JournalReportController::class, 'downloadJson'])->whereNumber(['report', 'version'])->name('journal.reports.json');
             Route::get('journals/{slug}/analytics', [Journals\JournalAnalyticsController::class, 'index'])->name('journal.analytics.index');
+
+            // private attachments
+            Route::post('journals/{slug}/attachments', [Journals\JournalAttachmentController::class, 'store'])->name('journal.attachments.store');
+            Route::get('journals/{slug}/attachments/{attachment}', [Journals\JournalAttachmentController::class, 'show'])->whereNumber('attachment')->name('journal.attachments.show');
+            Route::delete('journals/{slug}/attachments/{attachment}', [Journals\JournalAttachmentController::class, 'destroy'])->whereNumber('attachment')->name('journal.attachments.destroy');
 
             // settings
             Route::get('journals/{slug}/settings/modules', [Journals\Settings\JournalModulesSettingsController::class, 'show'])->name('journal.settings.modules.index');

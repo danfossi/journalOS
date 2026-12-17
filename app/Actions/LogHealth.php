@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -18,10 +18,17 @@ final readonly class LogHealth
 {
     use PreventPastEntryEdits;
 
+    /**
+     * @param  array<int, string>|null  $reportedSymptoms
+     */
     public function __construct(
         private User $user,
         private JournalEntry $entry,
-        private string $health,
+        private ?string $health = null,
+        private ?string $subjectiveFatigue = null,
+        private ?string $painDiscomfort = null,
+        private ?array $reportedSymptoms = null,
+        private ?string $illnessEvent = null,
     ) {}
 
     public function execute(): JournalEntry
@@ -45,9 +52,27 @@ final readonly class LogHealth
 
         $this->preventPastEditsAllowed($this->entry);
 
-        if (!in_array($this->health, ModuleHealth::HEALTH_VALUES, true)) {
+        if (
+            $this->health === null
+            && $this->subjectiveFatigue === null
+            && $this->painDiscomfort === null
+            && $this->reportedSymptoms === null
+            && $this->illnessEvent === null
+        ) {
+            throw ValidationException::withMessages([
+                'health' => 'At least one health value is required.',
+            ]);
+        }
+
+        if ($this->health !== null && !in_array($this->health, ModuleHealth::HEALTH_VALUES, true)) {
             throw ValidationException::withMessages([
                 'health' => 'Invalid health value.',
+            ]);
+        }
+
+        if ($this->subjectiveFatigue !== null && !in_array($this->subjectiveFatigue, ModuleHealth::FATIGUE_LEVELS, true)) {
+            throw ValidationException::withMessages([
+                'subjective_fatigue' => 'Invalid subjective fatigue value.',
             ]);
         }
     }
@@ -60,7 +85,21 @@ final readonly class LogHealth
                 ['journal_entry_id' => $this->entry->id],
             );
 
-        $moduleHealth->health = $this->health;
+        if ($this->health !== null) {
+            $moduleHealth->health = $this->health;
+        }
+        if ($this->subjectiveFatigue !== null) {
+            $moduleHealth->subjective_fatigue = $this->subjectiveFatigue;
+        }
+        if ($this->painDiscomfort !== null) {
+            $moduleHealth->pain_discomfort = $this->painDiscomfort;
+        }
+        if ($this->reportedSymptoms !== null) {
+            $moduleHealth->reported_symptoms = $this->reportedSymptoms;
+        }
+        if ($this->illnessEvent !== null) {
+            $moduleHealth->illness_event = $this->illnessEvent;
+        }
         $moduleHealth->save();
     }
 

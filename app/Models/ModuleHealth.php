@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Models;
 
@@ -18,6 +18,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $journal_entry_id
  * @property string $category # Format: string
  * @property string|null $health # Format: 'good', 'okay', 'not great'
+ * @property string|null $subjective_fatigue # Format: 'none', 'mild', 'moderate', 'severe'
+ * @property string|null $pain_discomfort
+ * @property array<int, string>|null $reported_symptoms
+ * @property string|null $illness_event
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
  */
@@ -30,6 +34,13 @@ final class ModuleHealth extends Model
         'not great',
         'okay',
         'good',
+    ];
+
+    public const array FATIGUE_LEVELS = [
+        'none',
+        'mild',
+        'moderate',
+        'severe',
     ];
 
     /**
@@ -48,6 +59,10 @@ final class ModuleHealth extends Model
         'journal_entry_id',
         'category',
         'health',
+        'subjective_fatigue',
+        'pain_discomfort',
+        'reported_symptoms',
+        'illness_event',
     ];
 
     /**
@@ -59,6 +74,10 @@ final class ModuleHealth extends Model
     {
         return [
             'health' => 'encrypted',
+            'subjective_fatigue' => 'encrypted',
+            'pain_discomfort' => 'encrypted',
+            'reported_symptoms' => 'encrypted:array',
+            'illness_event' => 'encrypted',
         ];
     }
 
