@@ -8,6 +8,7 @@ use App\Actions\GetJournalAnalytics;
 use App\Actions\SearchJournalEntries;
 use App\Models\Journal;
 use App\Models\LifeEvent;
+use App\Services\Intelligence\AutobiographicalAnalyzer;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -91,15 +92,16 @@ final readonly class SynthesizeWithLocalLlm
         $timeout = max(5, min(300, (int) ($this->journal->local_llm_timeout ?: 60)));
 
         $systemPrompt = implode("\n", [
-            'You are JournalOS Life Intelligence, an evidence-based personal history analyst.',
+            'You are JournalOS Life Intelligence, an evidence-based personal biographer and behavioral analyst.',
             'STRICT RULES:',
             '1. Respond in the SAME language as the user question (e.g. Italian if asked in Italian, English if asked in English).',
-            '2. Base your answer EXCLUSIVELY on the deterministic analytics, dated journal notes, and structured events in the provided Evidence Pack.',
-            '3. NEVER invent statistics, totals, dates, people, or events not present in the Evidence Pack.',
-            '4. Cite exact dates in [YYYY-MM-DD] format whenever referencing observations or events.',
-            '5. Clearly distinguish Observed Evidence from Exploratory Hypotheses (correlation is not causation).',
-            '6. Explicitly mention sample size limitations or missing data when evidence is sparse.',
-            '7. Keep the response structured, clear, concise, and actionable (use short headings and bullet points).',
+            '2. Base your answer EXCLUSIVELY on the deterministic analytics, autobiographical multi-year dossier, dated journal notes, and structured events in the provided Evidence Pack.',
+            '3. NEVER invent statistics, totals, dates, people, psychological diagnoses, or events not present in the Evidence Pack.',
+            '4. Cite exact dates in [YYYY-MM-DD] format whenever referencing observations, quotes, turning points, or relationships.',
+            '5. For reflective and autobiographical questions (identity, emotional cycles, relationships, turning points, decisions, abandoned dreams, values, life story), weave a thoughtful, nuanced, deeply human synthesis comparing eras over time while explicitly distinguishing Observed Evidence from Interpretive Hypotheses.',
+            '6. Highlight concrete tensions where visible (e.g. declared mood vs narrative tone, stated ambitions vs actual time allocation, recurring loops).',
+            '7. Explicitly mention sample size limitations or missing periods when evidence is sparse.',
+            '8. Keep the response clearly structured with short headings and concrete dated references.',
         ]);
 
         $userPrompt = "USER QUESTION:\n" . $this->question . "\n\n"
@@ -323,7 +325,11 @@ final readonly class SynthesizeWithLocalLlm
         // 1. Authoritative deterministic Life Intelligence report
         $sections[] = AnswerLifeIntelligenceQuery::toMarkdown($this->journal, $this->deterministicAnswer);
 
-        // 2. Period Analytics digest (KPIs, streaks, correlations, multi-year)
+        // 2. Qualitative & Autobiographical Multi-Year Dossier (chapters, emotions, relationships, turning points, decisions, dreams, regrets)
+        $autoProfile = new AutobiographicalAnalyzer()->analyze($this->journal, $this->from, $this->to);
+        $sections[] = AutobiographicalAnalyzer::toLlmDossier($autoProfile);
+
+        // 3. Period Analytics digest (KPIs, streaks, correlations, multi-year)
         $stats = new GetJournalAnalytics(
             journal: $this->journal,
             range: ($this->from !== null || $this->to !== null) ? 'custom' : 'all',
@@ -435,9 +441,9 @@ final readonly class SynthesizeWithLocalLlm
         }
 
         return [
-            'text' => Str::limit(implode("\n\n", $sections), 14000),
+            'text' => Str::limit(implode("\n\n", $sections), 18000),
             'counts' => [
-                'entries' => count($matchedEntries),
+                'entries' => max(count($matchedEntries), (int) ($autoProfile['meta']['notes_analyzed'] ?? 0)),
                 'events' => $events->count(),
             ],
         ];

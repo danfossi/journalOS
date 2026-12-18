@@ -6,6 +6,8 @@ namespace Tests\Feature\Controllers\App\Journals;
 
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\Layout;
+use App\Models\LayoutModule;
 use App\Models\ModuleMood;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,5 +59,39 @@ final class JournalAnalyticsControllerTest extends TestCase
         $this->actingAs($other)
             ->get("/journals/{$journal->slug}/analytics")
             ->assertNotFound();
+    }
+
+    #[Test]
+    public function it_only_displays_charts_for_modules_enabled_in_the_active_layout(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $layout = Layout::factory()->create([
+            'journal_id' => $journal->id,
+            'is_active' => true,
+        ]);
+        LayoutModule::factory()->create([
+            'layout_id' => $layout->id,
+            'module_key' => 'mood',
+            'column_number' => 1,
+            'position' => 1,
+        ]);
+        LayoutModule::factory()->create([
+            'layout_id' => $layout->id,
+            'module_key' => 'work',
+            'column_number' => 1,
+            'position' => 2,
+        ]);
+
+        $response = $this->actingAs($user)->get("/journals/{$journal->slug}/analytics?range=year&year=2025");
+
+        $response->assertOk();
+        $response->assertSee('Mood trend (1–5)');
+        $response->assertSee('Work load trend (0–3)');
+        $response->assertDontSee('Reading intensity trend (0–4)');
+        $response->assertDontSee('Kids today (0–1)');
     }
 }

@@ -17,6 +17,7 @@ use App\Enums\TemporalPrecision;
 use App\Enums\VerificationStatus;
 use App\Helpers\LlmModuleSchema;
 use App\Helpers\TextSanitizer;
+use App\Jobs\CheckPresenceOfContentInJournalEntry;
 use App\Models\Book;
 use App\Models\Journal;
 use App\Models\JournalEntry;
@@ -137,6 +138,8 @@ final readonly class UpdateJournalEntryForLLM
 
             return $entry;
         });
+
+        CheckPresenceOfContentInJournalEntry::syncNow($entry);
 
         $entry->refresh();
         $entry->load(array_merge(

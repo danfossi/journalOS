@@ -69,6 +69,8 @@ final class JournalIntelligenceController extends Controller
             'modelOverride' => $modelOverride ?? '',
             'hasLocalLlm' => $hasLocalLlm,
             'presets' => AnswerLifeIntelligenceQuery::PRESET_QUESTIONS,
+            'autobiographicalPresets' => AnswerLifeIntelligenceQuery::AUTOBIOGRAPHICAL_QUESTIONS,
+            'qualitativeDimensions' => AnswerLifeIntelligenceQuery::QUALITATIVE_DIMENSIONS,
             'answer' => $answer,
             'llmResult' => $llmResult,
         ]);

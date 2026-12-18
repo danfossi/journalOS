@@ -20,16 +20,22 @@
         <p class="text-xs text-gray-500 dark:text-gray-400">
           {{ $timeline['from'] }} &rarr; {{ $timeline['to'] }} &middot;
           {{ trans_choice('{0} No timeline items|{1} :count item|[2,*] :count items', $timeline['total_items'], ['count' => $timeline['total_items']]) }}
+          @if (($timeline['last_page'] ?? 1) > 1)
+            &middot; {{ __('Showing :from–:to', ['from' => $timeline['showing_from'], 'to' => $timeline['showing_to']]) }}
+            ({{ __('Page :page of :last', ['page' => $timeline['page'], 'last' => $timeline['last_page']]) }})
+          @endif
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <a href="{{ route('journal.timeline.index', array_merge(request()->except(['anchor']), ['slug' => $journal->slug, 'anchor' => $timeline['prev_anchor']])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
-          &larr; {{ __('Previous') }}
-        </a>
-        <a href="{{ route('journal.timeline.index', array_merge(request()->except(['anchor']), ['slug' => $journal->slug, 'anchor' => $timeline['next_anchor']])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
-          {{ __('Next') }} &rarr;
-        </a>
+        @if ($input['horizon'] !== 'all')
+          <a href="{{ route('journal.timeline.index', array_merge(request()->except(['anchor', 'page']), ['slug' => $journal->slug, 'anchor' => $timeline['prev_anchor']])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+            &larr; {{ __('Previous') }}
+          </a>
+          <a href="{{ route('journal.timeline.index', array_merge(request()->except(['anchor', 'page']), ['slug' => $journal->slug, 'anchor' => $timeline['next_anchor']])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+            {{ __('Next') }} &rarr;
+          </a>
+        @endif
         <button type="button" @click="showAddEvent = !showAddEvent" class="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400">
           + {{ __('Record event') }}
         </button>
@@ -135,7 +141,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1">
           @foreach (['day' => __('Day'), 'week' => __('Week'), 'month' => __('Month'), 'year' => __('Year'), 'all' => __('All'), 'custom' => __('Custom')] as $hKey => $hLabel)
-            <a href="{{ route('journal.timeline.index', array_merge(request()->except(['horizon']), ['slug' => $journal->slug, 'horizon' => $hKey])) }}" class="{{ $input['horizon'] === $hKey ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800' }} rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors">
+            <a href="{{ route('journal.timeline.index', array_merge(request()->except(['horizon', 'page']), ['slug' => $journal->slug, 'horizon' => $hKey])) }}" class="{{ $input['horizon'] === $hKey ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800' }} rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors">
               {{ $hLabel }}
             </a>
           @endforeach
@@ -161,6 +167,23 @@
           </button>
         </div>
       </div>
+
+      @if (($timeline['available_years'] ?? []) !== [])
+        <div class="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2.5 text-xs dark:border-gray-800">
+          <span class="text-gray-500 dark:text-gray-400">{{ __('Quick year:') }}</span>
+          @foreach ($timeline['available_years'] as $yr)
+            @php
+              $isSelectedYear = $input['horizon'] === 'year' && str_starts_with($timeline['from'], $yr . '-');
+            @endphp
+            <a
+              href="{{ route('journal.timeline.index', array_merge(request()->except(['horizon', 'anchor', 'from', 'to', 'page']), ['slug' => $journal->slug, 'horizon' => 'year', 'anchor' => $yr . '-01-01'])) }}"
+              class="{{ $isSelectedYear ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-950/60' }} rounded-md px-2 py-0.5 font-mono text-[11px] font-medium transition-colors"
+            >
+              {{ $yr }}
+            </a>
+          @endforeach
+        </div>
+      @endif
 
       <div x-show="showFilters" x-cloak class="grid grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 md:grid-cols-4 dark:border-gray-700">
         @if ($input['horizon'] === 'custom')
@@ -420,6 +443,28 @@
           </section>
         @endforeach
       </div>
+
+      @if (($timeline['last_page'] ?? 1) > 1)
+        <nav class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <span class="text-gray-500 dark:text-gray-400">
+            {{ __('Showing :from–:to', ['from' => $timeline['showing_from'], 'to' => $timeline['showing_to']]) }}
+            / {{ $timeline['total_items'] }} {{ __('items') }}
+            &middot; {{ __('Page :page of :last', ['page' => $timeline['page'], 'last' => $timeline['last_page']]) }}
+          </span>
+          <div class="flex items-center gap-2">
+            @if ($timeline['page'] > 1)
+              <a href="{{ route('journal.timeline.index', array_merge(request()->query(), ['slug' => $journal->slug, 'page' => $timeline['page'] - 1])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800">
+                &larr; {{ __('Previous') }}
+              </a>
+            @endif
+            @if ($timeline['page'] < $timeline['last_page'])
+              <a href="{{ route('journal.timeline.index', array_merge(request()->query(), ['slug' => $journal->slug, 'page' => $timeline['page'] + 1])) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800">
+                {{ __('Next') }} &rarr;
+              </a>
+            @endif
+          </div>
+        </nav>
+      @endif
     @endif
   </div>
 </x-app-layout>

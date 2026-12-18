@@ -1,10 +1,11 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
 use App\Actions\CreateOrRetrieveJournalEntry;
+use App\Jobs\CheckPresenceOfContentInJournalEntry;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -45,6 +46,12 @@ final class CheckJournalEntry
 
         $request->attributes->add(['journal_entry' => $entry]);
 
-        return $next($request);
+        $response = $next($request);
+
+        if (!$request->isMethodSafe() && $response->getStatusCode() < 400) {
+            CheckPresenceOfContentInJournalEntry::syncNow($entry);
+        }
+
+        return $response;
     }
 }

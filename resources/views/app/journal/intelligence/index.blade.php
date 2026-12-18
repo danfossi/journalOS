@@ -9,6 +9,8 @@
  * @var string $modelOverride
  * @var bool $hasLocalLlm
  * @var array<int, string> $presets
+ * @var array<int, string> $autobiographicalPresets
+ * @var array<int, array{key: string, title: string, subtitle: string, query: string}> $qualitativeDimensions
  * @var array<string, mixed>|null $answer
  * @var array<string, mixed>|null $llmResult
  */
@@ -24,7 +26,7 @@
       <div>
         <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('Life Intelligence') }}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          {{ __('Evidence-backed historical questions answered strictly from deterministic database records and analytics, with optional local LLM synthesis.') }}
+          {{ __('Quantitative patterns and deep qualitative autobiographical reflection grounded strictly in your recorded entries, notes, events, and optional local LLM synthesis.') }}
         </p>
       </div>
       <a href="{{ route('journal.settings.llm.index', ['slug' => $journal->slug]) }}#local-llm-settings" class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-xs hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
@@ -38,64 +40,115 @@
       </a>
     </div>
 
-    <form method="GET" action="{{ route('journal.intelligence.index', ['slug' => $journal->slug]) }}" class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900">
-      <div class="flex flex-col gap-2 sm:flex-row">
-        <input type="text" name="q" value="{{ $question }}" required placeholder="{{ __('Ask a question about your history, patterns, energy, sleep, goals...') }}" class="flex-1 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
-        <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
-          {{ __('Analyze') }}
-        </button>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-1.5">
-            <label class="text-gray-500 dark:text-gray-400">{{ __('From:') }}</label>
-            <input type="date" name="from" value="{{ $from }}" class="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
-          </div>
-          <div class="flex items-center gap-1.5">
-            <label class="text-gray-500 dark:text-gray-400">{{ __('To:') }}</label>
-            <input type="date" name="to" value="{{ $to }}" class="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
-          </div>
+    <div
+      class="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900"
+      x-data="{ promptTab: 'autobiographical' }"
+    >
+      <form method="GET" action="{{ route('journal.intelligence.index', ['slug' => $journal->slug]) }}" class="space-y-3">
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input type="text" name="q" value="{{ $question }}" required placeholder="{{ __('Ask about your story, emotions, relationships, turning points, patterns, or goals...') }}" class="flex-1 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+          <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
+            {{ __('Analyze') }}
+          </button>
         </div>
 
-        <!-- Mode Selector: Deterministic vs Local LLM + Evidence -->
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-950">
-            <label class="cursor-pointer">
-              <input type="radio" name="mode" value="deterministic" class="peer sr-only" @checked($mode !== 'local_llm') />
-              <span class="block rounded-md px-2.5 py-1 text-xs font-medium text-gray-600 peer-checked:bg-indigo-600 peer-checked:text-white dark:text-gray-300">
-                {{ __('Deterministic (Fast)') }}
-              </span>
-            </label>
-            <label class="{{ $hasLocalLlm ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}">
-              <input type="radio" name="mode" value="local_llm" class="peer sr-only" @checked($mode === 'local_llm') @disabled(! $hasLocalLlm) />
-              <span class="block rounded-md px-2.5 py-1 text-xs font-medium text-gray-600 peer-checked:bg-violet-600 peer-checked:text-white dark:text-gray-300">
-                {{ __('Local LLM + Evidence') }}
-              </span>
-            </label>
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-1.5">
+              <label class="text-gray-500 dark:text-gray-400">{{ __('From:') }}</label>
+              <input type="date" name="from" value="{{ $from }}" class="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label class="text-gray-500 dark:text-gray-400">{{ __('To:') }}</label>
+              <input type="date" name="to" value="{{ $to }}" class="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            </div>
           </div>
 
-          @if ($hasLocalLlm)
-            <input
-              type="text"
-              name="model"
-              value="{{ $modelOverride }}"
-              placeholder="{{ $journal->local_llm_model }}"
-              title="{{ __('Optional model override') }}"
-              class="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 font-mono text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
-            />
-          @endif
+          <!-- Mode Selector: Deterministic vs Local LLM + Evidence -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-950">
+              <label class="cursor-pointer">
+                <input type="radio" name="mode" value="deterministic" class="peer sr-only" @checked($mode !== 'local_llm') />
+                <span class="block rounded-md px-2.5 py-1 text-xs font-medium text-gray-600 peer-checked:bg-indigo-600 peer-checked:text-white dark:text-gray-300">
+                  {{ __('Deterministic (Fast)') }}
+                </span>
+              </label>
+              <label class="{{ $hasLocalLlm ? 'cursor-pointer' : 'cursor-not-allowed opacity-60' }}">
+                <input type="radio" name="mode" value="local_llm" class="peer sr-only" @checked($mode === 'local_llm') @disabled(! $hasLocalLlm) />
+                <span class="block rounded-md px-2.5 py-1 text-xs font-medium text-gray-600 peer-checked:bg-violet-600 peer-checked:text-white dark:text-gray-300">
+                  {{ __('Local LLM + Evidence') }}
+                </span>
+              </label>
+            </div>
+
+            @if ($hasLocalLlm)
+              <input
+                type="text"
+                name="model"
+                value="{{ $modelOverride }}"
+                placeholder="{{ $journal->local_llm_model }}"
+                title="{{ __('Optional model override') }}"
+                class="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1 font-mono text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+              />
+            @endif
+          </div>
+        </div>
+      </form>
+
+      <!-- Curated Analytical & Autobiographical Launcher Tabs -->
+      <div class="border-t border-gray-100 pt-3 dark:border-gray-800">
+        <div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" @click="promptTab = 'autobiographical'" :class="promptTab === 'autobiographical' ? 'bg-violet-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'" class="cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors">
+            {{ __('Autobiographical Reflections (10)') }}
+          </button>
+          <button type="button" @click="promptTab = 'qualitative'" :class="promptTab === 'qualitative' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'" class="cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors">
+            {{ __('Qualitative Life Dimensions (8)') }}
+          </button>
+          <button type="button" @click="promptTab = 'quantitative'" :class="promptTab === 'quantitative' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'" class="cursor-pointer rounded-md px-3 py-1.5 font-medium transition-colors">
+            {{ __('Behavioral Patterns & Metrics') }}
+          </button>
+        </div>
+
+        <!-- Tab 1: 10 Signature 5-Year Autobiographical Questions -->
+        <div x-show="promptTab === 'autobiographical'" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          @foreach ($autobiographicalPresets as $aq)
+            @php $translatedAq = __($aq); @endphp
+            <a
+              href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => $translatedAq, 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}"
+              class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs font-medium text-gray-800 transition-colors hover:border-violet-300 hover:bg-violet-50/70 dark:border-gray-700/80 dark:bg-gray-950/60 dark:text-gray-200 dark:hover:border-violet-700 dark:hover:bg-violet-950/40"
+            >
+              <span>{{ $translatedAq }}</span>
+              <span class="shrink-0 text-violet-500">→</span>
+            </a>
+          @endforeach
+        </div>
+
+        <!-- Tab 2: 8 Qualitative Analytical Lenses -->
+        <div x-cloak x-show="promptTab === 'qualitative'" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          @foreach ($qualitativeDimensions as $dim)
+            <a
+              href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => __($dim['query']), 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}"
+              class="rounded-lg border border-gray-200 bg-gray-50/70 p-3 transition-colors hover:border-indigo-300 hover:bg-indigo-50/60 dark:border-gray-700/80 dark:bg-gray-950/60 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ __($dim['title']) }}</span>
+                <span class="text-xs text-indigo-500">→</span>
+              </div>
+              <p class="mt-1 text-[11px] leading-relaxed text-gray-500 dark:text-gray-400">{{ __($dim['subtitle']) }}</p>
+            </a>
+          @endforeach
+        </div>
+
+        <!-- Tab 3: Quantitative Pattern Presets -->
+        <div x-cloak x-show="promptTab === 'quantitative'" class="flex flex-wrap gap-1.5">
+          @foreach ($presets as $preset)
+            <a href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => $preset, 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}" class="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-950/50">
+              {{ __($preset) }}
+            </a>
+          @endforeach
         </div>
       </div>
-
-      <div class="flex flex-wrap gap-1.5 pt-1">
-        @foreach ($presets as $preset)
-          <a href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => $preset, 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}" class="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-950/50">
-            {{ __($preset) }}
-          </a>
-        @endforeach
-      </div>
-    </form>
+    </div>
 
     @if ($llmResult !== null)
       @if ($llmResult['ok'])
@@ -127,7 +180,7 @@
     @endif
 
     @if ($answer !== null)
-      <section class="space-y-4 rounded-xl border border-indigo-200 bg-white p-5 shadow-xs dark:border-indigo-900 dark:bg-gray-900">
+      <section class="space-y-5 rounded-xl border border-indigo-200 bg-white p-5 shadow-xs dark:border-indigo-900 dark:bg-gray-900">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
           <div>
             <p class="text-xs font-medium text-indigo-600 uppercase dark:text-indigo-400">{{ str_replace('_', ' ', $answer['intent']) }}</p>
@@ -146,9 +199,55 @@
           </div>
         </div>
 
-        <p class="text-sm text-gray-800 dark:text-gray-200">{{ $answer['answer_summary'] }}</p>
+        <p class="text-sm leading-relaxed text-gray-800 dark:text-gray-200">{{ $answer['answer_summary'] }}</p>
 
-        @if ($answer['observed_patterns'] !== [])
+        <!-- Structured Qualitative / Autobiographical Sections -->
+        @if (! empty($answer['qualitative_sections']))
+          <div class="space-y-4">
+            @foreach ($answer['qualitative_sections'] as $qSec)
+              <div class="rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/50">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $qSec['title'] }}</h3>
+                @if (! empty($qSec['subtitle']))
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ $qSec['subtitle'] }}</p>
+                @endif
+
+                @if (! empty($qSec['bullets']))
+                  <ul class="mt-3 list-disc space-y-1 pl-5 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                    @foreach ($qSec['bullets'] as $b)
+                      <li>{{ $b }}</li>
+                    @endforeach
+                  </ul>
+                @endif
+
+                @if (! empty($qSec['quotes']))
+                  <div class="mt-3 space-y-2">
+                    @foreach ($qSec['quotes'] as $qt)
+                      @php
+                        $qParts = explode('-', (string) ($qt['date'] ?? ''));
+                        $qUrl = count($qParts) === 3 ? route('journal.entry.show', ['slug' => $journal->slug, 'year' => (int) $qParts[0], 'month' => (int) $qParts[1], 'day' => (int) $qParts[2]]) : null;
+                      @endphp
+                      <div class="rounded-lg border border-gray-200/80 bg-white p-3 text-xs dark:border-gray-800 dark:bg-gray-900">
+                        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          @if ($qUrl)
+                            <a href="{{ $qUrl }}" class="font-mono font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ $qt['date'] }} →</a>
+                          @else
+                            <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ $qt['date'] ?? 'n/a' }}</span>
+                          @endif
+                          @if (! empty($qt['label']))
+                            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $qt['label'] }}</span>
+                          @endif
+                        </div>
+                        <p class="italic text-gray-700 dark:text-gray-300">&ldquo;{{ $qt['text'] }}&rdquo;</p>
+                      </div>
+                    @endforeach
+                  </div>
+                @endif
+              </div>
+            @endforeach
+          </div>
+        @endif
+
+        @if ($answer['observed_patterns'] !== [] && empty($answer['qualitative_sections']))
           <div class="space-y-1.5">
             <h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Observed Patterns (Deterministic)') }}</h3>
             <ul class="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
@@ -175,8 +274,17 @@
             <h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Supporting Observations') }}</h3>
             <div class="space-y-1.5">
               @foreach ($answer['supporting_observations'] as $obs)
+                @php
+                  $obsDate = (string) ($obs['date'] ?? '');
+                  $obsParts = explode('-', $obsDate);
+                  $obsUrl = count($obsParts) === 3 ? route('journal.entry.show', ['slug' => $journal->slug, 'year' => (int) $obsParts[0], 'month' => (int) $obsParts[1], 'day' => (int) $obsParts[2]]) : null;
+                @endphp
                 <div class="flex items-start gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-950">
-                  <span class="font-mono font-semibold text-indigo-700 dark:text-indigo-300">{{ $obs['date'] ?? 'n/a' }}</span>
+                  @if ($obsUrl)
+                    <a href="{{ $obsUrl }}" class="shrink-0 font-mono font-semibold text-indigo-700 hover:underline dark:text-indigo-300">{{ $obsDate }}</a>
+                  @else
+                    <span class="shrink-0 font-mono font-semibold text-indigo-700 dark:text-indigo-300">{{ $obsDate ?: 'n/a' }}</span>
+                  @endif
                   <span class="text-gray-700 dark:text-gray-300">{{ $obs['summary'] ?? '' }}</span>
                 </div>
               @endforeach

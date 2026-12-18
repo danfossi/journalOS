@@ -36,6 +36,7 @@ final class JournalTimelineController extends Controller
         $minConfidenceRaw = $request->input('min_confidence');
         $minConfidence = is_numeric($minConfidenceRaw) ? (float) $minConfidenceRaw : null;
         $includeModuleItems = $request->input('include_modules', '1') !== '0';
+        $page = max(1, (int) $request->input('page', 1));
 
         $timeline = new GetUnifiedLifeTimeline(
             journal: $journal,
@@ -55,7 +56,8 @@ final class JournalTimelineController extends Controller
             groupBy: $groupBy,
             sort: $sort,
             includeModuleItems: $includeModuleItems,
-            limit: 300,
+            limit: 100,
+            page: $page,
         )->execute();
 
         $people = JournalPerson::query()

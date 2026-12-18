@@ -46,6 +46,7 @@ final readonly class GetUnifiedLifeTimeline
         private string $sort = 'newest',
         private bool $includeModuleItems = true,
         private int $limit = 200,
+        private int $page = 1,
     ) {}
 
     /**
@@ -58,6 +59,12 @@ final readonly class GetUnifiedLifeTimeline
      *   anchor_date: string,
      *   prev_anchor: string,
      *   next_anchor: string,
+     *   page: int,
+     *   per_page: int,
+     *   last_page: int,
+     *   showing_from: int,
+     *   showing_to: int,
+     *   available_years: array<int, int>,
      *   total_items: int,
      *   structured_event_count: int,
      *   module_item_count: int,
@@ -74,9 +81,10 @@ final readonly class GetUnifiedLifeTimeline
         $horizon = in_array($this->horizon, self::HORIZONS, true) ? $this->horizon : 'month';
         $groupBy = in_array($this->groupBy, self::GROUP_MODES, true) ? $this->groupBy : 'day';
         $sort = $this->sort === 'oldest' ? 'oldest' : 'newest';
-        $limit = max(1, min(500, $this->limit));
+        $perPage = max(1, min(500, $this->limit));
 
         [$rangeStart, $rangeEnd, $anchor, $prevAnchor, $nextAnchor] = $this->resolveWindow($horizon);
+        $availableYears = $this->resolveAvailableYears();
 
         $eventType = $this->cleanFilter($this->eventType);
         $module = $this->cleanFilter($this->module);
@@ -220,7 +228,12 @@ final readonly class GetUnifiedLifeTimeline
         });
 
         $totalItems = count($items);
-        $items = array_slice($items, 0, $limit);
+        $lastPage = max(1, (int) ceil($totalItems / $perPage));
+        $page = max(1, min($lastPage, $this->page));
+        $offset = ($page - 1) * $perPage;
+        $items = array_slice($items, $offset, $perPage);
+        $showingFrom = $totalItems > 0 ? ($offset + 1) : 0;
+        $showingTo = $offset + count($items);
         $groups = $this->groupItems($items, $groupBy);
 
         return [
@@ -232,6 +245,12 @@ final readonly class GetUnifiedLifeTimeline
             'anchor_date' => $anchor->format('Y-m-d'),
             'prev_anchor' => $prevAnchor->format('Y-m-d'),
             'next_anchor' => $nextAnchor->format('Y-m-d'),
+            'page' => $page,
+            'per_page' => $perPage,
+            'last_page' => $lastPage,
+            'showing_from' => $showingFrom,
+            'showing_to' => $showingTo,
+            'available_years' => $availableYears,
             'total_items' => $totalItems,
             'structured_event_count' => $structuredCount,
             'module_item_count' => $moduleItemCount,
@@ -252,6 +271,37 @@ final readonly class GetUnifiedLifeTimeline
             'groups' => $groups,
             'items' => $items,
         ];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function resolveAvailableYears(): array
+    {
+        $entryYears = JournalEntry::query()
+            ->where('journal_id', $this->journal->id)
+            ->select('year')
+            ->distinct()
+            ->pluck('year')
+            ->map(static fn(mixed $y): int => (int) $y)
+            ->all();
+
+        $eventDates = LifeEvent::query()
+            ->where('journal_id', $this->journal->id)
+            ->whereNull('merged_into_event_id')
+            ->whereNotNull('event_date')
+            ->pluck('event_date');
+
+        foreach ($eventDates as $dt) {
+            if ($dt instanceof Carbon) {
+                $entryYears[] = $dt->year;
+            }
+        }
+
+        $years = array_values(array_unique($entryYears));
+        rsort($years);
+
+        return $years;
     }
 
     /**

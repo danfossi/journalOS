@@ -21,9 +21,17 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
         public JournalEntry $entry,
     ) {}
 
+    public static function syncNow(JournalEntry $entry): bool
+    {
+        $fresh = $entry->fresh() ?? $entry;
+        (new self($fresh))->handle();
+
+        return (bool) $fresh->has_content;
+    }
+
     public function handle(): void
     {
-        $this->entry->loadMissing([
+        $this->entry->load([
             'moduleEnergy',
             'moduleCognitiveLoad',
             'moduleKids',
@@ -50,6 +58,9 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             'books',
             'people',
             'tags',
+            'lifeEvents',
+            'attachments',
+            'richTextNotes',
         ]);
 
         $hasContent = false;
@@ -301,12 +312,24 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             $hasContent = true;
         }
 
+        if (!$hasContent && $this->entry->lifeEvents->isNotEmpty()) {
+            $hasContent = true;
+        }
+
+        if (!$hasContent && $this->entry->attachments->isNotEmpty()) {
+            $hasContent = true;
+        }
+
         $richTextNotes = $this->entry->richTextNotes;
         if (!$hasContent && $richTextNotes !== null && !$richTextNotes->isEmpty()) {
             $hasContent = true;
         }
 
+        JournalEntry::query()
+            ->whereKey($this->entry->getKey())
+            ->update(['has_content' => $hasContent]);
+
         $this->entry->has_content = $hasContent;
-        $this->entry->save();
+        $this->entry->syncOriginalAttribute('has_content');
     }
 }

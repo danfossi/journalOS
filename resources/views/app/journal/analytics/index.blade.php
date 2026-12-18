@@ -17,6 +17,8 @@
   $streaks = $analytics['streaks'];
   $multiYear = $analytics['multi_year'];
   $corr = $analytics['correlations'];
+  $enabledModules = $analytics['enabled_modules'] ?? \App\Helpers\ModuleCatalog::moduleKeys();
+  $isModEnabled = static fn (string $mod): bool => in_array($mod, $enabledModules, true);
 
   $ranges = [
       'day' => __('Day'),
@@ -48,51 +50,94 @@
       }
   }
 
-  $heatmapMetrics = [
-      'mood' => __('Mood'),
-      'energy' => __('Energy'),
-      'health' => __('Health'),
-      'physical_activity' => __('Physical Activity'),
-      'sleep_duration' => __('Sleep'),
-      'work_load' => __('Work load'),
-      'hobbies' => __('Hobbies'),
-      'sexual_activity' => __('Sexual Activity'),
-      'hygiene' => __('Hygiene'),
-      'social_density' => __('Social Density'),
-      'cognitive_load' => __('Cognitive Load'),
-      'reading' => __('Reading'),
-      'alcohol' => __('Alcohol'),
+  $allHeatmapMetrics = [
+      'mood' => ['module' => 'mood', 'label' => __('Mood')],
+      'energy' => ['module' => 'energy', 'label' => __('Energy')],
+      'health' => ['module' => 'health', 'label' => __('Health')],
+      'physical_activity' => ['module' => 'physical_activity', 'label' => __('Physical Activity')],
+      'sleep_duration' => ['module' => 'sleep', 'label' => __('Sleep')],
+      'work_load' => ['module' => 'work', 'label' => __('Work load')],
+      'hobbies' => ['module' => 'hobbies', 'label' => __('Hobbies')],
+      'sexual_activity' => ['module' => 'sexual_activity', 'label' => __('Sexual Activity')],
+      'hygiene' => ['module' => 'hygiene', 'label' => __('Hygiene')],
+      'social_density' => ['module' => 'social_density', 'label' => __('Social Density')],
+      'cognitive_load' => ['module' => 'cognitive_load', 'label' => __('Cognitive Load')],
+      'reading' => ['module' => 'reading', 'label' => __('Reading')],
+      'alcohol' => ['module' => 'substances_habits', 'label' => __('Alcohol')],
   ];
+  $heatmapMetrics = [];
+  foreach ($allHeatmapMetrics as $hmKey => $hmSpec) {
+      if ($isModEnabled($hmSpec['module'])) {
+          $heatmapMetrics[$hmKey] = $hmSpec['label'];
+      }
+  }
+  $defaultHeatmapMetric = array_key_exists('mood', $heatmapMetrics)
+      ? 'mood'
+      : (array_key_first($heatmapMetrics) ?? 'mood');
 
-  $chartGroups = [
+  $rawChartGroups = [
       'core' => [
           'label' => __('Core Wellbeing'),
           'charts' => [
-              ['key' => 'mood_chart', 'title' => __('Mood trend (1–5)'), 'unit' => '/5', 'stroke' => '#6366f1', 'fill' => 'rgba(99,102,241,0.12)'],
-              ['key' => 'energy_chart', 'title' => __('Energy trend (1–5)'), 'unit' => '/5', 'stroke' => '#f59e0b', 'fill' => 'rgba(245,158,11,0.12)'],
-              ['key' => 'sleep_chart', 'title' => __('Sleep duration trend (hours)'), 'unit' => 'h', 'stroke' => '#0ea5e9', 'fill' => 'rgba(14,165,233,0.12)'],
-              ['key' => 'sleep_quality_chart', 'title' => __('Sleep quality trend (1–5)'), 'unit' => '/5', 'stroke' => '#10b981', 'fill' => 'rgba(16,185,129,0.12)'],
+              ['module' => 'mood', 'key' => 'mood_chart', 'title' => __('Mood trend (1–5)'), 'unit' => '/5', 'stroke' => '#6366f1', 'fill' => 'rgba(99,102,241,0.12)'],
+              ['module' => 'energy', 'key' => 'energy_chart', 'title' => __('Energy trend (1–5)'), 'unit' => '/5', 'stroke' => '#f59e0b', 'fill' => 'rgba(245,158,11,0.12)'],
+              ['module' => 'health', 'key' => 'health_chart', 'title' => __('Health trend (1–3)'), 'unit' => '/3', 'stroke' => '#22c55e', 'fill' => 'rgba(34,197,94,0.12)'],
+              ['module' => 'sleep', 'key' => 'sleep_chart', 'title' => __('Sleep duration trend (hours)'), 'unit' => 'h', 'stroke' => '#0ea5e9', 'fill' => 'rgba(14,165,233,0.12)'],
+              ['module' => 'sleep', 'key' => 'sleep_quality_chart', 'title' => __('Sleep quality trend (1–5)'), 'unit' => '/5', 'stroke' => '#10b981', 'fill' => 'rgba(16,185,129,0.12)'],
+          ],
+      ],
+      'work_rhythm' => [
+          'label' => __('Work, Activity & Rhythm'),
+          'charts' => [
+              ['module' => 'physical_activity', 'key' => 'physical_activity_chart', 'title' => __('Physical activity intensity (0–3)'), 'unit' => '/3', 'stroke' => '#059669', 'fill' => 'rgba(5,150,105,0.12)'],
+              ['module' => 'work', 'key' => 'work_load_chart', 'title' => __('Work load trend (0–3)'), 'unit' => '/3', 'stroke' => '#4f46e5', 'fill' => 'rgba(79,70,229,0.12)'],
+              ['module' => 'day_type', 'key' => 'day_type_chart', 'title' => __('Day type rhythm (1–5)'), 'unit' => '', 'stroke' => '#0284c7', 'fill' => 'rgba(2,132,199,0.12)'],
+              ['module' => 'primary_obligation', 'key' => 'primary_obligation_chart', 'title' => __('Primary obligation focus'), 'unit' => '', 'stroke' => '#7c3aed', 'fill' => 'rgba(124,58,237,0.12)'],
+              ['module' => 'cognitive_load', 'key' => 'cognitive_load_chart', 'title' => __('Cognitive load trend (1–4)'), 'unit' => '/4', 'stroke' => '#f97316', 'fill' => 'rgba(249,115,22,0.12)'],
           ],
       ],
       'lifestyle' => [
           'label' => __('Lifestyle & Body'),
           'charts' => [
-              ['key' => 'hobbies_chart', 'title' => __('Hobbies enjoyment trend (0–3)'), 'unit' => '/3', 'stroke' => '#8b5cf6', 'fill' => 'rgba(139,92,246,0.12)'],
-              ['key' => 'sexual_activity_chart', 'title' => __('Sexual activity trend (0–1)'), 'unit' => '', 'stroke' => '#ec4899', 'fill' => 'rgba(236,72,153,0.12)'],
-              ['key' => 'hygiene_chart', 'title' => __('Hygiene score trend (0–3)'), 'unit' => '/3', 'stroke' => '#14b8a6', 'fill' => 'rgba(20,184,166,0.12)'],
-              ['key' => 'reading_chart', 'title' => __('Reading intensity trend (0–4)'), 'unit' => '/4', 'stroke' => '#3b82f6', 'fill' => 'rgba(59,130,246,0.12)'],
+              ['module' => 'hobbies', 'key' => 'hobbies_chart', 'title' => __('Hobbies enjoyment trend (0–3)'), 'unit' => '/3', 'stroke' => '#8b5cf6', 'fill' => 'rgba(139,92,246,0.12)'],
+              ['module' => 'sexual_activity', 'key' => 'sexual_activity_chart', 'title' => __('Sexual activity trend (0–1)'), 'unit' => '', 'stroke' => '#ec4899', 'fill' => 'rgba(236,72,153,0.12)'],
+              ['module' => 'hygiene', 'key' => 'hygiene_chart', 'title' => __('Hygiene score trend (0–3)'), 'unit' => '/3', 'stroke' => '#14b8a6', 'fill' => 'rgba(20,184,166,0.12)'],
+              ['module' => 'reading', 'key' => 'reading_chart', 'title' => __('Reading intensity trend (0–4)'), 'unit' => '/4', 'stroke' => '#3b82f6', 'fill' => 'rgba(59,130,246,0.12)'],
+              ['module' => 'meals', 'key' => 'meals_chart', 'title' => __('Meals logged trend (0–4)'), 'unit' => '', 'stroke' => '#ea580c', 'fill' => 'rgba(234,88,12,0.12)'],
+              ['module' => 'substances_habits', 'key' => 'caffeine_chart', 'title' => __('Caffeine intake trend (cups)'), 'unit' => ' cups', 'stroke' => '#a16207', 'fill' => 'rgba(161,98,7,0.12)'],
+              ['module' => 'substances_habits', 'key' => 'alcohol_chart', 'title' => __('Alcohol level trend (0–3)'), 'unit' => '/3', 'stroke' => '#e11d48', 'fill' => 'rgba(225,29,72,0.12)'],
           ],
       ],
-      'mind_habits' => [
-          'label' => __('Social, Mind & Habits'),
+      'social_world' => [
+          'label' => __('Social, Travel & Environment'),
           'charts' => [
-              ['key' => 'social_density_chart', 'title' => __('Social density trend (1–4)'), 'unit' => '/4', 'stroke' => '#06b6d4', 'fill' => 'rgba(6,182,212,0.12)'],
-              ['key' => 'cognitive_load_chart', 'title' => __('Cognitive load trend (1–4)'), 'unit' => '/4', 'stroke' => '#f97316', 'fill' => 'rgba(249,115,22,0.12)'],
-              ['key' => 'caffeine_chart', 'title' => __('Caffeine intake trend (cups)'), 'unit' => ' cups', 'stroke' => '#a16207', 'fill' => 'rgba(161,98,7,0.12)'],
-              ['key' => 'alcohol_chart', 'title' => __('Alcohol level trend (0–3)'), 'unit' => '/3', 'stroke' => '#e11d48', 'fill' => 'rgba(225,29,72,0.12)'],
+              ['module' => 'social_density', 'key' => 'social_density_chart', 'title' => __('Social density trend (1–4)'), 'unit' => '/4', 'stroke' => '#06b6d4', 'fill' => 'rgba(6,182,212,0.12)'],
+              ['module' => 'social_events', 'key' => 'social_events_chart', 'title' => __('Social events tone (1–3)'), 'unit' => '/3', 'stroke' => '#db2777', 'fill' => 'rgba(219,39,119,0.12)'],
+              ['module' => 'travel', 'key' => 'travel_chart', 'title' => __('Travel frequency (0–1)'), 'unit' => '', 'stroke' => '#0d9488', 'fill' => 'rgba(13,148,136,0.12)'],
+              ['module' => 'shopping', 'key' => 'shopping_chart', 'title' => __('Shopping days (0–1)'), 'unit' => '', 'stroke' => '#d97706', 'fill' => 'rgba(217,119,6,0.12)'],
+              ['module' => 'weather', 'key' => 'weather_chart', 'title' => __('Weather temperature trend (1–5)'), 'unit' => '/5', 'stroke' => '#38bdf8', 'fill' => 'rgba(56,189,248,0.12)'],
+              ['module' => 'weather_influence', 'key' => 'weather_influence_chart', 'title' => __('Weather mood effect (1–4)'), 'unit' => '/4', 'stroke' => '#60a5fa', 'fill' => 'rgba(96,165,250,0.12)'],
+              ['module' => 'kids', 'key' => 'kids_chart', 'title' => __('Kids today (0–1)'), 'unit' => '', 'stroke' => '#f472b6', 'fill' => 'rgba(244,114,182,0.12)'],
+              ['module' => 'people_tags', 'key' => 'people_tags_chart', 'title' => __('People & tags logged per day'), 'unit' => '', 'stroke' => '#6366f1', 'fill' => 'rgba(99,102,241,0.12)'],
           ],
       ],
   ];
+
+  $chartGroups = [];
+  $enabledChartsCount = 0;
+  foreach ($rawChartGroups as $gKey => $group) {
+      $filteredCharts = array_values(array_filter(
+          $group['charts'],
+          static fn (array $ch): bool => $isModEnabled($ch['module']) && isset($trends[$ch['key']]),
+      ));
+      if ($filteredCharts !== []) {
+          $chartGroups[$gKey] = [
+              'label' => $group['label'],
+              'charts' => $filteredCharts,
+          ];
+          $enabledChartsCount += count($filteredCharts);
+      }
+  }
 @endphp
 
 <x-app-layout :journal="$journal">
@@ -323,11 +368,12 @@
       </div>
     </div>
 
-    <!-- Multi-Year GitHub-Style Activity Heatmap (13 Switchable Metrics) -->
+    <!-- Multi-Year GitHub-Style Activity Heatmap (Enabled Modules Only) -->
+    @if ($heatmapMetrics !== [])
     <div
       class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900"
       x-data="{
-        metric: 'mood',
+        metric: @js($defaultHeatmapMetric),
         tooltip: '',
         data: @js($heatmapLookup),
         noDataLabel: @js(__('No data')),
@@ -430,8 +476,9 @@
         @endforeach
       </div>
     </div>
+    @endif
 
-    <!-- Interactive Time-Series Trends across ALL Modules (Hover for Events & Anomalous Spikes) -->
+    <!-- Interactive Time-Series Trends across Enabled Modules (Hover for Events & Anomalous Spikes) -->
     <div
       class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900"
       x-data="{ trendTab: 'all' }"
@@ -446,7 +493,7 @@
 
         <div class="flex flex-wrap items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-950">
           <button type="button" @click="trendTab = 'all'" :class="trendTab === 'all' ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'text-gray-700 hover:bg-gray-200/70 dark:text-gray-300 dark:hover:bg-gray-800'" class="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors">
-            {{ __('All (12)') }}
+            {{ __('All') }} ({{ $enabledChartsCount }})
           </button>
           @foreach ($chartGroups as $gKey => $group)
             <button type="button" @click="trendTab = '{{ $gKey }}'" :class="trendTab === '{{ $gKey }}' ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'text-gray-700 hover:bg-gray-200/70 dark:text-gray-300 dark:hover:bg-gray-800'" class="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors">
@@ -729,6 +776,7 @@
 
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         <!-- Workout vs Rest -->
+        @if ($isModEnabled('physical_activity'))
         <div class="rounded-lg border border-gray-200 p-3.5 dark:border-gray-700">
           <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Workout vs No Workout') }}</h3>
           <table class="w-full text-xs">
@@ -752,8 +800,10 @@
             </tbody>
           </table>
         </div>
+        @endif
 
         <!-- Sleep Buckets -->
+        @if ($isModEnabled('sleep'))
         <div class="rounded-lg border border-gray-200 p-3.5 dark:border-gray-700">
           <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ __('Sleep Hours Impact') }}</h3>
           <table class="w-full text-xs">
@@ -777,21 +827,22 @@
             </tbody>
           </table>
         </div>
+        @endif
 
         @foreach ([
-          'work_load' => __('Work Load Impact'),
-          'work_mode' => __('Work Mode Impact'),
-          'weather' => __('Weather Impact'),
-          'social_density' => __('Social Density Impact'),
-          'alcohol' => __('Alcohol Impact'),
-          'cognitive_load' => __('Cognitive Load Impact'),
-          'hobbies' => __('Hobbies Impact'),
-          'sexual_activity' => __('Sexual Activity Impact'),
-          'reading' => __('Reading Impact'),
-        ] as $cKey => $cTitle)
-          @if (isset($corr[$cKey]) && $corr[$cKey] !== [])
+          'work_load' => ['module' => 'work', 'title' => __('Work Load Impact')],
+          'work_mode' => ['module' => 'work', 'title' => __('Work Mode Impact')],
+          'weather' => ['module' => 'weather', 'title' => __('Weather Impact')],
+          'social_density' => ['module' => 'social_density', 'title' => __('Social Density Impact')],
+          'alcohol' => ['module' => 'substances_habits', 'title' => __('Alcohol Impact')],
+          'cognitive_load' => ['module' => 'cognitive_load', 'title' => __('Cognitive Load Impact')],
+          'hobbies' => ['module' => 'hobbies', 'title' => __('Hobbies Impact')],
+          'sexual_activity' => ['module' => 'sexual_activity', 'title' => __('Sexual Activity Impact')],
+          'reading' => ['module' => 'reading', 'title' => __('Reading Impact')],
+        ] as $cKey => $cMeta)
+          @if ($isModEnabled($cMeta['module']) && isset($corr[$cKey]) && $corr[$cKey] !== [])
             <div class="rounded-lg border border-gray-200 p-3.5 dark:border-gray-700">
-              <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ $cTitle }}</h3>
+              <h3 class="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">{{ $cMeta['title'] }}</h3>
               <table class="w-full text-xs">
                 <thead>
                   <tr class="border-b border-gray-200 text-left text-gray-400 dark:border-gray-700">
@@ -818,22 +869,23 @@
       </div>
     </div>
 
-    <!-- Distributions + Top People & Top Tags -->
+    <!-- Distributions + Top People & Top Tags (Enabled Modules Only) -->
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
       @foreach ([
-        'mood' => __('Mood distribution'),
-        'day_type' => __('Day types'),
-        'hobbies' => __('Hobbies'),
-        'physical_activity' => __('Physical activities'),
-        'sexual_activity' => __('Sexual activity'),
-        'social_density' => __('Social density'),
-        'cognitive_load' => __('Cognitive load'),
-        'reading' => __('Reading'),
-        'shopping_types' => __('Shopping types'),
-        'travel_modes' => __('Travel modes'),
-      ] as $dKey => $dTitle)
+        'mood' => ['module' => 'mood', 'title' => __('Mood distribution')],
+        'day_type' => ['module' => 'day_type', 'title' => __('Day types')],
+        'hobbies' => ['module' => 'hobbies', 'title' => __('Hobbies')],
+        'physical_activity' => ['module' => 'physical_activity', 'title' => __('Physical activities')],
+        'sexual_activity' => ['module' => 'sexual_activity', 'title' => __('Sexual activity')],
+        'social_density' => ['module' => 'social_density', 'title' => __('Social density')],
+        'cognitive_load' => ['module' => 'cognitive_load', 'title' => __('Cognitive load')],
+        'reading' => ['module' => 'reading', 'title' => __('Reading')],
+        'shopping_types' => ['module' => 'shopping', 'title' => __('Shopping types')],
+        'travel_modes' => ['module' => 'travel', 'title' => __('Travel modes')],
+      ] as $dKey => $dMeta)
+        @if ($isModEnabled($dMeta['module']))
         <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900">
-          <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $dTitle }}</h3>
+          <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $dMeta['title'] }}</h3>
           @if (($dist[$dKey] ?? []) !== [])
             <div class="space-y-2">
               @foreach ($dist[$dKey] as $row)
@@ -852,6 +904,7 @@
             <p class="text-xs text-gray-400">{{ __('No data in selected period') }}</p>
           @endif
         </div>
+        @endif
       @endforeach
 
       <!-- Top People -->

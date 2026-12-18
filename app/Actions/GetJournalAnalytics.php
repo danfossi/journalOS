@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Helpers\ModuleCatalog;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\Layout;
 use App\Models\LifeEvent;
 use App\Models\ModuleCognitiveLoad;
 use App\Models\ModuleSocialDensity;
@@ -128,6 +130,7 @@ final readonly class GetJournalAnalytics
             'moduleEnergy',
             'moduleHealth',
             'moduleDayType',
+            'modulePrimaryObligation',
             'moduleSleep',
             'modulePhysicalActivity',
             'moduleWork',
@@ -135,6 +138,7 @@ final readonly class GetJournalAnalytics
             'moduleShopping',
             'moduleTravel',
             'moduleWeather',
+            'moduleWeatherInfluence',
             'moduleSocialDensity',
             'moduleSocialEvents',
             'moduleSubstancesHabits',
@@ -143,12 +147,15 @@ final readonly class GetJournalAnalytics
             'moduleCognitiveLoad',
             'moduleReading',
             'moduleMeals',
+            'moduleKids',
             'moduleDigitalActivity',
             'lifeEvents',
             'people',
             'tags',
             'richTextNotes',
         ];
+
+        $enabledModules = $this->resolveEnabledModules();
 
         $periodEntries = $this->fetchEntriesInRange($resolved['from_date'], $resolved['to_date'], $allRelations);
         $summary = $this->computeSummary($periodEntries);
@@ -227,7 +234,7 @@ final readonly class GetJournalAnalytics
             }
         }
 
-        $trends = $this->buildTrends($periodEntries, $anomaliesByMetricDate);
+        $trends = $this->buildTrends($periodEntries, $anomaliesByMetricDate, $enabledModules);
         $distributions = $this->buildDistributions($periodEntries, $resolved['from_date'], $resolved['to_date']);
         $streaks = $this->computeStreaks($periodEntries);
         $correlations = $this->computeCorrelations($periodEntries);
@@ -253,6 +260,7 @@ final readonly class GetJournalAnalytics
             : $periodEntries->count();
 
         return [
+            'enabled_modules' => $enabledModules,
             'period' => [
                 'range' => $resolved['range'],
                 'label' => $resolved['label'],
@@ -1172,14 +1180,51 @@ final readonly class GetJournalAnalytics
     }
 
     /**
+     * Resolve enabled module keys from the journal's active layout.
+     * Falls back to all modules when the journal has no configured layout yet.
+     *
+     * @return array<int, string>
+     */
+    private function resolveEnabledModules(): array
+    {
+        /** @var Layout|null $layout */
+        $layout = $this->journal->layouts()
+            ->where('is_active', true)
+            ->with('layoutModules')
+            ->first();
+
+        if ($layout === null) {
+            /** @var Layout|null $layout */
+            $layout = $this->journal->layouts()
+                ->with('layoutModules')
+                ->first();
+        }
+
+        if ($layout === null || $layout->layoutModules->isEmpty()) {
+            return ModuleCatalog::moduleKeys();
+        }
+
+        return $layout->layoutModules
+            ->pluck('module_key')
+            ->filter(static fn(mixed $k): bool => is_string($k) && $k !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Build time-series with 7-day and 30-day moving averages + monthly aggregates + interactive hover points.
      *
      * @param  Collection<int, JournalEntry>  $entries
      * @param  array<string, array<string, float>>  $anomaliesByMetricDate
+     * @param  array<int, string>  $enabledModules
      * @return array<string, mixed>
      */
-    private function buildTrends(Collection $entries, array $anomaliesByMetricDate = []): array
+    private function buildTrends(Collection $entries, array $anomaliesByMetricDate = [], array $enabledModules = []): array
     {
+        $enabledSet = $enabledModules !== [] ? array_flip($enabledModules) : array_flip(ModuleCatalog::moduleKeys());
+        $isEnabled = static fn(string $module): bool => isset($enabledSet[$module]);
+
         $rawPoints = [];
         $monthlyBuckets = [];
 
@@ -1189,6 +1234,7 @@ final readonly class GetJournalAnalytics
 
             $mood = $this->moodScore($entry);
             $energy = $this->energyScore($entry);
+            $healthScore = $this->healthScore($entry);
             $sleep = $this->sleepHours($entry);
             $sq = $entry->moduleSleep?->sleep_quality;
             $sleepQuality = ($sq !== null && isset(self::SLEEP_QUALITY_SCORES[$sq]))
@@ -1196,8 +1242,70 @@ final readonly class GetJournalAnalytics
                 : null;
             $pa = $entry->modulePhysicalActivity;
             $didWorkout = $pa !== null && ($pa->has_done_physical_activity === 'yes' || $pa->resolvedActivityTypes() !== []);
-            $workMode = $entry->moduleWork?->work_mode;
-            $procrastinated = $entry->moduleWork?->work_procrastinated === 'yes';
+            $paScore = null;
+            $paLabel = null;
+            if ($pa !== null) {
+                if ($didWorkout) {
+                    $paScore = match ($pa->activity_intensity) {
+                        'light' => 1,
+                        'moderate' => 2,
+                        'intense' => 3,
+                        default => 2,
+                    };
+                    $types = $pa->resolvedActivityTypes();
+                    $paLabel = $types !== [] ? implode(', ', $types) : 'workout';
+                    if ($pa->durationMinutesInt() !== null) {
+                        $paLabel .= ' (' . $pa->durationMinutesInt() . 'm)';
+                    }
+                } elseif ($pa->has_done_physical_activity === 'no') {
+                    $paScore = 0;
+                    $paLabel = 'rest';
+                }
+            }
+
+            $wk = $entry->moduleWork;
+            $workMode = $wk?->work_mode;
+            $procrastinated = $wk?->work_procrastinated === 'yes';
+            $workLoadScore = null;
+            $workLoadLabel = null;
+            if ($wk !== null) {
+                if ($wk->work_load !== null) {
+                    $workLoadScore = match ($wk->work_load) {
+                        'light' => 1,
+                        'medium' => 2,
+                        'heavy' => 3,
+                        default => null,
+                    };
+                    $workLoadLabel = $wk->work_load . ($workMode !== null ? ' · ' . $workMode : '');
+                } elseif ($wk->worked === 'no') {
+                    $workLoadScore = 0;
+                    $workLoadLabel = 'off';
+                } elseif ($wk->worked === 'yes') {
+                    $workLoadScore = 2;
+                    $workLoadLabel = $workMode ?? 'worked';
+                }
+            }
+
+            $dtVal = $entry->moduleDayType?->day_type;
+            $dayTypeScore = match ($dtVal) {
+                'sick day' => 1,
+                'workday' => 2,
+                'day off' => 3,
+                'weekend' => 4,
+                'vacation' => 5,
+                default => null,
+            };
+
+            $poVal = $entry->modulePrimaryObligation?->primary_obligation;
+            $primaryObligationScore = match ($poVal) {
+                'work' => 1,
+                'health' => 2,
+                'family' => 3,
+                'personal' => 4,
+                'travel' => 5,
+                'none' => 6,
+                default => null,
+            };
 
             // Additional modules
             $hb = $entry->moduleHobbies;
@@ -1235,6 +1343,19 @@ final readonly class GetJournalAnalytics
                 ? self::SOCIAL_DENSITY_SCORES[$sdVal]
                 : null;
 
+            $se = $entry->moduleSocialEvents;
+            $socialEventsScore = null;
+            $socialEventsLabel = null;
+            if ($se !== null && ($se->tone !== null || $se->event_type !== null)) {
+                $socialEventsScore = match ($se->tone) {
+                    'draining' => 1,
+                    'neutral' => 2,
+                    'positive' => 3,
+                    default => 2,
+                };
+                $socialEventsLabel = mb_trim(($se->event_type ?? '') . ($se->tone !== null ? ' (' . $se->tone . ')' : ''));
+            }
+
             $clVal = $entry->moduleCognitiveLoad?->cognitive_load;
             $cognitiveLoadScore = ($clVal !== null && isset(self::COGNITIVE_LOAD_SCORES[$clVal]))
                 ? self::COGNITIVE_LOAD_SCORES[$clVal]
@@ -1250,6 +1371,79 @@ final readonly class GetJournalAnalytics
             $alcoholScore = ($alcVal !== null && isset(self::ALCOHOL_SCORES[$alcVal]))
                 ? self::ALCOHOL_SCORES[$alcVal]
                 : null;
+
+            $wx = $entry->moduleWeather;
+            $weatherScore = null;
+            $weatherLabel = null;
+            if ($wx !== null && ($wx->temperature_range !== null || $wx->condition !== null)) {
+                $weatherScore = match ($wx->temperature_range) {
+                    'very_cold' => 1,
+                    'cold' => 2,
+                    'mild' => 3,
+                    'warm' => 4,
+                    'hot' => 5,
+                    default => match ($wx->condition) {
+                        'snow' => 1,
+                        'rain' => 2,
+                        'cloudy' => 3,
+                        'mixed' => 4,
+                        'sunny' => 5,
+                        default => null,
+                    },
+                };
+                $weatherLabel = implode(' · ', array_filter([$wx->condition, $wx->temperature_range]));
+            }
+
+            $wi = $entry->moduleWeatherInfluence;
+            $weatherInfluenceScore = $wi !== null ? match ($wi->mood_effect) {
+                'negative' => 1,
+                'none' => 2,
+                'slight' => 3,
+                'positive' => 4,
+                default => null,
+            } : null;
+
+            $sh = $entry->moduleShopping;
+            $shoppingScore = null;
+            $shoppingLabel = null;
+            if ($sh !== null && ($sh->has_shopped_today !== null || (is_array($sh->shopping_type) && $sh->shopping_type !== []))) {
+                $didShop = $sh->has_shopped_today === 'yes' || (is_array($sh->shopping_type) && $sh->shopping_type !== []);
+                $shoppingScore = $didShop ? 1 : 0;
+                $shoppingLabel = $didShop && is_array($sh->shopping_type) && $sh->shopping_type !== []
+                    ? implode(', ', $sh->shopping_type)
+                    : ($didShop ? 'yes' : 'no');
+            }
+
+            $tr = $entry->moduleTravel;
+            $travelScore = null;
+            $travelLabel = null;
+            if ($tr !== null && ($tr->has_traveled_today !== null || (is_array($tr->travel_mode) && $tr->travel_mode !== []))) {
+                $didTravel = $tr->has_traveled_today === 'yes' || (is_array($tr->travel_mode) && $tr->travel_mode !== []);
+                $travelScore = $didTravel ? 1 : 0;
+                $travelLabel = $didTravel && is_array($tr->travel_mode) && $tr->travel_mode !== []
+                    ? implode(', ', $tr->travel_mode)
+                    : ($didTravel ? 'yes' : 'no');
+            }
+
+            $ml = $entry->moduleMeals;
+            $mealsScore = null;
+            $mealsLabel = null;
+            if ($ml !== null && (is_array($ml->meal_presence) && $ml->meal_presence !== [] || $ml->meal_type !== null)) {
+                $mealsScore = is_array($ml->meal_presence) && $ml->meal_presence !== [] ? count($ml->meal_presence) : 1;
+                $mealsLabel = implode(', ', array_filter([
+                    is_array($ml->meal_presence) ? implode('+', $ml->meal_presence) : null,
+                    $ml->meal_type,
+                ]));
+            }
+
+            $kd = $entry->moduleKids;
+            $kidsScore = ($kd !== null && $kd->had_kids_today !== null)
+                ? ($kd->had_kids_today === 'yes' ? 1 : 0)
+                : null;
+
+            $peopleList = $entry->relationLoaded('people') ? $entry->people->pluck('name')->values()->all() : [];
+            $tagsList = $entry->relationLoaded('tags') ? $entry->tags->pluck('name')->values()->all() : [];
+            $peopleTagsCount = ($peopleList !== [] || $tagsList !== []) ? (count($peopleList) + count($tagsList)) : null;
 
             $eventsOnDay = [];
             if ($entry->relationLoaded('lifeEvents') && $entry->lifeEvents->isNotEmpty()) {
@@ -1285,18 +1479,28 @@ final readonly class GetJournalAnalytics
                 'url' => $entryUrl,
                 'events' => $eventsOnDay,
                 'note' => $noteExcerpt,
-                'people' => $entry->relationLoaded('people') ? $entry->people->pluck('name')->take(3)->values()->all() : [],
-                'tags' => $entry->relationLoaded('tags') ? $entry->tags->pluck('name')->take(3)->values()->all() : [],
+                'people' => array_slice($peopleList, 0, 3),
+                'tags' => array_slice($tagsList, 0, 3),
                 'mood' => $mood,
                 'mood_label' => $entry->moduleMood?->mood,
                 'energy' => $energy,
                 'energy_label' => $entry->moduleEnergy?->energy,
+                'health' => $healthScore,
+                'health_label' => $entry->moduleHealth?->health,
                 'sleep_hours' => $sleep,
                 'sleep_quality' => $sleepQuality,
                 'sleep_quality_label' => $sq,
                 'workout' => $didWorkout ? 1 : 0,
+                'physical_activity' => $paScore,
+                'physical_activity_label' => $paLabel,
+                'work_load' => $workLoadScore,
+                'work_load_label' => $workLoadLabel,
                 'work_mode' => $workMode,
                 'procrastinated' => $procrastinated ? 1 : 0,
+                'day_type' => $dayTypeScore,
+                'day_type_label' => $dtVal,
+                'primary_obligation' => $primaryObligationScore,
+                'primary_obligation_label' => $poVal,
                 'hobbies' => $hobbiesScore,
                 'hobbies_label' => $hobbiesLabel,
                 'sexual_activity' => $sexualScore,
@@ -1304,6 +1508,8 @@ final readonly class GetJournalAnalytics
                 'hygiene' => $hygieneScore,
                 'social_density' => $socialDensityScore,
                 'social_density_label' => $sdVal,
+                'social_events' => $socialEventsScore,
+                'social_events_label' => $socialEventsLabel,
                 'cognitive_load' => $cognitiveLoadScore,
                 'cognitive_load_label' => $clVal,
                 'reading' => $readingScore,
@@ -1311,6 +1517,19 @@ final readonly class GetJournalAnalytics
                 'caffeine' => $caffeineCups,
                 'alcohol' => $alcoholScore,
                 'alcohol_label' => $alcVal,
+                'weather' => $weatherScore,
+                'weather_label' => $weatherLabel,
+                'weather_influence' => $weatherInfluenceScore,
+                'weather_influence_label' => $wi?->mood_effect,
+                'shopping' => $shoppingScore,
+                'shopping_label' => $shoppingLabel,
+                'travel' => $travelScore,
+                'travel_label' => $travelLabel,
+                'meals' => $mealsScore,
+                'meals_label' => $mealsLabel,
+                'kids' => $kidsScore,
+                'kids_label' => $kd?->had_kids_today,
+                'people_tags' => $peopleTagsCount,
             ];
 
             if (!isset($monthlyBuckets[$monthKey])) {
@@ -1377,32 +1596,59 @@ final readonly class GetJournalAnalytics
             }
         }
 
-        // Compute 7d and 30d rolling moving averages over logged values in sliding window
+        $chartDefs = [
+            'mood_chart' => ['module' => 'mood', 'raw' => 'mood', 'min' => 1.0, 'max' => 5.0, 'label' => 'mood_label', 'anom' => 'mood'],
+            'energy_chart' => ['module' => 'energy', 'raw' => 'energy', 'min' => 1.0, 'max' => 5.0, 'label' => 'energy_label', 'anom' => 'energy'],
+            'health_chart' => ['module' => 'health', 'raw' => 'health', 'min' => 1.0, 'max' => 3.0, 'label' => 'health_label', 'anom' => null],
+            'sleep_chart' => ['module' => 'sleep', 'raw' => 'sleep_hours', 'min' => 3.0, 'max' => 11.0, 'label' => null, 'anom' => 'sleep_hours'],
+            'sleep_quality_chart' => ['module' => 'sleep', 'raw' => 'sleep_quality', 'min' => 1.0, 'max' => 5.0, 'label' => 'sleep_quality_label', 'anom' => null],
+            'physical_activity_chart' => ['module' => 'physical_activity', 'raw' => 'physical_activity', 'min' => 0.0, 'max' => 3.0, 'label' => 'physical_activity_label', 'anom' => null],
+            'work_load_chart' => ['module' => 'work', 'raw' => 'work_load', 'min' => 0.0, 'max' => 3.0, 'label' => 'work_load_label', 'anom' => null],
+            'day_type_chart' => ['module' => 'day_type', 'raw' => 'day_type', 'min' => 1.0, 'max' => 5.0, 'label' => 'day_type_label', 'anom' => null],
+            'primary_obligation_chart' => ['module' => 'primary_obligation', 'raw' => 'primary_obligation', 'min' => 1.0, 'max' => 6.0, 'label' => 'primary_obligation_label', 'anom' => null],
+            'hobbies_chart' => ['module' => 'hobbies', 'raw' => 'hobbies', 'min' => 0.0, 'max' => 3.0, 'label' => 'hobbies_label', 'anom' => null],
+            'sexual_activity_chart' => ['module' => 'sexual_activity', 'raw' => 'sexual_activity', 'min' => 0.0, 'max' => 1.0, 'label' => 'sexual_activity_label', 'anom' => null],
+            'hygiene_chart' => ['module' => 'hygiene', 'raw' => 'hygiene', 'min' => 0.0, 'max' => 3.0, 'label' => null, 'anom' => null],
+            'reading_chart' => ['module' => 'reading', 'raw' => 'reading', 'min' => 0.0, 'max' => 4.0, 'label' => 'reading_label', 'anom' => null],
+            'social_density_chart' => ['module' => 'social_density', 'raw' => 'social_density', 'min' => 1.0, 'max' => 4.0, 'label' => 'social_density_label', 'anom' => null],
+            'social_events_chart' => ['module' => 'social_events', 'raw' => 'social_events', 'min' => 1.0, 'max' => 3.0, 'label' => 'social_events_label', 'anom' => null],
+            'cognitive_load_chart' => ['module' => 'cognitive_load', 'raw' => 'cognitive_load', 'min' => 1.0, 'max' => 4.0, 'label' => 'cognitive_load_label', 'anom' => null],
+            'caffeine_chart' => ['module' => 'substances_habits', 'raw' => 'caffeine', 'min' => 0.0, 'max' => 8.0, 'label' => null, 'anom' => null],
+            'alcohol_chart' => ['module' => 'substances_habits', 'raw' => 'alcohol', 'min' => 0.0, 'max' => 3.0, 'label' => 'alcohol_label', 'anom' => null],
+            'weather_chart' => ['module' => 'weather', 'raw' => 'weather', 'min' => 1.0, 'max' => 5.0, 'label' => 'weather_label', 'anom' => null],
+            'weather_influence_chart' => ['module' => 'weather_influence', 'raw' => 'weather_influence', 'min' => 1.0, 'max' => 4.0, 'label' => 'weather_influence_label', 'anom' => null],
+            'shopping_chart' => ['module' => 'shopping', 'raw' => 'shopping', 'min' => 0.0, 'max' => 1.0, 'label' => 'shopping_label', 'anom' => null],
+            'travel_chart' => ['module' => 'travel', 'raw' => 'travel', 'min' => 0.0, 'max' => 1.0, 'label' => 'travel_label', 'anom' => null],
+            'meals_chart' => ['module' => 'meals', 'raw' => 'meals', 'min' => 0.0, 'max' => 4.0, 'label' => 'meals_label', 'anom' => null],
+            'kids_chart' => ['module' => 'kids', 'raw' => 'kids', 'min' => 0.0, 'max' => 1.0, 'label' => 'kids_label', 'anom' => null],
+            'people_tags_chart' => ['module' => 'people_tags', 'raw' => 'people_tags', 'min' => 0.0, 'max' => 10.0, 'label' => null, 'anom' => null],
+        ];
+
         $count = count($rawPoints);
-        for ($i = 0; $i < $count; $i++) {
-            $rawPoints[$i]['mood_ma7'] = $this->movingAverage($rawPoints, $i, 'mood', 7);
-            $rawPoints[$i]['mood_ma30'] = $this->movingAverage($rawPoints, $i, 'mood', 30);
-            $rawPoints[$i]['energy_ma7'] = $this->movingAverage($rawPoints, $i, 'energy', 7);
-            $rawPoints[$i]['energy_ma30'] = $this->movingAverage($rawPoints, $i, 'energy', 30);
-            $rawPoints[$i]['sleep_ma7'] = $this->movingAverage($rawPoints, $i, 'sleep_hours', 7);
-            $rawPoints[$i]['sleep_ma30'] = $this->movingAverage($rawPoints, $i, 'sleep_hours', 30);
-            $rawPoints[$i]['sleep_quality_ma7'] = $this->movingAverage($rawPoints, $i, 'sleep_quality', 7);
-            $rawPoints[$i]['hobbies_ma7'] = $this->movingAverage($rawPoints, $i, 'hobbies', 7);
-            $rawPoints[$i]['hobbies_ma30'] = $this->movingAverage($rawPoints, $i, 'hobbies', 30);
-            $rawPoints[$i]['sexual_ma7'] = $this->movingAverage($rawPoints, $i, 'sexual_activity', 7);
-            $rawPoints[$i]['sexual_ma30'] = $this->movingAverage($rawPoints, $i, 'sexual_activity', 30);
-            $rawPoints[$i]['hygiene_ma7'] = $this->movingAverage($rawPoints, $i, 'hygiene', 7);
-            $rawPoints[$i]['hygiene_ma30'] = $this->movingAverage($rawPoints, $i, 'hygiene', 30);
-            $rawPoints[$i]['social_density_ma7'] = $this->movingAverage($rawPoints, $i, 'social_density', 7);
-            $rawPoints[$i]['social_density_ma30'] = $this->movingAverage($rawPoints, $i, 'social_density', 30);
-            $rawPoints[$i]['cognitive_load_ma7'] = $this->movingAverage($rawPoints, $i, 'cognitive_load', 7);
-            $rawPoints[$i]['cognitive_load_ma30'] = $this->movingAverage($rawPoints, $i, 'cognitive_load', 30);
-            $rawPoints[$i]['reading_ma7'] = $this->movingAverage($rawPoints, $i, 'reading', 7);
-            $rawPoints[$i]['reading_ma30'] = $this->movingAverage($rawPoints, $i, 'reading', 30);
-            $rawPoints[$i]['caffeine_ma7'] = $this->movingAverage($rawPoints, $i, 'caffeine', 7);
-            $rawPoints[$i]['caffeine_ma30'] = $this->movingAverage($rawPoints, $i, 'caffeine', 30);
-            $rawPoints[$i]['alcohol_ma7'] = $this->movingAverage($rawPoints, $i, 'alcohol', 7);
-            $rawPoints[$i]['alcohol_ma30'] = $this->movingAverage($rawPoints, $i, 'alcohol', 30);
+        $trendsOut = ['points_count' => $count];
+
+        foreach ($chartDefs as $chartKey => $def) {
+            if (!$isEnabled($def['module'])) {
+                continue;
+            }
+            $rawKey = $def['raw'];
+            $ma7Key = $rawKey . '_ma7';
+            $ma30Key = $rawKey . '_ma30';
+            for ($i = 0; $i < $count; $i++) {
+                $rawPoints[$i][$ma7Key] = $this->movingAverage($rawPoints, $i, $rawKey, 7);
+                $rawPoints[$i][$ma30Key] = $this->movingAverage($rawPoints, $i, $rawKey, 30);
+            }
+            $anomDates = $def['anom'] !== null ? ($anomaliesByMetricDate[$def['anom']] ?? []) : [];
+            $trendsOut[$chartKey] = $this->buildSvgChart(
+                $rawPoints,
+                $rawKey,
+                $ma7Key,
+                $ma30Key,
+                $def['min'],
+                $def['max'],
+                $def['label'],
+                $anomDates,
+            );
         }
 
         $monthly = [];
@@ -1427,22 +1673,9 @@ final readonly class GetJournalAnalytics
             ];
         }
 
-        return [
-            'points_count' => $count,
-            'mood_chart' => $this->buildSvgChart($rawPoints, 'mood', 'mood_ma7', 'mood_ma30', 1.0, 5.0, 'mood_label', $anomaliesByMetricDate['mood'] ?? []),
-            'energy_chart' => $this->buildSvgChart($rawPoints, 'energy', 'energy_ma7', 'energy_ma30', 1.0, 5.0, 'energy_label', $anomaliesByMetricDate['energy'] ?? []),
-            'sleep_chart' => $this->buildSvgChart($rawPoints, 'sleep_hours', 'sleep_ma7', 'sleep_ma30', 3.0, 11.0, null, $anomaliesByMetricDate['sleep_hours'] ?? []),
-            'sleep_quality_chart' => $this->buildSvgChart($rawPoints, 'sleep_quality', 'sleep_quality_ma7', null, 1.0, 5.0, 'sleep_quality_label'),
-            'hobbies_chart' => $this->buildSvgChart($rawPoints, 'hobbies', 'hobbies_ma7', 'hobbies_ma30', 0.0, 3.0, 'hobbies_label'),
-            'sexual_activity_chart' => $this->buildSvgChart($rawPoints, 'sexual_activity', 'sexual_ma7', 'sexual_ma30', 0.0, 1.0, 'sexual_activity_label'),
-            'hygiene_chart' => $this->buildSvgChart($rawPoints, 'hygiene', 'hygiene_ma7', 'hygiene_ma30', 0.0, 3.0),
-            'social_density_chart' => $this->buildSvgChart($rawPoints, 'social_density', 'social_density_ma7', 'social_density_ma30', 1.0, 4.0, 'social_density_label'),
-            'cognitive_load_chart' => $this->buildSvgChart($rawPoints, 'cognitive_load', 'cognitive_load_ma7', 'cognitive_load_ma30', 1.0, 4.0, 'cognitive_load_label'),
-            'reading_chart' => $this->buildSvgChart($rawPoints, 'reading', 'reading_ma7', 'reading_ma30', 0.0, 4.0, 'reading_label'),
-            'caffeine_chart' => $this->buildSvgChart($rawPoints, 'caffeine', 'caffeine_ma7', 'caffeine_ma30', 0.0, 8.0),
-            'alcohol_chart' => $this->buildSvgChart($rawPoints, 'alcohol', 'alcohol_ma7', 'alcohol_ma30', 0.0, 3.0, 'alcohol_label'),
-            'monthly' => $monthly,
-        ];
+        $trendsOut['monthly'] = $monthly;
+
+        return $trendsOut;
     }
 
     /**
