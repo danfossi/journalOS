@@ -6,8 +6,10 @@ namespace App\Actions\Intelligence;
 
 use App\Actions\GetJournalAnalytics;
 use App\Actions\SearchJournalEntries;
+use App\Models\AiUsageLog;
 use App\Models\Journal;
 use App\Models\LifeEvent;
+use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\AutobiographicalAnalyzer;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -27,10 +29,19 @@ final readonly class SynthesizeWithLocalLlm
 
     public const string PROVIDER_OPENAI_COMPATIBLE = 'openai_compatible';
 
+    public const string PROVIDER_OPENAI = 'openai';
+
+    public const string PROVIDER_ANTHROPIC = 'anthropic';
+
+    public const string PROVIDER_GEMINI = 'gemini';
+
     /** @var array<int, string> */
     public const array PROVIDERS = [
         self::PROVIDER_OLLAMA,
         self::PROVIDER_OPENAI_COMPATIBLE,
+        self::PROVIDER_OPENAI,
+        self::PROVIDER_ANTHROPIC,
+        self::PROVIDER_GEMINI,
     ];
 
     /** @var array<int, string> */
@@ -108,6 +119,39 @@ final readonly class SynthesizeWithLocalLlm
             . "=== EVIDENCE PACK (AUTHORITATIVE DETERMINISTIC DATA) ===\n"
             . $evidencePack['text'];
 
+        if (in_array($provider, [self::PROVIDER_OPENAI, self::PROVIDER_ANTHROPIC, self::PROVIDER_GEMINI], true)) {
+            $containsFinance = preg_match('/(finanz|spes|expense|budget|income|net worth|patrimoni|soldi|money)/iu', $this->question) === 1;
+            $res = new AiProviderManager()->generate(
+                journal: $this->journal,
+                systemPrompt: $systemPrompt,
+                userPrompt: $userPrompt,
+                taskType: 'analytical_reasoning',
+                containsFinancialData: $containsFinance,
+            );
+
+            if (!$res['ok'] || $res['text'] === null || $res['text'] === '') {
+                return $this->failure(
+                    provider: $res['provider'],
+                    model: $res['model'],
+                    endpoint: $endpoint,
+                    startedAt: $startedAt,
+                    error: $res['error'] ?? __('AI provider returned an empty response.'),
+                    evidenceCounts: $evidencePack['counts'],
+                );
+            }
+
+            return [
+                'ok' => true,
+                'provider' => $res['provider'],
+                'model' => $res['model'],
+                'endpoint' => $endpoint,
+                'content' => $res['text'],
+                'duration_ms' => $res['duration_ms'],
+                'evidence_counts' => $evidencePack['counts'],
+                'error' => null,
+            ];
+        }
+
         try {
             $request = Http::acceptJson()
                 ->asJson()
@@ -174,13 +218,25 @@ final readonly class SynthesizeWithLocalLlm
                 );
             }
 
+            $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+            AiUsageLog::query()->create([
+                'journal_id' => $this->journal->id,
+                'user_id' => $this->journal->user_id,
+                'provider' => $provider,
+                'model' => $model,
+                'task_type' => 'analytical_reasoning',
+                'status' => 'ok',
+                'duration_ms' => $durationMs,
+                'estimated_cost_usd' => 0.0,
+            ]);
+
             return [
                 'ok' => true,
                 'provider' => $provider,
                 'model' => $model,
                 'endpoint' => $endpoint,
                 'content' => mb_trim($content),
-                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'duration_ms' => $durationMs,
                 'evidence_counts' => $evidencePack['counts'],
                 'error' => null,
             ];

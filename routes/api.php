@@ -40,6 +40,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::name('api.')->group(function (): void {
     Route::get('health', [HealthController::class, 'show'])->middleware('throttle:60,1');
+    Route::post('webhooks/connectors/{connector}', [App\Http\Controllers\App\Journals\Settings\JournalIntegrationsSettingsController::class, 'receiveWebhook'])
+        ->whereNumber('connector')
+        ->middleware('throttle:60,1')
+        ->name('webhooks.connectors.receive');
 
     // login
     Route::post('/login', [LoginController::class, 'store']);

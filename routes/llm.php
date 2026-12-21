@@ -90,6 +90,9 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
     Route::post('llm/{accessKey}/reports/{report}/regenerate', [Llm\JournalReportController::class, 'regenerate'])
         ->whereNumber('report')
         ->name('llm.journal.reports.regenerate');
+    Route::delete('llm/{accessKey}/reports/{report}', [Llm\JournalReportController::class, 'destroy'])
+        ->whereNumber('report')
+        ->name('llm.journal.reports.destroy');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

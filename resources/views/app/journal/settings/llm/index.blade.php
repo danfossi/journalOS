@@ -258,6 +258,9 @@
                   >
                     <option value="ollama">Ollama (/api/chat)</option>
                     <option value="openai_compatible">{{ __('OpenAI-compatible (LM Studio / llama.cpp / vLLM)') }}</option>
+                    <option value="openai">OpenAI (https://api.openai.com)</option>
+                    <option value="anthropic">Anthropic Claude (https://api.anthropic.com)</option>
+                    <option value="gemini">Google Gemini (https://generativelanguage.googleapis.com)</option>
                   </select>
                 </div>
 
@@ -340,6 +343,11 @@
                       {{ __('Remove saved API key') }}
                     </label>
                   @endif
+
+                  <label class="mt-2.5 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                    <input type="checkbox" name="allow_finance_in_external_ai" value="1" @checked($journal->allow_finance_in_external_ai) class="rounded border-gray-300 text-indigo-600 dark:border-gray-600" />
+                    {{ __('Allow financial context when using external cloud AI providers (OpenAI / Anthropic / Gemini)') }}
+                  </label>
                 </div>
               </div>
 

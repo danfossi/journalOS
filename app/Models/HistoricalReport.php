@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $journal_id
  * @property int|null $user_id
  * @property string $title
+ * @property string $report_type
  * @property string $period_type
  * @property Carbon $start_date
  * @property Carbon $end_date
@@ -71,12 +72,28 @@ final class HistoricalReport extends Model
 
     public const array PERIOD_TYPES = ['custom', 'year', 'quarter', 'month', 'all'];
 
+    public const array REPORT_TYPES = [
+        'historical',
+        'daily',
+        'weekly',
+        'monthly',
+        'annual',
+        'domain',
+        'relationship',
+        'career',
+        'financial',
+        'personal_evolution',
+        'decision_history',
+        'custom',
+    ];
+
     protected $table = 'historical_reports';
 
     protected $fillable = [
         'journal_id',
         'user_id',
         'title',
+        'report_type',
         'period_type',
         'start_date',
         'end_date',

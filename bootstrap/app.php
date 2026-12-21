@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AuthenticateMobileDevice;
 use App\Http\Middleware\CheckInstanceAdministrator;
 use App\Http\Middleware\CheckJournal;
 use App\Http\Middleware\CheckJournalAPI;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function (): void {
             Route::group([], __DIR__ . '/../routes/llm.php');
+            Route::middleware('api')->group(__DIR__ . '/../routes/mobile_agent.php');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -35,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'journal.entry' => CheckJournalEntry::class,
             'journal.entry.api' => CheckJournalEntryAPI::class,
             'journal.llm' => CheckJournalLlmAccess::class,
+            'mobile.device' => AuthenticateMobileDevice::class,
             'instance.admin' => CheckInstanceAdministrator::class,
             'subscription' => CheckSubscription::class,
             'marketing' => CheckMarketing::class,
@@ -44,6 +47,9 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
+            if ($request->is('api/*')) {
+                return true;
+            }
             if ($request->is('llm/*') && !$request->isMethod('GET')) {
                 return true;
             }

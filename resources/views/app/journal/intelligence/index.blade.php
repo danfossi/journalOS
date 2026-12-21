@@ -304,5 +304,95 @@
         @endif
       </section>
     @endif
+
+    <!-- Persistent Life Insights, What-If Simulator & Hybrid AI Memory -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <!-- Persistent Life Insights -->
+      <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Persistent Life Insights') }}</h2>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Evidence-backed correlations, anomalies, and positive/negative impact factors.') }}</p>
+          </div>
+          <form method="POST" action="{{ route('journal.intelligence.insights.generate', ['slug' => $journal->slug]) }}">
+            @csrf
+            <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
+              {{ __('Refresh Insights') }}
+            </button>
+          </form>
+        </div>
+
+        <div class="space-y-2">
+          @forelse ($insights ?? [] as $ins)
+            <div class="rounded-lg border border-gray-100 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
+              <div class="flex items-center justify-between gap-2">
+                <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ str_replace('_', ' ', $ins->category) }}</span>
+                <span class="text-[11px] text-gray-400">n={{ $ins->sample_size }}</span>
+              </div>
+              <p class="mt-1 font-semibold text-gray-900 dark:text-gray-100">{{ $ins->title }}</p>
+              <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $ins->description }}</p>
+            </div>
+          @empty
+            <p class="text-xs text-gray-500">{{ __('Click "Refresh Insights" to compute persistent traceable insights from your historical data.') }}</p>
+          @endforelse
+        </div>
+      </section>
+
+      <!-- What-If Scenario Simulator & Persistent AI Memory -->
+      <div class="space-y-6">
+        <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Life Simulation & What-If Analysis') }}</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Explore hypothetical changes grounded in your historical baselines and explicit uncertainty.') }}</p>
+
+          <form method="GET" action="{{ route('journal.intelligence.index', ['slug' => $journal->slug]) }}" class="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+            <select name="scenario" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 sm:col-span-2 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+              <option value="habit_or_workout_frequency">{{ __('What if I shift weekly workout/habit days?') }}</option>
+              <option value="sleep_schedule">{{ __('What if I change average nightly sleep hours?') }}</option>
+              <option value="work_schedule_load">{{ __('What if I cap heavy-workload days per week?') }}</option>
+              <option value="recurring_expenses_reduction">{{ __('What if I reduce recurring expenses (%)?') }}</option>
+              <option value="education_or_project_time">{{ __('What if I allocate weekly hours to education/project?') }}</option>
+            </select>
+            <button type="submit" class="cursor-pointer rounded-lg bg-gray-900 px-3 py-1.5 font-semibold text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900">{{ __('Run What-If') }}</button>
+          </form>
+
+          @if (!empty($simulationResult))
+            <div class="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 text-xs dark:border-indigo-900 dark:bg-indigo-950/30">
+              <p class="font-semibold text-indigo-950 dark:text-indigo-200">{{ $simulationResult['title'] }}</p>
+              <p class="text-gray-600 dark:text-gray-300">{{ $simulationResult['methodology'] }}</p>
+              <pre class="overflow-x-auto rounded bg-white p-2 font-mono text-[11px] text-gray-800 dark:bg-gray-900 dark:text-gray-200">{{ json_encode($simulationResult['estimated_outcomes'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
+              <p class="text-[11px] text-amber-700 dark:text-amber-300">{{ $simulationResult['uncertainty']['disclaimer'] }} (n={{ $simulationResult['uncertainty']['sample_size'] }})</p>
+            </div>
+          @endif
+        </section>
+
+        <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Persistent Personal AI Memory') }}</h2>
+            <form method="POST" action="{{ route('journal.intelligence.memories.sync', ['slug' => $journal->slug]) }}">
+              @csrf
+              <button type="submit" class="cursor-pointer rounded border border-gray-300 px-2.5 py-1 text-xs font-medium hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">{{ __('Sync Memory Index') }}</button>
+            </form>
+          </div>
+          <form method="GET" action="{{ route('journal.intelligence.index', ['slug' => $journal->slug]) }}" class="flex gap-2 text-xs">
+            <input type="text" name="memory_q" value="{{ $memoryQuery ?? '' }}" placeholder="{{ __('Semantic + FTS5 memory retrieval...') }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500">{{ __('Recall') }}</button>
+          </form>
+
+          @if (!empty($memoryResults))
+            <div class="space-y-1.5 text-xs">
+              @foreach ($memoryResults as $mem)
+                <div class="rounded border border-gray-100 bg-gray-50 p-2.5 dark:border-gray-800 dark:bg-gray-950">
+                  <div class="flex justify-between gap-2">
+                    <strong>{{ $mem['title'] }}</strong>
+                    <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{{ $mem['evidence_tier'] }}</span>
+                  </div>
+                  <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ \Illuminate\Support\Str::limit($mem['content'], 180) }}</p>
+                </div>
+              @endforeach
+            </div>
+          @endif
+        </section>
+      </div>
+    </div>
   </div>
 </x-app-layout>

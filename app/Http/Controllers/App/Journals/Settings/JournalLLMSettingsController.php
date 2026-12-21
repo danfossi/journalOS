@@ -73,6 +73,7 @@ final class JournalLLMSettingsController extends Controller
             'local_llm_api_key' => ['nullable', 'string', 'max:500'],
             'clear_local_llm_api_key' => ['nullable', 'boolean'],
             'local_llm_timeout' => ['nullable', 'integer', 'min:5', 'max:300'],
+            'allow_finance_in_external_ai' => ['nullable', 'boolean'],
         ]);
 
         $enabled = $request->boolean('local_llm_enabled');
@@ -97,11 +98,17 @@ final class JournalLLMSettingsController extends Controller
         $journal->local_llm_endpoint = $endpoint;
         $journal->local_llm_model = $model;
         $journal->local_llm_timeout = (int) ($validated['local_llm_timeout'] ?? 60);
+        $journal->allow_finance_in_external_ai = $request->boolean('allow_finance_in_external_ai', false);
 
         if ($request->boolean('clear_local_llm_api_key')) {
             $journal->local_llm_api_key = null;
+            $journal->ai_provider_credentials = null;
         } elseif (isset($validated['local_llm_api_key']) && is_string($validated['local_llm_api_key']) && mb_trim($validated['local_llm_api_key']) !== '') {
-            $journal->local_llm_api_key = mb_trim($validated['local_llm_api_key']);
+            $cleanKey = mb_trim($validated['local_llm_api_key']);
+            $journal->local_llm_api_key = $cleanKey;
+            $creds = is_array($journal->ai_provider_credentials) ? $journal->ai_provider_credentials : [];
+            $creds[$validated['local_llm_provider']] = $cleanKey;
+            $journal->ai_provider_credentials = $creds;
         }
 
         $journal->save();

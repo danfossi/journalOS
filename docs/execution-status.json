@@ -1,0 +1,26 @@
+{
+  "project": "JournalOS PLIS + Android Mobile Agent",
+  "previous_baseline_commit": "5b97924",
+  "updated_at": "2026-12-21T15:53:00+01:00",
+  "checkpoint_state": "stable_intermediate_checkpoint",
+  "stages": {
+    "stage_1_foundation_models_and_backups": "completed",
+    "stage_2_android_mobile_agent_backend": "completed",
+    "stage_3_knowledge_graph_ai_memory_insights_simulation": "completed",
+    "stage_4_decisions_finance_media_connectors_global_search_ui": "completed",
+    "stage_5_llm_mcp_expansion_and_report_enrichment": "pending_next_session",
+    "stage_6_openapi_schemas_and_20_technical_docs": "pending_next_session",
+    "stage_7_extended_edge_case_tests_and_final_signoff": "pending_next_session"
+  },
+  "migrations_added": [
+    "2026_12_18_100001_create_journal_backups_table",
+    "2026_12_18_100002_create_plis_core_tables",
+    "2026_12_21_100001_create_mobile_agent_and_plis_extensions_tables"
+  ],
+  "contracts": {
+    "mobile_api_namespace": "/api/mobile-agent/v1",
+    "mobile_evidence_schema": "mobile-evidence-v1",
+    "portable_backup_format": "journalos-portable-backup-v1",
+    "encrypted_backup_format": "journalos-encrypted-backup-v1"
+  }
+}

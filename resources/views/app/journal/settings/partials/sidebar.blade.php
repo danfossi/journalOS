@@ -12,9 +12,21 @@
       <x-phosphor-squares-four class="h-4 w-4 {{ request()->routeIs('journal.settings.modules.index') ? 'text-emerald-700' : 'text-gray-500' }}" />
       {{ __('Modules') }}
     </a>
-    <a data-turbo="true" href="{{ route('journal.settings.llm.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.llm.index') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
-      <x-phosphor-open-ai-logo class="h-4 w-4 {{ request()->routeIs('journal.settings.llm.index') ? 'text-emerald-700' : 'text-gray-500' }}" />
+    <a data-turbo="true" href="{{ route('journal.settings.llm.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.llm.*') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
+      <x-phosphor-open-ai-logo class="h-4 w-4 {{ request()->routeIs('journal.settings.llm.*') ? 'text-emerald-700' : 'text-gray-500' }}" />
       {{ __('LLM access') }}
+    </a>
+    <a data-turbo="true" href="{{ route('journal.settings.mobile.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.mobile.*') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
+      <x-phosphor-device-mobile class="h-4 w-4 {{ request()->routeIs('journal.settings.mobile.*') ? 'text-emerald-700' : 'text-gray-500' }}" />
+      {{ __('Mobile Agent') }}
+    </a>
+    <a data-turbo="true" href="{{ route('journal.settings.integrations.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.integrations.*') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
+      <x-phosphor-plugs-connected class="h-4 w-4 {{ request()->routeIs('journal.settings.integrations.*') ? 'text-emerald-700' : 'text-gray-500' }}" />
+      {{ __('Integrations') }}
+    </a>
+    <a data-turbo="true" href="{{ route('journal.settings.backups.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.backups.*') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
+      <x-phosphor-database class="h-4 w-4 {{ request()->routeIs('journal.settings.backups.*') ? 'text-emerald-700' : 'text-gray-500' }}" />
+      {{ __('Backups & Export') }}
     </a>
     <a data-turbo="true" href="{{ route('journal.settings.management.index', ['slug' => $journal->slug]) }}" class="{{ request()->routeIs('journal.settings.management.index') ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }} flex items-center gap-3 rounded-lg px-2 py-1">
       <x-phosphor-wrench class="h-4 w-4 {{ request()->routeIs('journal.settings.management.index') ? 'text-emerald-700' : 'text-gray-500' }}" />

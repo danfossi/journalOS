@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property int $journal_id
  * @property string $category
+ * @property string $horizon
+ * @property string $objective_type
  * @property string $title
  * @property string|null $description
  * @property Carbon|null $start_date
@@ -22,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property float|null $current_value
  * @property string|null $unit
  * @property string|null $linked_module
+ * @property bool $is_habit
+ * @property string|null $habit_frequency
  * @property Carbon|null $completed_at
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
@@ -39,6 +43,10 @@ final class Goal extends Model
         'personal_development',
     ];
 
+    public const array HORIZONS = ['short_term', 'medium_term', 'long_term'];
+
+    public const array OBJECTIVE_TYPES = ['quantitative', 'qualitative'];
+
     public const array STATUSES = ['active', 'paused', 'completed', 'abandoned'];
 
     protected $table = 'goals';
@@ -46,6 +54,8 @@ final class Goal extends Model
     protected $fillable = [
         'journal_id',
         'category',
+        'horizon',
+        'objective_type',
         'title',
         'description',
         'start_date',
@@ -55,6 +65,8 @@ final class Goal extends Model
         'current_value',
         'unit',
         'linked_module',
+        'is_habit',
+        'habit_frequency',
         'completed_at',
     ];
 
@@ -68,6 +80,7 @@ final class Goal extends Model
             'target_date' => 'date',
             'target_value' => 'float',
             'current_value' => 'float',
+            'is_habit' => 'boolean',
             'completed_at' => 'datetime',
         ];
     }

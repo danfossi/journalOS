@@ -75,10 +75,16 @@ final class GenerateHistoricalReport
             ? TextSanitizer::plainText($config['title'])
             : sprintf('Historical Life Report (%s to %s)', $start->format('Y-m-d'), $end->format('Y-m-d'));
 
+        $reportType = is_string($config['report_type'] ?? null) ? mb_strtolower($config['report_type']) : 'historical';
+        if (!in_array($reportType, HistoricalReport::REPORT_TYPES, true)) {
+            $reportType = 'historical';
+        }
+
         return HistoricalReport::query()->create([
             'journal_id' => $journal->id,
             'user_id' => $user?->id,
             'title' => mb_substr($title, 0, 255),
+            'report_type' => $reportType,
             'period_type' => $periodType,
             'start_date' => $start->format('Y-m-d'),
             'end_date' => $end->format('Y-m-d'),

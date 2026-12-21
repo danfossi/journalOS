@@ -39,6 +39,12 @@ final class SourceRecord extends Model
         'bank',
         'document',
         'web',
+        'mobile_agent',
+        'health_connect',
+        'gps_location',
+        'call_log',
+        'app_usage',
+        'connector',
         'other',
     ];
 

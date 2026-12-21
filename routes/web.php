@@ -162,9 +162,35 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/goals/{goal}/milestones/{milestone}/complete', [Journals\JournalGoalController::class, 'completeMilestone'])->whereNumber(['goal', 'milestone'])->name('journal.goals.milestones.complete');
             Route::put('journals/{slug}/goals/{goal}/status', [Journals\JournalGoalController::class, 'updateStatus'])->whereNumber('goal')->name('journal.goals.status.update');
             Route::get('journals/{slug}/intelligence', [Journals\JournalIntelligenceController::class, 'index'])->name('journal.intelligence.index');
+            Route::post('journals/{slug}/intelligence/insights/generate', [Journals\JournalIntelligenceController::class, 'generateInsights'])->name('journal.intelligence.insights.generate');
+            Route::post('journals/{slug}/intelligence/memories/sync', [Journals\JournalIntelligenceController::class, 'syncMemories'])->name('journal.intelligence.memories.sync');
+
+            // knowledge graph, decisions, finance & media
+            Route::get('journals/{slug}/graph', [Journals\JournalKnowledgeGraphController::class, 'index'])->name('journal.graph.index');
+            Route::post('journals/{slug}/graph/sync', [Journals\JournalKnowledgeGraphController::class, 'sync'])->name('journal.graph.sync');
+            Route::post('journals/{slug}/graph/edges', [Journals\JournalKnowledgeGraphController::class, 'storeEdge'])->name('journal.graph.edges.store');
+            Route::delete('journals/{slug}/graph/edges/{edge}', [Journals\JournalKnowledgeGraphController::class, 'destroyEdge'])->whereNumber('edge')->name('journal.graph.edges.destroy');
+
+            Route::get('journals/{slug}/decisions', [Journals\JournalDecisionController::class, 'index'])->name('journal.decisions.index');
+            Route::post('journals/{slug}/decisions', [Journals\JournalDecisionController::class, 'store'])->name('journal.decisions.store');
+            Route::post('journals/{slug}/decisions/{decision}/review', [Journals\JournalDecisionController::class, 'review'])->whereNumber('decision')->name('journal.decisions.review');
+            Route::delete('journals/{slug}/decisions/{decision}', [Journals\JournalDecisionController::class, 'destroy'])->whereNumber('decision')->name('journal.decisions.destroy');
+
+            Route::get('journals/{slug}/finance', [Journals\JournalFinanceController::class, 'index'])->name('journal.finance.index');
+            Route::post('journals/{slug}/finance/accounts', [Journals\JournalFinanceController::class, 'storeAccount'])->name('journal.finance.accounts.store');
+            Route::delete('journals/{slug}/finance/accounts/{account}', [Journals\JournalFinanceController::class, 'destroyAccount'])->whereNumber('account')->name('journal.finance.accounts.destroy');
+            Route::post('journals/{slug}/finance/transactions', [Journals\JournalFinanceController::class, 'storeTransaction'])->name('journal.finance.transactions.store');
+            Route::post('journals/{slug}/finance/budgets', [Journals\JournalFinanceController::class, 'storeBudget'])->name('journal.finance.budgets.store');
+            Route::post('journals/{slug}/finance/import-csv', [Journals\JournalFinanceController::class, 'importCsv'])->name('journal.finance.import-csv');
+
+            Route::get('journals/{slug}/media', [Journals\JournalMediaController::class, 'index'])->name('journal.media.index');
+            Route::post('journals/{slug}/media', [Journals\JournalMediaController::class, 'store'])->name('journal.media.store');
+            Route::delete('journals/{slug}/media/{media}', [Journals\JournalMediaController::class, 'destroy'])->whereNumber('media')->name('journal.media.destroy');
             Route::get('journals/{slug}/reports', [Journals\JournalReportController::class, 'index'])->name('journal.reports.index');
             Route::post('journals/{slug}/reports', [Journals\JournalReportController::class, 'store'])->name('journal.reports.store');
             Route::post('journals/{slug}/reports/{report}/regenerate', [Journals\JournalReportController::class, 'regenerate'])->whereNumber('report')->name('journal.reports.regenerate');
+            Route::delete('journals/{slug}/reports/{report}', [Journals\JournalReportController::class, 'destroy'])->whereNumber('report')->name('journal.reports.destroy');
+            Route::delete('journals/{slug}/reports/{report}/versions/{version}', [Journals\JournalReportController::class, 'destroyVersion'])->whereNumber(['report', 'version'])->name('journal.reports.versions.destroy');
             Route::get('journals/{slug}/reports/{report}/versions/{version}/pdf', [Journals\JournalReportController::class, 'downloadPdf'])->whereNumber(['report', 'version'])->name('journal.reports.pdf');
             Route::get('journals/{slug}/reports/{report}/versions/{version}/json', [Journals\JournalReportController::class, 'downloadJson'])->whereNumber(['report', 'version'])->name('journal.reports.json');
             Route::get('journals/{slug}/analytics', [Journals\JournalAnalyticsController::class, 'index'])->name('journal.analytics.index');
@@ -201,6 +227,29 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/settings/llm/local/test', [Journals\Settings\JournalLLMSettingsController::class, 'testLocal'])->name('journal.settings.llm.local.test');
             Route::get('journals/{slug}/settings/llm/logs', [Journals\Settings\JournalLlmAccessLogController::class, 'index'])
                 ->name('journal.settings.llm.logs.index');
+
+            // backups, export/import & decrypt key
+            Route::get('journals/{slug}/settings/backups', [Journals\Settings\JournalBackupSettingsController::class, 'index'])->name('journal.settings.backups.index');
+            Route::post('journals/{slug}/settings/backups/portable', [Journals\Settings\JournalBackupSettingsController::class, 'exportPortable'])->name('journal.settings.backups.portable');
+            Route::post('journals/{slug}/settings/backups/sqlite', [Journals\Settings\JournalBackupSettingsController::class, 'snapshotSqlite'])->name('journal.settings.backups.sqlite');
+            Route::post('journals/{slug}/settings/backups/import', [Journals\Settings\JournalBackupSettingsController::class, 'import'])->name('journal.settings.backups.import');
+            Route::post('journals/{slug}/settings/backups/{backup}/restore', [Journals\Settings\JournalBackupSettingsController::class, 'restore'])->whereNumber('backup')->name('journal.settings.backups.restore');
+            Route::get('journals/{slug}/settings/backups/{backup}/download', [Journals\Settings\JournalBackupSettingsController::class, 'download'])->whereNumber('backup')->name('journal.settings.backups.download');
+            Route::get('journals/{slug}/settings/backups/decrypt-key', [Journals\Settings\JournalBackupSettingsController::class, 'downloadKeyBundle'])->name('journal.settings.backups.key');
+            Route::delete('journals/{slug}/settings/backups/{backup}', [Journals\Settings\JournalBackupSettingsController::class, 'destroy'])->whereNumber('backup')->name('journal.settings.backups.destroy');
+
+            // android mobile agent devices & collectors
+            Route::get('journals/{slug}/settings/mobile-devices', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'index'])->name('journal.settings.mobile.index');
+            Route::post('journals/{slug}/settings/mobile-devices', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'store'])->name('journal.settings.mobile.store');
+            Route::put('journals/{slug}/settings/mobile-devices/{device}/collectors', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'updateCollectors'])->whereNumber('device')->name('journal.settings.mobile.collectors');
+            Route::post('journals/{slug}/settings/mobile-devices/{device}/revoke', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'revoke'])->whereNumber('device')->name('journal.settings.mobile.revoke');
+            Route::delete('journals/{slug}/settings/mobile-devices/{device}/evidence', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'purgeEvidence'])->whereNumber('device')->name('journal.settings.mobile.purge');
+
+            // modular data connectors & imports
+            Route::get('journals/{slug}/settings/integrations', [Journals\Settings\JournalIntegrationsSettingsController::class, 'index'])->name('journal.settings.integrations.index');
+            Route::post('journals/{slug}/settings/integrations', [Journals\Settings\JournalIntegrationsSettingsController::class, 'store'])->name('journal.settings.integrations.store');
+            Route::post('journals/{slug}/settings/integrations/{connector}/ingest', [Journals\Settings\JournalIntegrationsSettingsController::class, 'ingestFile'])->whereNumber('connector')->name('journal.settings.integrations.ingest');
+            Route::delete('journals/{slug}/settings/integrations/{connector}', [Journals\Settings\JournalIntegrationsSettingsController::class, 'destroy'])->whereNumber('connector')->name('journal.settings.integrations.destroy');
         });
     });
 

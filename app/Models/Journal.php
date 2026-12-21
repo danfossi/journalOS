@@ -31,6 +31,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $local_llm_model
  * @property string|null $local_llm_api_key
  * @property int $local_llm_timeout
+ * @property array<string, mixed>|null $ai_task_models
+ * @property string|null $ai_fallback_provider
+ * @property string|null $ai_fallback_model
+ * @property string|null $ai_fallback_endpoint
+ * @property bool $allow_finance_in_external_ai
+ * @property array<string, string>|null $ai_provider_credentials
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
  */
@@ -65,6 +71,12 @@ final class Journal extends Model
         'local_llm_model',
         'local_llm_api_key',
         'local_llm_timeout',
+        'ai_task_models',
+        'ai_fallback_provider',
+        'ai_fallback_model',
+        'ai_fallback_endpoint',
+        'allow_finance_in_external_ai',
+        'ai_provider_credentials',
     ];
 
     /**
@@ -83,6 +95,9 @@ final class Journal extends Model
             'local_llm_enabled' => 'boolean',
             'local_llm_api_key' => 'encrypted',
             'local_llm_timeout' => 'integer',
+            'ai_task_models' => 'array',
+            'allow_finance_in_external_ai' => 'boolean',
+            'ai_provider_credentials' => 'encrypted:array',
         ];
     }
 
@@ -292,5 +307,61 @@ final class Journal extends Model
     public function historicalReports(): HasMany
     {
         return $this->hasMany(HistoricalReport::class);
+    }
+
+    /**
+     * @return HasMany<MobileDevice, $this>
+     */
+    public function mobileDevices(): HasMany
+    {
+        return $this->hasMany(MobileDevice::class);
+    }
+
+    /**
+     * @return HasMany<Decision, $this>
+     */
+    public function decisions(): HasMany
+    {
+        return $this->hasMany(Decision::class);
+    }
+
+    /**
+     * @return HasMany<MediaItem, $this>
+     */
+    public function mediaItems(): HasMany
+    {
+        return $this->hasMany(MediaItem::class);
+    }
+
+    /**
+     * @return HasMany<KnowledgeGraphEdge, $this>
+     */
+    public function knowledgeGraphEdges(): HasMany
+    {
+        return $this->hasMany(KnowledgeGraphEdge::class);
+    }
+
+    /**
+     * @return HasMany<LifeInsight, $this>
+     */
+    public function lifeInsights(): HasMany
+    {
+        return $this->hasMany(LifeInsight::class);
+    }
+
+    /**
+     * @return HasMany<AiMemoryItem, $this>
+     */
+    public function aiMemoryItems(): HasMany
+    {
+        return $this->hasMany(AiMemoryItem::class);
+    }
+
+    /**
+     * @return HasMany<JournalBackup, $this>
+     */
+    public function backups(): HasMany
+    {
+        return $this->hasMany(JournalBackup::class);
     }
 }

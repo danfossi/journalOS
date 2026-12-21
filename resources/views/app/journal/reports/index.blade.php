@@ -33,9 +33,17 @@
       <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Configure & Generate Historical Report') }}</h2>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="sm:col-span-2">
+        <div>
           <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Report title (optional)') }}</label>
           <input type="text" name="title" placeholder="{{ __('e.g. Complete Historical Life Archive 2026') }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Report type') }}</label>
+          <select name="report_type" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+            @foreach (\App\Models\HistoricalReport::REPORT_TYPES as $rt)
+              <option value="{{ $rt }}" @selected(($defaults['report_type'] ?? 'historical') === $rt)>{{ ucfirst(str_replace('_', ' ', $rt)) }}</option>
+            @endforeach
+          </select>
         </div>
         <div>
           <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Period type') }}</label>
@@ -124,19 +132,31 @@
           <div class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $rep->title }}</h3>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $rep->title }}</h3>
+                  <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ str_replace('_', ' ', $rep->report_type ?? 'historical') }}</span>
+                </div>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                   {{ $rep->start_date->format('Y-m-d') }} &rarr; {{ $rep->end_date->format('Y-m-d') }}
                   &middot; {{ strtoupper($rep->output_format) }} &middot; {{ ucfirst($rep->detail_level) }}
                   &middot; {{ $rep->timezone }}
                 </p>
               </div>
-              <form method="POST" action="{{ route('journal.reports.regenerate', ['slug' => $journal->slug, 'report' => $rep->id]) }}">
-                @csrf
-                <button type="submit" class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
-                  {{ __('Regenerate new version') }}
-                </button>
-              </form>
+              <div class="flex items-center gap-2">
+                <form method="POST" action="{{ route('journal.reports.regenerate', ['slug' => $journal->slug, 'report' => $rep->id]) }}">
+                  @csrf
+                  <button type="submit" class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
+                    {{ __('Regenerate new version') }}
+                  </button>
+                </form>
+                <form method="POST" action="{{ route('journal.reports.destroy', ['slug' => $journal->slug, 'report' => $rep->id]) }}" onsubmit="return confirm('{{ __('Permanently delete this report and all its generated files?') }}')">
+                  @csrf
+                  @method('DELETE')
+                  <button type="submit" class="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                    {{ __('Delete report') }}
+                  </button>
+                </form>
+              </div>
             </div>
 
             <div class="divide-y divide-gray-100 text-xs dark:divide-gray-800">
@@ -155,8 +175,8 @@
                     @endif
                   </div>
 
-                  @if ($ver->status === 'completed')
-                    <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2">
+                    @if ($ver->status === 'completed')
                       @if ($ver->pdf_path)
                         <a href="{{ route('journal.reports.pdf', ['slug' => $journal->slug, 'report' => $rep->id, 'version' => $ver->version_number, 'inline' => 1]) }}" target="_blank" class="rounded border border-gray-200 px-2.5 py-1 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                           {{ __('Preview PDF') }}
@@ -170,10 +190,17 @@
                           {{ __('Download JSON') }}
                         </a>
                       @endif
-                    </div>
-                  @elseif ($ver->error_message)
-                    <span class="text-rose-600">{{ $ver->error_message }}</span>
-                  @endif
+                    @elseif ($ver->error_message)
+                      <span class="text-rose-600">{{ $ver->error_message }}</span>
+                    @endif
+                    <form method="POST" action="{{ route('journal.reports.versions.destroy', ['slug' => $journal->slug, 'report' => $rep->id, 'version' => $ver->version_number]) }}" onsubmit="return confirm('{{ __('Delete this report version?') }}')">
+                      @csrf
+                      @method('DELETE')
+                      <button type="submit" class="cursor-pointer rounded border border-rose-200 px-2 py-1 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/60" title="{{ __('Delete version') }}">
+                        {{ __('Delete') }}
+                      </button>
+                    </form>
+                  </div>
                 </div>
               @endforeach
             </div>

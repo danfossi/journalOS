@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Journals;
 
+use App\Actions\Reports\DestroyHistoricalReport;
 use App\Actions\Reports\GenerateHistoricalReport;
 use App\Http\Controllers\Controller;
 use App\Models\HistoricalReport;
@@ -33,6 +34,7 @@ final class JournalReportController extends Controller
             'reports' => $reports,
             'allSections' => HistoricalReport::SECTION_TITLES,
             'defaults' => [
+                'report_type' => 'historical',
                 'period_type' => 'custom',
                 'start_date' => '2026-01-01',
                 'end_date' => '2026-12-31',
@@ -56,6 +58,7 @@ final class JournalReportController extends Controller
 
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
+            'report_type' => ['nullable', 'string', 'in:' . implode(',', HistoricalReport::REPORT_TYPES)],
             'period_type' => ['required', 'string', 'in:' . implode(',', HistoricalReport::PERIOD_TYPES)],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
@@ -155,5 +158,39 @@ final class JournalReportController extends Controller
         return Storage::disk($ver->json_disk)->download($ver->json_path, $filename, [
             'Content-Type' => 'application/json; charset=UTF-8',
         ]);
+    }
+
+    public function destroy(Request $request, string $slug, int $report): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = HistoricalReport::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($report);
+
+        $title = $record->title;
+        new DestroyHistoricalReport($record, $request->user())->execute();
+
+        return back()->with('status', __('Historical report ":title" and all its versions have been deleted.', ['title' => $title]));
+    }
+
+    public function destroyVersion(Request $request, string $slug, int $report, int $version): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = HistoricalReport::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($report);
+
+        $ver = HistoricalReportVersion::query()
+            ->where('historical_report_id', $record->id)
+            ->where('version_number', $version)
+            ->firstOrFail();
+
+        DestroyHistoricalReport::destroyVersion($record, $ver, $request->user());
+
+        return back()->with('status', __('Deleted version v:version of report #:id.', ['version' => $version, 'id' => $record->id]));
     }
 }

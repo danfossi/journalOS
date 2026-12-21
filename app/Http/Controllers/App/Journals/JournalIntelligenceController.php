@@ -8,13 +8,21 @@ use App\Actions\Intelligence\AnswerLifeIntelligenceQuery;
 use App\Actions\Intelligence\SynthesizeWithLocalLlm;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
+use App\Models\LifeInsight;
+use App\Services\Intelligence\LifeInsightsEngine;
+use App\Services\Intelligence\LifeSimulationService;
+use App\Services\Intelligence\PersonalAiMemoryService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 final class JournalIntelligenceController extends Controller
 {
-    public function index(Request $request): View
-    {
+    public function index(
+        Request $request,
+        LifeSimulationService $simulator,
+        PersonalAiMemoryService $memoryService,
+    ): View {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
 
@@ -28,8 +36,6 @@ final class JournalIntelligenceController extends Controller
         $requestedMode = is_string($request->input('mode')) ? $request->input('mode') : null;
         $hasLocalLlm = $journal->hasLocalLlmConfigured();
 
-        // Keep explicit GET ?q=... without `mode` deterministic for backwards compatibility;
-        // default the UI form mode to `local_llm` when configured & no query yet.
         $activeMode = match (true) {
             $requestedMode === 'local_llm' => 'local_llm',
             $requestedMode === 'deterministic' => 'deterministic',
@@ -60,6 +66,22 @@ final class JournalIntelligenceController extends Controller
             }
         }
 
+        $scenarioType = is_string($request->query('scenario')) ? $request->query('scenario') : '';
+        $simulationResult = in_array($scenarioType, LifeSimulationService::SCENARIO_TYPES, true)
+            ? $simulator->simulate($journal, $scenarioType, $request->query())
+            : null;
+
+        $memoryQuery = is_string($request->query('memory_q')) ? mb_trim($request->query('memory_q')) : '';
+        $memoryResults = $memoryQuery !== ''
+            ? $memoryService->retrieve($journal, $memoryQuery, ['from' => $from, 'to' => $to], 12)
+            : [];
+
+        $insights = LifeInsight::query()
+            ->where('journal_id', $journal->id)
+            ->orderByDesc('generated_at')
+            ->limit(12)
+            ->get();
+
         return view('app.journal.intelligence.index', [
             'journal' => $journal,
             'question' => $question,
@@ -73,6 +95,29 @@ final class JournalIntelligenceController extends Controller
             'qualitativeDimensions' => AnswerLifeIntelligenceQuery::QUALITATIVE_DIMENSIONS,
             'answer' => $answer,
             'llmResult' => $llmResult,
+            'insights' => $insights,
+            'scenarioTypes' => LifeSimulationService::SCENARIO_TYPES,
+            'simulationResult' => $simulationResult,
+            'memoryQuery' => $memoryQuery,
+            'memoryResults' => $memoryResults,
         ]);
+    }
+
+    public function generateInsights(Request $request, LifeInsightsEngine $engine): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $created = $engine->generateAndPersist($journal);
+
+        return back()->with('status', __('Generated :count traceable Life Insights.', ['count' => count($created)]));
+    }
+
+    public function syncMemories(Request $request, PersonalAiMemoryService $memoryService): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $memoryService->syncMemoriesFromJournal($journal);
+
+        return back()->with('status', __('Indexed :total persistent AI memory items.', ['total' => $res['total_memories']]));
     }
 }

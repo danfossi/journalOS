@@ -19,12 +19,13 @@ use App\Models\ModulePhysicalActivity;
 use App\Models\ModuleSexualActivity;
 use App\Models\ModuleWeather;
 use App\Models\ModuleWork;
+use App\Services\Intelligence\GlobalKnowledgeSearchService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 final class JournalSearchController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, GlobalKnowledgeSearchService $globalSearch): View
     {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
@@ -81,9 +82,17 @@ final class JournalSearchController extends Controller
             ->pluck('name')
             ->all();
 
+        $crossDomainResults = $globalSearch->searchAllDomains(
+            journal: $journal,
+            query: $this->nullableString($request->input('q')),
+            from: $this->nullableString($request->input('from')),
+            to: $this->nullableString($request->input('to')),
+        );
+
         return view('app.journal.search.index', [
             'journal' => $journal,
             'search' => $search,
+            'crossDomain' => $crossDomainResults,
             'input' => [
                 'q' => $this->nullableString($request->input('q')) ?? '',
                 'from' => $this->nullableString($request->input('from')) ?? '',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Llm;
 
 use App\Actions\LogJournalLlmAccess;
+use App\Actions\Reports\DestroyHistoricalReport;
 use App\Actions\Reports\GenerateHistoricalReport;
 use App\Enums\LlmAccessAction;
 use App\Http\Controllers\Controller;
@@ -40,6 +41,7 @@ final class JournalReportController extends Controller
 
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
+            'report_type' => ['nullable', 'string', 'in:' . implode(',', HistoricalReport::REPORT_TYPES)],
             'period_type' => ['nullable', 'string'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
@@ -107,5 +109,18 @@ final class JournalReportController extends Controller
             'version' => $ver,
             'dataset' => $dataset,
         ]);
+    }
+
+    public function destroy(Request $request, string $accessKey, int $report): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = HistoricalReport::query()->where('journal_id', $journal->id)->findOrFail($report);
+        new DestroyHistoricalReport($record)->execute();
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['deleted' => true, 'report_id' => $report]);
     }
 }

@@ -293,5 +293,57 @@
         </div>
       </div>
     @endif
+
+    @php
+      $hasCrossDomain = !empty($crossDomain) && (
+        !empty($crossDomain['events']) ||
+        !empty($crossDomain['decisions']) ||
+        !empty($crossDomain['goals']) ||
+        !empty($crossDomain['media']) ||
+        !empty($crossDomain['memories']) ||
+        !empty($crossDomain['entities'])
+      );
+    @endphp
+    @if ($hasCrossDomain)
+      <section class="space-y-3 rounded-xl border border-indigo-200 bg-white p-5 text-xs shadow-xs dark:border-indigo-900/60 dark:bg-gray-900">
+        <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Cross-Domain Knowledge Matches (Events, Decisions, Goals, Media & AI Memory)') }}</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          @foreach ($crossDomain['events'] as $ev)
+            <div class="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950">
+              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('Event') }}</span>
+              <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $ev->name }}</strong>
+              <p class="mt-0.5 text-gray-500">{{ $ev->event_date?->format('Y-m-d') }}</p>
+            </div>
+          @endforeach
+          @foreach ($crossDomain['decisions'] as $dec)
+            <a href="{{ route('journal.decisions.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-100 bg-gray-50 p-3 hover:border-indigo-300 dark:border-gray-800 dark:bg-gray-950">
+              <span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-800 dark:bg-rose-950 dark:text-rose-200">{{ __('Decision') }}</span>
+              <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $dec->title }}</strong>
+              <p class="mt-0.5 text-gray-500">{{ $dec->decided_at->format('Y-m-d') }} &middot; {{ $dec->domain }}</p>
+            </a>
+          @endforeach
+          @foreach ($crossDomain['goals'] as $g)
+            <a href="{{ route('journal.goals.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-100 bg-gray-50 p-3 hover:border-indigo-300 dark:border-gray-800 dark:bg-gray-950">
+              <span class="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-purple-800 dark:bg-purple-950 dark:text-purple-200">{{ __('Goal') }}</span>
+              <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $g->title }}</strong>
+              <p class="mt-0.5 text-gray-500">{{ $g->status }} &middot; {{ $g->category }}</p>
+            </a>
+          @endforeach
+          @foreach ($crossDomain['media'] as $m)
+            <a href="{{ route('journal.media.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-100 bg-gray-50 p-3 hover:border-indigo-300 dark:border-gray-800 dark:bg-gray-950">
+              <span class="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{{ $m->media_type }}</span>
+              <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $m->title }}</strong>
+            </a>
+          @endforeach
+          @foreach (array_slice($crossDomain['memories'], 0, 6) as $mem)
+            <div class="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950">
+              <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ $mem['evidence_tier'] }}</span>
+              <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $mem['title'] }}</strong>
+              <p class="mt-0.5 text-gray-500">{{ \Illuminate\Support\Str::limit($mem['content'], 110) }}</p>
+            </div>
+          @endforeach
+        </div>
+      </section>
+    @endif
   </div>
 </x-app-layout>
