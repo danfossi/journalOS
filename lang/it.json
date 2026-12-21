@@ -1009,5 +1009,13 @@
     "Persistent Personal AI Memory": "Memoria AI Personale Persistente",
     "Sync Memory Index": "Sincronizza Indice Memoria",
     "Recall": "Richiama",
-    "Cross-Domain Knowledge Matches (Events, Decisions, Goals, Media & AI Memory)": "Corrispondenze Cross-Dominio (Eventi, Decisioni, Obiettivi, Media & Memoria AI)"
+    "Cross-Domain Knowledge Matches (Events, Decisions, Goals, Media & AI Memory)": "Corrispondenze Cross-Dominio (Eventi, Decisioni, Obiettivi, Media & Memoria AI)",
+    "Scroll to zoom, drag background to pan, drag any dot to move independently": "Scorri per zoomare, trascina lo sfondo per spostarti, trascina ogni nodo per muoverlo in modo indipendente",
+    "Zoom in": "Ingrandisci",
+    "Zoom out": "Riduci",
+    "Reset Zoom": "Reset Zoom",
+    "Reset Dots": "Reset Posizioni",
+    "Traverse 2-Hop Neighborhood": "Esplora Connessioni a 2 Hop",
+    "connections": "connessioni",
+    "Context/Tag": "Contesto/Tag"
 }

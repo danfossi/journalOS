@@ -7,6 +7,7 @@ namespace App\Actions\Reports;
 use App\Actions\GetJournalAnalytics;
 use App\Actions\Intelligence\GetUnifiedLifeTimeline;
 use App\Models\DataAssertion;
+use App\Models\Decision;
 use App\Models\FinancialTransaction;
 use App\Models\Goal;
 use App\Models\HealthMetric;
@@ -14,10 +15,14 @@ use App\Models\HistoricalReport;
 use App\Models\JournalAttachment;
 use App\Models\JournalEntry;
 use App\Models\LifeEvent;
+use App\Models\LifeInsight;
+use App\Models\MediaItem;
 use App\Models\NutritionItem;
 use App\Models\SocialInteraction;
 use App\Models\SourceRecord;
 use App\Services\Analytics\AdvancedAnalyticsEngine;
+use App\Services\Intelligence\FinanceIntelligenceService;
+use App\Services\Intelligence\KnowledgeGraphService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Date;
 
@@ -386,12 +391,37 @@ final readonly class BuildHistoricalReportDataset
             ],
         ]);
 
+        $plisDecisions = Decision::query()
+            ->where('journal_id', $journal->id)
+            ->whereBetween('decided_at', [$fromStr, $toStr])
+            ->with('reviews')
+            ->orderBy('decided_at')
+            ->get();
+
+        $plisMedia = MediaItem::query()
+            ->where('journal_id', $journal->id)
+            ->where(static function ($q) use ($fromStr, $toStr): void {
+                $q->whereBetween('consumed_at', [$fromStr, $toStr])->orWhereNull('consumed_at');
+            })
+            ->orderByDesc('consumed_at')
+            ->limit(200)
+            ->get();
+
+        $plisFinance = new FinanceIntelligenceService()->analyze($journal, $fromStr, $toStr);
+        $plisImpacts = new KnowledgeGraphService()->analyzeLifeImpacts($journal);
+        $plisInsights = LifeInsight::query()
+            ->where('journal_id', $journal->id)
+            ->orderByDesc('generated_at')
+            ->limit(20)
+            ->get();
+
         $dataset = [
             'metadata' => [
                 'report_id' => $this->report->id,
                 'journal_id' => $journal->id,
                 'journal_name' => $journal->name,
                 'title' => $this->report->title,
+                'report_type' => $this->report->report_type ?? 'historical',
                 'period_type' => $this->report->period_type,
                 'start_date' => $fromStr,
                 'end_date' => $toStr,
@@ -418,6 +448,9 @@ final readonly class BuildHistoricalReportDataset
                     'total_workout_minutes' => $analytics['summary']['total_workout_minutes'],
                     'hobbies_days' => $analytics['summary']['hobbies_days'],
                     'goals_count' => $goals->count(),
+                    'decisions_count' => $plisDecisions->count(),
+                    'media_items_count' => $plisMedia->count(),
+                    'current_net_worth' => $plisFinance['net_worth']['current_net_worth'],
                     'sources_count' => $sources->count(),
                     'attachments_count' => $attachments->count(),
                 ],
@@ -427,6 +460,21 @@ final readonly class BuildHistoricalReportDataset
                 'retrospective_records_outside_period' => $retrospectiveRecords,
             ],
             'sections' => $sections,
+            'plis_domains' => [
+                'report_type' => $this->report->report_type ?? 'historical',
+                'decisions' => $plisDecisions->toArray(),
+                'media_culture' => $plisMedia->toArray(),
+                'finance' => [
+                    'net_worth' => $plisFinance['net_worth'],
+                    'cash_flow' => $plisFinance['cash_flow'],
+                    'spending_by_category' => $plisFinance['spending_by_category'],
+                ],
+                'life_impacts' => [
+                    'encourage' => $plisImpacts['encourage'],
+                    'eliminate_or_review' => $plisImpacts['eliminate_or_review'],
+                ],
+                'life_insights' => $plisInsights->toArray(),
+            ],
             'data_completeness' => $completeness,
             'methodology' => [
                 'template_version' => self::TEMPLATE_VERSION,

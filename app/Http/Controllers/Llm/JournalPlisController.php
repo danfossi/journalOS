@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Llm;
+
+use App\Actions\LogJournalLlmAccess;
+use App\Enums\LlmAccessAction;
+use App\Http\Controllers\Controller;
+use App\Models\Decision;
+use App\Models\Journal;
+use App\Models\KnowledgeGraphEdge;
+use App\Models\LifeInsight;
+use App\Models\MediaItem;
+use App\Services\Intelligence\DecisionIntelligenceService;
+use App\Services\Intelligence\FinanceIntelligenceService;
+use App\Services\Intelligence\KnowledgeGraphService;
+use App\Services\Intelligence\LifeInsightsEngine;
+use App\Services\Intelligence\LifeSimulationService;
+use App\Services\Intelligence\MediaIntelligenceService;
+use App\Services\Intelligence\PersonalAiMemoryService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+final class JournalPlisController extends Controller
+{
+    public function graph(Request $request, KnowledgeGraphService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $snapshot = $service->getGraphSnapshot(
+            journal: $journal,
+            nodeType: is_string($request->query('type')) ? $request->query('type') : null,
+            asOfDate: is_string($request->query('as_of')) ? $request->query('as_of') : null,
+            search: is_string($request->query('q')) ? $request->query('q') : null,
+            limit: min(300, max(10, (int) $request->query('limit', 140))),
+        );
+
+        $traversal = null;
+        if (is_string($request->query('focus')) && $request->query('focus') !== '') {
+            $traversal = $service->traverse($journal, $request->query('focus'), 2);
+        }
+
+        return response()->json([
+            'graph' => $snapshot,
+            'traversal' => $traversal,
+        ]);
+    }
+
+    public function impacts(Request $request, KnowledgeGraphService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'impacts' => $service->analyzeLifeImpacts($journal, max(1, (int) $request->query('min_samples', 3))),
+        ]);
+    }
+
+    public function storeGraphEdge(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'source_node_type' => ['required', 'string', 'in:' . implode(',', KnowledgeGraphEdge::NODE_TYPES)],
+            'source_label' => ['required', 'string', 'max:200'],
+            'relation_type' => ['required', 'string', 'max:64'],
+            'target_node_type' => ['required', 'string', 'in:' . implode(',', KnowledgeGraphEdge::NODE_TYPES)],
+            'target_label' => ['required', 'string', 'max:200'],
+            'valid_from' => ['nullable', 'date'],
+            'valid_until' => ['nullable', 'date'],
+        ]);
+
+        $edge = KnowledgeGraphEdge::query()->create([
+            'journal_id' => $journal->id,
+            'source_node_type' => $validated['source_node_type'],
+            'source_node_id' => crc32(mb_strtolower($validated['source_label'])),
+            'source_label' => $validated['source_label'],
+            'relation_type' => mb_strtolower(str_replace(' ', '_', $validated['relation_type'])),
+            'target_node_type' => $validated['target_node_type'],
+            'target_node_id' => crc32(mb_strtolower($validated['target_label'])),
+            'target_label' => $validated['target_label'],
+            'weight' => 1.0,
+            'valid_from' => $validated['valid_from'] ?? null,
+            'valid_until' => $validated['valid_until'] ?? null,
+            'inference_level' => 'extracted',
+            'verification_status' => 'verified',
+            'confidence' => 1.0,
+        ]);
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['edge' => $edge], 201);
+    }
+
+    public function decisions(Request $request, DecisionIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json($service->retrospectiveSummary($journal));
+    }
+
+    public function storeDecision(Request $request, DecisionIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:200'],
+            'decided_at' => ['nullable', 'date'],
+            'domain' => ['nullable', 'string', 'in:' . implode(',', Decision::DOMAINS)],
+            'context' => ['nullable', 'string'],
+            'problem' => ['nullable', 'string'],
+            'alternatives' => ['nullable', 'array'],
+            'selected_option' => ['nullable', 'string'],
+            'reasoning' => ['nullable', 'string'],
+            'expected_outcomes' => ['nullable', 'string'],
+            'risks' => ['nullable', 'string'],
+            'related_people' => ['nullable', 'array'],
+            'related_project' => ['nullable', 'string', 'max:160'],
+            'review_intervals_days' => ['nullable', 'array'],
+        ]);
+
+        $decision = $service->createDecision($journal, $validated);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['decision' => $decision], 201);
+    }
+
+    public function reviewDecision(Request $request, string $accessKey, int $decision, DecisionIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = Decision::query()->where('journal_id', $journal->id)->findOrFail($decision);
+        $validated = $request->validate([
+            'actual_outcome' => ['required', 'string'],
+            'outcome_score' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'lessons_learned' => ['nullable', 'string'],
+            'would_decide_again' => ['nullable', 'boolean'],
+        ]);
+
+        $review = $service->submitReview($record, $validated);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['decision' => $record->fresh(), 'review' => $review]);
+    }
+
+    public function media(Request $request, MediaIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $type = is_string($request->query('media_type')) ? $request->query('media_type') : null;
+
+        return response()->json($service->analyze($journal, $type));
+    }
+
+    public function storeMedia(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'media_type' => ['required', 'string', 'in:' . implode(',', MediaItem::MEDIA_TYPES)],
+            'title' => ['required', 'string', 'max:255'],
+            'creator' => ['nullable', 'string', 'max:200'],
+            'consumed_at' => ['nullable', 'date'],
+            'completion_status' => ['nullable', 'string', 'in:' . implode(',', MediaItem::COMPLETION_STATUSES)],
+            'rating' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'notes' => ['nullable', 'string'],
+            'topics' => ['nullable', 'array'],
+            'interests' => ['nullable', 'array'],
+            'related_people' => ['nullable', 'array'],
+        ]);
+
+        $item = MediaItem::query()->create([
+            'journal_id' => $journal->id,
+            'media_type' => $validated['media_type'],
+            'title' => $validated['title'],
+            'creator' => $validated['creator'] ?? null,
+            'consumed_at' => $validated['consumed_at'] ?? now()->toDateString(),
+            'completion_status' => $validated['completion_status'] ?? 'completed',
+            'rating' => $validated['rating'] ?? null,
+            'notes' => $validated['notes'] ?? null,
+            'topics' => $validated['topics'] ?? null,
+            'interests' => $validated['interests'] ?? null,
+            'related_people' => $validated['related_people'] ?? null,
+        ]);
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['media_item' => $item], 201);
+    }
+
+    public function finance(Request $request, FinanceIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        if (!$journal->allow_finance_in_external_ai) {
+            return response()->json([
+                'error' => 'Financial domain access for external AI integrations is disabled on this journal. Enable allow_finance_in_external_ai in LLM settings to grant consent.',
+            ], 403);
+        }
+
+        $from = is_string($request->query('from')) ? $request->query('from') : null;
+        $to = is_string($request->query('to')) ? $request->query('to') : null;
+
+        return response()->json($service->analyze($journal, $from, $to));
+    }
+
+    public function memories(Request $request, PersonalAiMemoryService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = is_string($request->query('q')) ? $request->query('q') : '';
+        $items = $service->retrieve($journal, $query, [
+            'domain' => is_string($request->query('domain')) ? $request->query('domain') : null,
+            'memory_type' => is_string($request->query('memory_type')) ? $request->query('memory_type') : null,
+            'entity' => is_string($request->query('entity')) ? $request->query('entity') : null,
+            'from' => is_string($request->query('from')) ? $request->query('from') : null,
+            'to' => is_string($request->query('to')) ? $request->query('to') : null,
+        ], min(50, max(1, (int) $request->query('limit', 15))));
+
+        return response()->json(['memories' => $items]);
+    }
+
+    public function insights(Request $request, LifeInsightsEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        if (LifeInsight::query()->where('journal_id', $journal->id)->count() === 0 || $request->boolean('refresh')) {
+            $engine->generateAndPersist($journal);
+        }
+
+        $insights = LifeInsight::query()
+            ->where('journal_id', $journal->id)
+            ->orderByDesc('generated_at')
+            ->limit(30)
+            ->get();
+
+        return response()->json(['insights' => $insights]);
+    }
+
+    public function simulate(Request $request, LifeSimulationService $simulator): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $validated = $request->validate([
+            'scenario_type' => ['required', 'string', 'in:' . implode(',', LifeSimulationService::SCENARIO_TYPES)],
+            'parameters' => ['nullable', 'array'],
+        ]);
+
+        return response()->json([
+            'simulation' => $simulator->simulate($journal, $validated['scenario_type'], $validated['parameters'] ?? []),
+        ]);
+    }
+}

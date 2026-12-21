@@ -1,0 +1,311 @@
+openapi: 3.1.0
+info:
+  title: JournalOS Android Mobile Agent API
+  version: "1.0.0"
+  description: >
+    Versioned server-side integration contract for the independent JournalOS Android Mobile Agent.
+    Supports per-device Sanctum registration and instant single-device revocation, collector capability discovery,
+    offline-first idempotent single & partial-accept batch evidence ingestion (`mobile-evidence-v1`),
+    direct and resumable multi-chunk media uploads with SHA-256 verification, server synchronization checkpoints,
+    and device diagnostics.
+servers:
+  - url: /api/mobile-agent/v1
+    description: Relative Mobile Agent v1 Base Path
+components:
+  securitySchemes:
+    DeviceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum-Mobile-Agent-Token
+      description: Device-scoped Laravel Sanctum token carrying the `mobile-agent` ability.
+    UserBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum-User-Token
+      description: User-scoped Laravel Sanctum API token.
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples: [UNAUTHENTICATED, DEVICE_REVOKED, INVALID_TOKEN_SCOPE, COLLECTOR_DISABLED, CHECKSUM_MISMATCH]
+            message:
+              type: string
+            missing_chunks:
+              type: array
+              items: { type: integer }
+    CompatibilityMeta:
+      type: object
+      required: [api_namespace, api_version, current_schema_version, supported_schema_versions, max_batch_size]
+      properties:
+        api_namespace: { type: string, const: "/api/mobile-agent/v1" }
+        api_version: { type: string, example: "1.0" }
+        current_schema_version: { type: string, example: "1.0" }
+        supported_schema_versions:
+          type: array
+          items: { type: string }
+        min_supported_android_sdk: { type: integer, example: 29 }
+        max_batch_size: { type: integer, example: 500 }
+        max_media_chunk_bytes: { type: integer, example: 5242880 }
+        max_media_total_bytes: { type: integer, example: 104857600 }
+        deprecation_policy: { type: string }
+    MobileDevice:
+      type: object
+      required: [id, journal_id, device_uid, name, platform, status, ai_processing_consent, registered_at]
+      properties:
+        id: { type: integer }
+        journal_id: { type: integer }
+        device_uid: { type: string }
+        name: { type: string }
+        platform: { type: string, enum: [android] }
+        os_version: { type: [string, "null"] }
+        app_version: { type: [string, "null"] }
+        status: { type: string, enum: [active, paused, revoked] }
+        granted_capabilities:
+          type: array
+          items: { type: string }
+        configured_collectors:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              enabled: { type: boolean }
+              updated_at: { type: string, format: date-time }
+        sync_config: { type: object }
+        ai_processing_consent: { type: boolean }
+        retention_days: { type: [integer, "null"] }
+        registered_at: { type: string, format: date-time }
+        last_synced_at: { type: [string, "null"], format: date-time }
+        last_activity_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    MobileEvidenceRecord:
+      $ref: "../schemas/mobile-evidence-v1.json"
+paths:
+  /meta:
+    get:
+      summary: Retrieve API and schema version compatibility rules
+      responses:
+        "200":
+          description: Compatibility metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CompatibilityMeta" }
+  /collectors:
+    get:
+      summary: Retrieve the server-side registry of supported Android collectors and permissions
+      responses:
+        "200":
+          description: Collector capability definitions
+  /devices/register:
+    post:
+      summary: Register or re-bind an Android device and issue a device-scoped Sanctum token
+      security:
+        - UserBearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_uid, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                journal_id: { type: integer }
+                device_uid: { type: string, minLength: 4, maxLength: 128 }
+                name: { type: string, maxLength: 160 }
+                platform: { type: string, enum: [android], default: android }
+                os_version: { type: string }
+                app_version: { type: string }
+                granted_capabilities: { type: array, items: { type: string } }
+                requested_collectors: { type: array, items: { type: string } }
+                ai_processing_consent: { type: boolean, default: true }
+      responses:
+        "201":
+          description: Device registered and dedicated token issued
+        "401":
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /devices:
+    get:
+      summary: List all mobile devices owned by the authenticated user
+      security: [{ UserBearerAuth: [] }]
+      responses:
+        "200": { description: Device list }
+  /devices/{device}:
+    delete:
+      summary: Revoke a specific device by ID without affecting other devices
+      security: [{ UserBearerAuth: [] }]
+      parameters:
+        - in: path
+          name: device
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Device revoked }
+  /device:
+    get:
+      summary: Retrieve current device configuration, collector states, and compatibility info
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Current device profile }
+        "401": { description: Unauthenticated or revoked token }
+        "403": { description: Device revoked }
+    put:
+      summary: Update device metadata, OS/app version, capabilities, or collector toggles
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Updated device profile }
+  /device/rotate-token:
+    post:
+      summary: Atomically rotate the current device Bearer token
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: New device Bearer token }
+  /device/revoke:
+    post:
+      summary: Immediately self-revoke the current device credential
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Revoked confirmation }
+  /device/evidence:
+    delete:
+      summary: Purge mobile evidence collected by this device and invalidate derived assertions
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Purge summary }
+  /evidence:
+    post:
+      summary: Submit a single mobile-evidence-v1 record idempotently
+      security: [{ DeviceBearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MobileEvidenceRecord" }
+      responses:
+        "201": { description: Evidence accepted and projected }
+        "200": { description: Duplicate evidence acknowledged idempotently }
+        "422": { description: Validation error }
+    get:
+      summary: Paginated inspection of submitted evidence records and processing status
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: query, name: collector_id, schema: { type: string } }
+        - { in: query, name: processing_status, schema: { type: string } }
+        - { in: query, name: event_id, schema: { type: string } }
+        - { in: query, name: per_page, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Paginated evidence items }
+  /sync/batches:
+    post:
+      summary: Submit an offline-first incremental batch (up to 500 items) with partial acceptance
+      security: [{ DeviceBearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_uid, records]
+              properties:
+                batch_uid: { type: string, minLength: 4, maxLength: 128 }
+                schema_version: { type: string, default: "1.0" }
+                checkpoint_collector_id: { type: string }
+                checkpoint_cursor: { type: string }
+                records:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { $ref: "#/components/schemas/MobileEvidenceRecord" }
+      responses:
+        "201": { description: Batch processed (status processed, partial, or rejected) }
+        "200": { description: Idempotent batch_uid replay }
+  /sync/batches/{batchUid}:
+    get:
+      summary: Retrieve batch processing outcome, accepted IDs, duplicates, and rejected errors
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: path, name: batchUid, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Batch status }
+  /sync/config:
+    get:
+      summary: Retrieve server-recommended sync intervals, batch sizes, and enabled collectors
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Sync configuration }
+  /sync/checkpoints:
+    get:
+      summary: Retrieve server-side collector cursors and incomplete resumable media uploads
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Checkpoints and resumable uploads }
+  /sync/checkpoints/{collectorId}:
+    put:
+      summary: Commit an explicit collector synchronization checkpoint cursor
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: path, name: collectorId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Checkpoint saved }
+  /media/upload:
+    post:
+      summary: Direct single-shot multipart upload for photos, videos, documents, or audio
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "201": { description: Media stored and linked to JournalAttachment + SourceRecord }
+  /media/initiate:
+    post:
+      summary: Initiate a resumable chunked media upload session
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "201": { description: Upload session initialized }
+  /media/{uploadUid}/chunk:
+    post:
+      summary: Upload an individual media chunk (0..chunk_count-1)
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: path, name: uploadUid, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Chunk stored and missing_chunks returned }
+  /media/{uploadUid}:
+    get:
+      summary: Inspect chunk upload status to resume interrupted transfers
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: path, name: uploadUid, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Current received_chunks and missing_chunks }
+  /media/{uploadUid}/complete:
+    post:
+      summary: Assemble chunks, verify SHA-256 hash, and finalize JournalAttachment
+      security: [{ DeviceBearerAuth: [] }]
+      parameters:
+        - { in: path, name: uploadUid, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Completed media upload }
+        "422": { description: Incomplete chunks or SHA-256 mismatch }
+  /diagnostics:
+    post:
+      summary: Report collector status, permission changes, sync failures, or app errors
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "201": { description: Diagnostic logged }
+    get:
+      summary: Retrieve server-side device diagnostics and ingestion telemetry
+      security: [{ DeviceBearerAuth: [] }]
+      responses:
+        "200": { description: Diagnostics summary }

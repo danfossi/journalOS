@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://journalos.local/schemas/mobile-evidence-v1.json",
+  "title": "JournalOS Universal Mobile Evidence Record (v1.0)",
+  "type": "object",
+  "required": [
+    "event_id",
+    "collector_id",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "Stable client-generated idempotency identifier unique per journal."
+    },
+    "schema_version": {
+      "type": "string",
+      "enum": ["1.0", "mobile-evidence-v1"],
+      "default": "1.0"
+    },
+    "device_id": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Optional client device_uid echo for diagnostics."
+    },
+    "collector_id": {
+      "type": "string",
+      "enum": [
+        "health_connect",
+        "gps_location",
+        "activity_recognition",
+        "whatsapp_communications",
+        "sms_messages",
+        "call_logs",
+        "messaging_notifications",
+        "app_usage",
+        "personal_media",
+        "calendar_events",
+        "financial_notifications"
+      ]
+    },
+    "source_type": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "source_id": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "acquisition_method": {
+      "type": "string",
+      "maxLength": 64,
+      "examples": [
+        "health_connect_api",
+        "fused_location_provider",
+        "notification_listener",
+        "user_chat_export",
+        "telephony_provider",
+        "call_log_provider",
+        "usage_stats_manager",
+        "media_store",
+        "calendar_contract_provider"
+      ]
+    },
+    "completeness_level": {
+      "type": "string",
+      "enum": ["complete", "partial_notification", "summary", "sampled"],
+      "default": "complete"
+    },
+    "source_timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp when the real-world event or observation occurred."
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp when the Android device captured the observation."
+    },
+    "extracted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timezone": {
+      "type": "string",
+      "examples": ["Europe/Rome", "UTC"]
+    },
+    "payload": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Collector-specific structured observation payload."
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "extraction_method": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "evidence_reference": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "inference_level": {
+      "type": "string",
+      "enum": ["observed", "extracted", "inferred", "calculated"],
+      "default": "observed"
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": ["unverified", "verified", "rejected"],
+      "default": "unverified"
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Optional lowercase SHA-256 hash of canonical payload for cross-ID deduplication."
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "upload_uid": { "type": "string" },
+          "sha256": { "type": "string" },
+          "mime_type": { "type": "string" }
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" },
+          "target": { "type": "string" }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

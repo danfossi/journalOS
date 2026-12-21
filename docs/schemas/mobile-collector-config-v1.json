@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://journalos.local/schemas/mobile-collector-config-v1.json",
+  "title": "JournalOS Mobile Collector Configuration Schema (v1.0)",
+  "type": "object",
+  "required": ["configured_collectors", "sync_config"],
+  "properties": {
+    "configured_collectors": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "health_connect",
+          "gps_location",
+          "activity_recognition",
+          "whatsapp_communications",
+          "sms_messages",
+          "call_logs",
+          "messaging_notifications",
+          "app_usage",
+          "personal_media",
+          "calendar_events",
+          "financial_notifications"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["enabled"],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "sync_config": {
+      "type": "object",
+      "properties": {
+        "sync_interval_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "default": 15 },
+        "wifi_only_media": { "type": "boolean", "default": true },
+        "max_batch_size": { "type": "integer", "minimum": 1, "maximum": 500, "default": 250 },
+        "retry_backoff_seconds": {
+          "type": "array",
+          "items": { "type": "integer" }
+        }
+      }
+    },
+    "ai_processing_consent": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "additionalProperties": false
+}

@@ -7,6 +7,52 @@
  * @var array{type: string, as_of: string, q: string, focus: string} $filters
  * @var array<int, string> $nodeTypes
  */
+
+$preparedNodes = array_map(static function (array $node) use ($journal): array {
+    $type = (string) ($node['type'] ?? 'entity');
+    $degree = (int) ($node['degree'] ?? 1);
+    $fill = match ($type) {
+        'person' => '#38bdf8',
+        'place' => '#34d399',
+        'event' => '#f59e0b',
+        'decision' => '#f43f5e',
+        'goal' => '#a78bfa',
+        'project' => '#fb923c',
+        'interest' => '#2dd4bf',
+        'media' => '#e879f9',
+        default => '#94a3b8',
+    };
+
+    return [
+        'key' => (string) $node['key'],
+        'type' => $type,
+        'label' => (string) $node['label'],
+        'short_label' => \Illuminate\Support\Str::limit((string) $node['label'], 22),
+        'degree' => $degree,
+        'r' => min(18, 6 + $degree),
+        'fill' => $fill,
+        'x' => (float) ($node['x'] ?? 450.0),
+        'y' => (float) ($node['y'] ?? 280.0),
+        'default_x' => (float) ($node['x'] ?? 450.0),
+        'default_y' => (float) ($node['y'] ?? 280.0),
+        'focus_url' => route('journal.graph.index', ['slug' => $journal->slug, 'focus' => $node['key']]),
+    ];
+}, $snapshot['nodes']);
+
+$preparedEdges = array_map(static function (array $edge): array {
+    return [
+        'id' => (int) $edge['id'],
+        'source' => (string) $edge['source'],
+        'target' => (string) $edge['target'],
+        'source_label' => (string) $edge['source_label'],
+        'target_label' => (string) $edge['target_label'],
+        'relation_type' => (string) $edge['relation_type'],
+        'weight' => (float) ($edge['weight'] ?? 1.0),
+        'stroke_width' => min(3.5, 1.0 + (((float) ($edge['weight'] ?? 1.0)) * 0.25)),
+        'is_confirmed' => (bool) ($edge['is_confirmed'] ?? false),
+        'verification_status' => (string) ($edge['verification_status'] ?? 'unverified'),
+    ];
+}, $snapshot['edges']);
 ?>
 
 <x-app-layout :journal="$journal">
@@ -62,55 +108,273 @@
       </div>
     </form>
 
-    <!-- SVG Interactive Graph Canvas -->
-    <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+    <!-- SVG Interactive Graph Canvas (Zoom, Pan & Draggable Independent Nodes) -->
+    <div
+      class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900"
+      x-data="{
+        storageKey: 'journalos_kg_pos_{{ $journal->id }}',
+        nodes: {{ Js::from($preparedNodes) }},
+        edges: {{ Js::from($preparedEdges) }},
+        nodeMap: {},
+        scale: 1,
+        panX: 0,
+        panY: 0,
+        isPanning: false,
+        panStartX: 0,
+        panStartY: 0,
+        draggingKey: null,
+        dragStartClientX: 0,
+        dragStartClientY: 0,
+        dragNodeOriginX: 0,
+        dragNodeOriginY: 0,
+        dragMoved: false,
+        selectedNode: null,
+        hoveredKey: null,
+
+        init() {
+          this.rebuildMap();
+          try {
+            const saved = JSON.parse(localStorage.getItem(this.storageKey) || '{}');
+            for (const n of this.nodes) {
+              if (saved[n.key] && typeof saved[n.key].x === 'number' && typeof saved[n.key].y === 'number') {
+                n.x = saved[n.key].x;
+                n.y = saved[n.key].y;
+              }
+            }
+          } catch (e) {}
+        },
+
+        rebuildMap() {
+          this.nodeMap = {};
+          for (const n of this.nodes) {
+            this.nodeMap[n.key] = n;
+          }
+        },
+
+        savePositions() {
+          try {
+            const saved = JSON.parse(localStorage.getItem(this.storageKey) || '{}');
+            for (const n of this.nodes) {
+              saved[n.key] = { x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10 };
+            }
+            localStorage.setItem(this.storageKey, JSON.stringify(saved));
+          } catch (e) {}
+        },
+
+        nodeX(key) {
+          return this.nodeMap[key] ? this.nodeMap[key].x : 450;
+        },
+
+        nodeY(key) {
+          return this.nodeMap[key] ? this.nodeMap[key].y : 280;
+        },
+
+        isEdgeHighlighted(edge) {
+          const active = this.hoveredKey || (this.selectedNode ? this.selectedNode.key : null);
+          return active && (edge.source === active || edge.target === active);
+        },
+
+        svgUnitsPerPixel() {
+          const svg = this.$refs.graphSvg;
+          if (!svg) return { rx: 1, ry: 1 };
+          const rect = svg.getBoundingClientRect();
+          return {
+            rx: 900 / Math.max(1, rect.width),
+            ry: 560 / Math.max(1, rect.height),
+          };
+        },
+
+        zoomBy(factor, pivotSvgX = 450, pivotSvgY = 280) {
+          const nextScale = Math.min(4.5, Math.max(0.3, Math.round(this.scale * factor * 100) / 100));
+          const ratio = nextScale / this.scale;
+          this.panX = pivotSvgX - (pivotSvgX - this.panX) * ratio;
+          this.panY = pivotSvgY - (pivotSvgY - this.panY) * ratio;
+          this.scale = nextScale;
+        },
+
+        onWheel(e) {
+          const svg = this.$refs.graphSvg;
+          if (!svg) return;
+          const rect = svg.getBoundingClientRect();
+          const pivotX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 900;
+          const pivotY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 560;
+          const factor = e.deltaY < 0 ? 1.14 : 0.88;
+          this.zoomBy(factor, pivotX, pivotY);
+        },
+
+        startPan(e) {
+          if (this.draggingKey) return;
+          this.isPanning = true;
+          this.panStartX = e.clientX;
+          this.panStartY = e.clientY;
+        },
+
+        startNodeDrag(e, node) {
+          this.draggingKey = node.key;
+          this.dragStartClientX = e.clientX;
+          this.dragStartClientY = e.clientY;
+          this.dragNodeOriginX = node.x;
+          this.dragNodeOriginY = node.y;
+          this.dragMoved = false;
+        },
+
+        onPointerMove(e) {
+          const { rx, ry } = this.svgUnitsPerPixel();
+          if (this.draggingKey && this.nodeMap[this.draggingKey]) {
+            const dxPx = e.clientX - this.dragStartClientX;
+            const dyPx = e.clientY - this.dragStartClientY;
+            if (Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) {
+              this.dragMoved = true;
+            }
+            const target = this.nodeMap[this.draggingKey];
+            target.x = this.dragNodeOriginX + (dxPx * rx) / this.scale;
+            target.y = this.dragNodeOriginY + (dyPx * ry) / this.scale;
+            return;
+          }
+          if (this.isPanning) {
+            const dx = (e.clientX - this.panStartX) * rx;
+            const dy = (e.clientY - this.panStartY) * ry;
+            this.panX += dx;
+            this.panY += dy;
+            this.panStartX = e.clientX;
+            this.panStartY = e.clientY;
+          }
+        },
+
+        endInteraction(node = null) {
+          if (this.draggingKey) {
+            const wasMoved = this.dragMoved;
+            const draggedNode = this.nodeMap[this.draggingKey] || node;
+            this.draggingKey = null;
+            if (wasMoved) {
+              this.savePositions();
+            } else if (draggedNode) {
+              this.selectedNode = draggedNode;
+            }
+          }
+          this.isPanning = false;
+        },
+
+        resetView() {
+          this.scale = 1;
+          this.panX = 0;
+          this.panY = 0;
+        },
+
+        resetNodePositions() {
+          for (const n of this.nodes) {
+            n.x = n.default_x;
+            n.y = n.default_y;
+          }
+          try { localStorage.removeItem(this.storageKey); } catch (e) {}
+          this.resetView();
+        }
+      }"
+    >
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
-        <span>
+        <div>
           <strong>{{ $snapshot['stats']['nodes_count'] }}</strong> {{ __('nodes') }} &middot;
           <strong>{{ $snapshot['stats']['edges_count'] }}</strong> {{ __('relationships') }}
-          ({{ $snapshot['stats']['confirmed_edges'] }} {{ __('explicitly confirmed [solid line], others observed/inferred [dashed]') }})
-        </span>
+          <span class="hidden sm:inline">({{ $snapshot['stats']['confirmed_edges'] }} {{ __('confirmed [solid], others observed/inferred [dashed]') }})</span>
+          <span class="ml-2 text-[11px] text-indigo-600 dark:text-indigo-400">&bull; {{ __('Scroll to zoom, drag background to pan, drag any dot to move independently') }}</span>
+        </div>
+
+        @if ($snapshot['nodes'] !== [])
+          <div class="flex items-center gap-1.5">
+            <button type="button" @click="zoomBy(0.82)" class="cursor-pointer rounded border border-gray-200 bg-gray-50 px-2.5 py-1 font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200" title="{{ __('Zoom out') }}">&minus;</button>
+            <span class="min-w-12 text-center font-mono text-[11px] font-semibold text-gray-700 dark:text-gray-300" x-text="Math.round(scale * 100) + '%'">100%</span>
+            <button type="button" @click="zoomBy(1.22)" class="cursor-pointer rounded border border-gray-200 bg-gray-50 px-2.5 py-1 font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200" title="{{ __('Zoom in') }}">+</button>
+            <button type="button" @click="resetView()" class="cursor-pointer rounded border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">{{ __('Reset Zoom') }}</button>
+            <button type="button" @click="resetNodePositions()" class="cursor-pointer rounded border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">{{ __('Reset Dots') }}</button>
+          </div>
+        @endif
       </div>
 
       @if ($snapshot['nodes'] !== [])
-        <div class="overflow-x-auto rounded-lg border border-gray-100 bg-slate-950 p-2 dark:border-gray-800">
-          <svg viewBox="0 0 900 560" class="h-[460px] w-full min-w-[680px]">
-            @foreach ($snapshot['edges'] as $edge)
-              <line
-                x1="{{ $edge['x1'] }}" y1="{{ $edge['y1'] }}"
-                x2="{{ $edge['x2'] }}" y2="{{ $edge['y2'] }}"
-                stroke="{{ $edge['is_confirmed'] ? '#6366f1' : '#475569' }}"
-                stroke-width="{{ min(3.5, 1 + ($edge['weight'] * 0.25)) }}"
-                @if (!$edge['is_confirmed']) stroke-dasharray="4 3" @endif
-                opacity="0.7"
-              >
-                <title>{{ $edge['source_label'] }} —[{{ $edge['relation_type'] }}]→ {{ $edge['target_label'] }} ({{ $edge['verification_status'] }})</title>
-              </line>
-            @endforeach
+        <div class="relative overflow-hidden rounded-lg border border-gray-100 bg-slate-950 select-none dark:border-gray-800">
+          <svg
+            x-ref="graphSvg"
+            viewBox="0 0 900 560"
+            class="h-[500px] w-full touch-none"
+            :class="draggingKey ? 'cursor-grabbing' : (isPanning ? 'cursor-grabbing' : 'cursor-grab')"
+            @wheel.prevent="onWheel($event)"
+            @pointerdown="startPan($event)"
+            @pointermove="onPointerMove($event)"
+            @pointerup="endInteraction()"
+            @pointerleave="endInteraction()"
+          >
+            <g :transform="`translate(${panX}, ${panY}) scale(${scale})`">
+              <template x-for="edge in edges" :key="edge.id">
+                <line
+                  :x1="nodeX(edge.source)"
+                  :y1="nodeY(edge.source)"
+                  :x2="nodeX(edge.target)"
+                  :y2="nodeY(edge.target)"
+                  :stroke="isEdgeHighlighted(edge) ? '#38bdf8' : (edge.is_confirmed ? '#6366f1' : '#475569')"
+                  :stroke-width="isEdgeHighlighted(edge) ? edge.stroke_width + 1.2 : edge.stroke_width"
+                  :stroke-dasharray="edge.is_confirmed ? null : '4 3'"
+                  :opacity="isEdgeHighlighted(edge) ? 0.98 : 0.68"
+                >
+                  <title x-text="`${edge.source_label} —[${edge.relation_type}]→ ${edge.target_label} (${edge.verification_status})`"></title>
+                </line>
+              </template>
 
-            @foreach ($snapshot['nodes'] as $node)
-              @php
-                $fill = match ($node['type']) {
-                  'person' => '#38bdf8',
-                  'place' => '#34d399',
-                  'event' => '#f59e0b',
-                  'decision' => '#f43f5e',
-                  'goal' => '#a78bfa',
-                  'project' => '#fb923c',
-                  default => '#94a3b8',
-                };
-              @endphp
-              <a href="{{ route('journal.graph.index', ['slug' => $journal->slug, 'focus' => $node['key']]) }}">
-                <g class="cursor-pointer">
-                  <circle cx="{{ $node['x'] }}" cy="{{ $node['y'] }}" r="{{ min(16, 6 + $node['degree']) }}" fill="{{ $fill }}" stroke="#0f172a" stroke-width="2" />
-                  <text x="{{ $node['x'] }}" y="{{ $node['y'] + min(16, 6 + $node['degree']) + 12 }}" text-anchor="middle" fill="#e2e8f0" font-size="10">
-                    {{ \Illuminate\Support\Str::limit($node['label'], 20) }}
-                  </text>
-                  <title>{{ ucfirst($node['type']) }}: {{ $node['label'] }} ({{ $node['degree'] }} links)</title>
+              <template x-for="node in nodes" :key="node.key">
+                <g
+                  class="cursor-pointer"
+                  @pointerdown.stop="startNodeDrag($event, node)"
+                  @pointerup.stop="endInteraction(node)"
+                  @mouseenter="hoveredKey = node.key"
+                  @mouseleave="if (hoveredKey === node.key) hoveredKey = null"
+                  @dblclick.stop="window.location.href = node.focus_url"
+                >
+                  <circle
+                    :cx="node.x"
+                    :cy="node.y"
+                    :r="(selectedNode && selectedNode.key === node.key) ? node.r + 3 : node.r"
+                    :fill="node.fill"
+                    :stroke="(selectedNode && selectedNode.key === node.key) ? '#ffffff' : '#0f172a'"
+                    :stroke-width="(selectedNode && selectedNode.key === node.key) ? 3 : 2"
+                  />
+                  <text
+                    :x="node.x"
+                    :y="node.y + node.r + 12"
+                    text-anchor="middle"
+                    fill="#e2e8f0"
+                    font-size="10"
+                    class="pointer-events-none font-medium"
+                    x-text="node.short_label"
+                  ></text>
+                  <title x-text="`${node.type.toUpperCase()}: ${node.label} (${node.degree} links — drag to move, click to inspect, double-click to traverse)`"></title>
                 </g>
-              </a>
-            @endforeach
+              </template>
+            </g>
           </svg>
+
+          <!-- Legend overlay -->
+          <div class="pointer-events-none absolute bottom-2.5 left-3 flex flex-wrap items-center gap-2.5 rounded-md bg-slate-900/85 px-2.5 py-1 text-[10px] text-slate-300 ring-1 ring-slate-800">
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-sky-400"></span>{{ __('Person') }}</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-emerald-400"></span>{{ __('Place') }}</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-amber-400"></span>{{ __('Event') }}</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-rose-400"></span>{{ __('Decision') }}</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-violet-400"></span>{{ __('Goal') }}</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-teal-400"></span>{{ __('Context/Tag') }}</span>
+          </div>
+        </div>
+
+        <!-- Selected Node Inspector -->
+        <div x-cloak x-show="selectedNode" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs dark:border-sky-900 dark:bg-sky-950/40">
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-sky-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-950 dark:bg-sky-900 dark:text-sky-100" x-text="selectedNode?.type"></span>
+            <strong class="text-gray-900 dark:text-gray-100" x-text="selectedNode?.label"></strong>
+            <span class="text-gray-500 dark:text-gray-400" x-text="`(${selectedNode?.degree || 0} {{ __('connections') }})`"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <a :href="selectedNode?.focus_url || '#'" class="rounded-md bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-500">
+              {{ __('Traverse 2-Hop Neighborhood') }}
+            </a>
+            <button type="button" @click="selectedNode = null" class="cursor-pointer rounded-md border border-gray-300 px-2 py-1 text-gray-600 hover:bg-white dark:border-gray-700 dark:text-gray-300">&times;</button>
+          </div>
         </div>
       @else
         <p class="py-8 text-center text-sm text-gray-500">{{ __('No graph relationships yet. Add journal entries, people, events, or manual relationships below.') }}</p>

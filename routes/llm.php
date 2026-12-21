@@ -39,6 +39,16 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
         ->whereNumber(['report', 'version'])
         ->name('llm.journal.reports.versions.show');
 
+    // PLIS endpoints (Knowledge Graph, Life Impacts, Decisions, Media, Finance, AI Memory, Insights, Simulation)
+    Route::get('llm/{accessKey}/graph', [Llm\JournalPlisController::class, 'graph'])->name('llm.journal.graph');
+    Route::get('llm/{accessKey}/impacts', [Llm\JournalPlisController::class, 'impacts'])->name('llm.journal.impacts');
+    Route::get('llm/{accessKey}/decisions', [Llm\JournalPlisController::class, 'decisions'])->name('llm.journal.decisions.index');
+    Route::get('llm/{accessKey}/media', [Llm\JournalPlisController::class, 'media'])->name('llm.journal.media.index');
+    Route::get('llm/{accessKey}/finance', [Llm\JournalPlisController::class, 'finance'])->name('llm.journal.finance');
+    Route::get('llm/{accessKey}/memories', [Llm\JournalPlisController::class, 'memories'])->name('llm.journal.memories');
+    Route::get('llm/{accessKey}/insights', [Llm\JournalPlisController::class, 'insights'])->name('llm.journal.insights');
+    Route::post('llm/{accessKey}/simulate', [Llm\JournalPlisController::class, 'simulate'])->name('llm.journal.simulate');
+
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
 
@@ -93,6 +103,16 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
     Route::delete('llm/{accessKey}/reports/{report}', [Llm\JournalReportController::class, 'destroy'])
         ->whereNumber('report')
         ->name('llm.journal.reports.destroy');
+
+    Route::post('llm/{accessKey}/graph/edges', [Llm\JournalPlisController::class, 'storeGraphEdge'])
+        ->name('llm.journal.graph.edges.store');
+    Route::post('llm/{accessKey}/decisions', [Llm\JournalPlisController::class, 'storeDecision'])
+        ->name('llm.journal.decisions.store');
+    Route::post('llm/{accessKey}/decisions/{decision}/review', [Llm\JournalPlisController::class, 'reviewDecision'])
+        ->whereNumber('decision')
+        ->name('llm.journal.decisions.review');
+    Route::post('llm/{accessKey}/media', [Llm\JournalPlisController::class, 'storeMedia'])
+        ->name('llm.journal.media.store');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

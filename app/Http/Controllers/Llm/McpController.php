@@ -14,6 +14,7 @@ use App\Actions\Intelligence\RecordDataAssertion;
 use App\Actions\Intelligence\RecordLifeEvent;
 use App\Actions\Intelligence\ResolveSourceRecord;
 use App\Actions\LogJournalLlmAccess;
+use App\Actions\Reports\DestroyHistoricalReport;
 use App\Actions\Reports\GenerateHistoricalReport;
 use App\Actions\SearchJournalEntries;
 use App\Actions\Tracking\LogDigitalActivity;
@@ -27,12 +28,22 @@ use App\Enums\LlmAccessAction;
 use App\Helpers\LlmModuleSchema;
 use App\Http\Controllers\Controller;
 use App\Models\DataAssertion;
+use App\Models\Decision;
 use App\Models\Goal;
 use App\Models\HistoricalReport;
 use App\Models\Journal;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
 use App\Models\LifeEvent;
+use App\Models\LifeInsight;
+use App\Models\MediaItem;
+use App\Services\Intelligence\DecisionIntelligenceService;
+use App\Services\Intelligence\FinanceIntelligenceService;
+use App\Services\Intelligence\KnowledgeGraphService;
+use App\Services\Intelligence\LifeInsightsEngine;
+use App\Services\Intelligence\LifeSimulationService;
+use App\Services\Intelligence\MediaIntelligenceService;
+use App\Services\Intelligence\PersonalAiMemoryService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -70,6 +81,9 @@ final class McpController extends Controller
         'log_digital_activity',
         'manage_goal',
         'generate_report',
+        'delete_report',
+        'record_decision',
+        'record_media',
     ];
 
     private const array ALL_TOOLS = [
@@ -85,6 +99,14 @@ final class McpController extends Controller
         'get_goals',
         'ask_life_intelligence',
         'list_reports',
+        'get_knowledge_graph',
+        'get_life_impacts',
+        'get_decisions',
+        'get_media',
+        'get_finance_summary',
+        'search_ai_memory',
+        'get_life_insights',
+        'run_life_simulation',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -101,6 +123,9 @@ final class McpController extends Controller
         'log_digital_activity',
         'manage_goal',
         'generate_report',
+        'delete_report',
+        'record_decision',
+        'record_media',
     ];
 
     public function handle(Request $request): Response|JsonResponse
@@ -220,6 +245,14 @@ final class McpController extends Controller
                 'get_goals' => $this->callGetGoals($request, $journal, $arguments),
                 'ask_life_intelligence' => $this->callAskLifeIntelligence($request, $journal, $arguments),
                 'list_reports' => $this->callListReports($request, $journal),
+                'get_knowledge_graph' => $this->callGetKnowledgeGraph($request, $journal, $arguments),
+                'get_life_impacts' => $this->callGetLifeImpacts($request, $journal, $arguments),
+                'get_decisions' => $this->callGetDecisions($request, $journal),
+                'get_media' => $this->callGetMedia($request, $journal, $arguments),
+                'get_finance_summary' => $this->callGetFinanceSummary($request, $journal, $arguments),
+                'search_ai_memory' => $this->callSearchAiMemory($request, $journal, $arguments),
+                'get_life_insights' => $this->callGetLifeInsights($request, $journal, $arguments),
+                'run_life_simulation' => $this->callRunLifeSimulation($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -236,6 +269,9 @@ final class McpController extends Controller
                 'log_digital_activity' => $this->callLogDigitalActivity($request, $journal, $arguments),
                 'manage_goal' => $this->callManageGoal($request, $journal, $arguments),
                 'generate_report' => $this->callGenerateReport($request, $journal, $arguments),
+                'delete_report' => $this->callDeleteReport($request, $journal, $arguments),
+                'record_decision' => $this->callRecordDecision($request, $journal, $arguments),
+                'record_media' => $this->callRecordMedia($request, $journal, $arguments),
             };
         } catch (ValidationException $e) {
             return $this->toolError($id, $this->formatValidationErrors($e), $protocolVersion);
@@ -622,6 +658,189 @@ final class McpController extends Controller
             'report' => $report->fresh()?->toArray(),
             'version' => $version->toArray(),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetKnowledgeGraph(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_knowledge_graph', null, null, null, LlmAccessAction::READ)->execute();
+
+        $service = app(KnowledgeGraphService::class);
+        $snapshot = $service->getGraphSnapshot(
+            journal: $journal,
+            nodeType: is_string($arguments['node_type'] ?? null) ? $arguments['node_type'] : null,
+            asOfDate: is_string($arguments['as_of'] ?? null) ? $arguments['as_of'] : null,
+            search: is_string($arguments['q'] ?? null) ? $arguments['q'] : null,
+            limit: $this->optionalInt($arguments, 'limit') ?? 140,
+        );
+
+        $traversal = null;
+        if (is_string($arguments['focus_node'] ?? null) && $arguments['focus_node'] !== '') {
+            $traversal = $service->traverse($journal, $arguments['focus_node'], 2);
+        }
+
+        return (string) json_encode(['graph' => $snapshot, 'traversal' => $traversal], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetLifeImpacts(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_life_impacts', null, null, null, LlmAccessAction::READ)->execute();
+
+        $minSamples = $this->optionalInt($arguments, 'min_samples') ?? 3;
+        $impacts = app(KnowledgeGraphService::class)->analyzeLifeImpacts($journal, max(1, $minSamples));
+
+        return (string) json_encode($impacts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetDecisions(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_decisions', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode(app(DecisionIntelligenceService::class)->retrospectiveSummary($journal), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetMedia(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_media', null, null, null, LlmAccessAction::READ)->execute();
+
+        $type = is_string($arguments['media_type'] ?? null) ? $arguments['media_type'] : null;
+
+        return (string) json_encode(app(MediaIntelligenceService::class)->analyze($journal, $type), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetFinanceSummary(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_finance_summary', null, null, null, LlmAccessAction::READ)->execute();
+
+        if (!$journal->allow_finance_in_external_ai) {
+            throw new AuthorizationException('Financial data access for external AI integrations is disabled on this journal (allow_finance_in_external_ai = false).');
+        }
+
+        $from = is_string($arguments['from'] ?? null) ? $arguments['from'] : null;
+        $to = is_string($arguments['to'] ?? null) ? $arguments['to'] : null;
+
+        return (string) json_encode(app(FinanceIntelligenceService::class)->analyze($journal, $from, $to), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callSearchAiMemory(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:search_ai_memory', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = is_string($arguments['query'] ?? null) ? $arguments['query'] : '';
+        $items = app(PersonalAiMemoryService::class)->retrieve($journal, $query, [
+            'domain' => is_string($arguments['domain'] ?? null) ? $arguments['domain'] : null,
+            'memory_type' => is_string($arguments['memory_type'] ?? null) ? $arguments['memory_type'] : null,
+            'entity' => is_string($arguments['entity'] ?? null) ? $arguments['entity'] : null,
+            'from' => is_string($arguments['from'] ?? null) ? $arguments['from'] : null,
+            'to' => is_string($arguments['to'] ?? null) ? $arguments['to'] : null,
+        ], $this->optionalInt($arguments, 'limit') ?? 15);
+
+        return (string) json_encode(['memories' => $items], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetLifeInsights(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_life_insights', null, null, null, LlmAccessAction::READ)->execute();
+
+        if (LifeInsight::query()->where('journal_id', $journal->id)->count() === 0 || ($arguments['refresh'] ?? false) === true) {
+            app(LifeInsightsEngine::class)->generateAndPersist($journal);
+        }
+
+        $insights = LifeInsight::query()->where('journal_id', $journal->id)->orderByDesc('generated_at')->limit(30)->get();
+
+        return (string) json_encode(['insights' => $insights->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRunLifeSimulation(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:run_life_simulation', null, null, null, LlmAccessAction::READ)->execute();
+
+        $type = is_string($arguments['scenario_type'] ?? null) ? $arguments['scenario_type'] : 'habit_or_workout_frequency';
+        $params = is_array($arguments['parameters'] ?? null) ? $arguments['parameters'] : [];
+
+        return (string) json_encode(app(LifeSimulationService::class)->simulate($journal, $type, $params), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callDeleteReport(Request $request, Journal $journal, array $arguments): string
+    {
+        $reportId = $this->requireInt($arguments, 'report_id');
+        $record = HistoricalReport::query()->where('journal_id', $journal->id)->findOrFail($reportId);
+
+        new DestroyHistoricalReport($record)->execute();
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:delete_report', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['deleted' => true, 'report_id' => $reportId], JSON_PRETTY_PRINT);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordDecision(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['title'] ?? null) || mb_trim($arguments['title']) === '') {
+            throw ValidationException::withMessages(['title' => 'title is required.']);
+        }
+
+        $decision = app(DecisionIntelligenceService::class)->createDecision($journal, $arguments);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_decision', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['decision' => $decision->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordMedia(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['title'] ?? null) || mb_trim($arguments['title']) === '') {
+            throw ValidationException::withMessages(['title' => 'title is required.']);
+        }
+        $type = is_string($arguments['media_type'] ?? null) && in_array($arguments['media_type'], MediaItem::MEDIA_TYPES, true)
+            ? $arguments['media_type']
+            : 'movie';
+
+        $item = MediaItem::query()->create([
+            'journal_id' => $journal->id,
+            'media_type' => $type,
+            'title' => mb_trim($arguments['title']),
+            'creator' => is_string($arguments['creator'] ?? null) ? $arguments['creator'] : null,
+            'consumed_at' => is_string($arguments['consumed_at'] ?? null) ? $arguments['consumed_at'] : now()->toDateString(),
+            'completion_status' => is_string($arguments['completion_status'] ?? null) && in_array($arguments['completion_status'], MediaItem::COMPLETION_STATUSES, true)
+                ? $arguments['completion_status']
+                : 'completed',
+            'rating' => $this->optionalInt($arguments, 'rating'),
+            'notes' => is_string($arguments['notes'] ?? null) ? $arguments['notes'] : null,
+            'topics' => is_array($arguments['topics'] ?? null) ? $arguments['topics'] : null,
+            'interests' => is_array($arguments['interests'] ?? null) ? $arguments['interests'] : null,
+            'related_people' => is_array($arguments['related_people'] ?? null) ? $arguments['related_people'] : null,
+        ]);
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_media', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['media_item' => $item->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -1462,6 +1681,113 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_knowledge_graph',
+                'description' => 'Query the temporally aware Personal Knowledge Graph (nodes, confirmed vs inferred edges, and optional 2-hop neighborhood traversal).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'node_type' => ['type' => 'string'],
+                        'as_of' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'q' => ['type' => 'string'],
+                        'focus_node' => ['type' => 'string'],
+                        'limit' => ['type' => 'integer'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_life_impacts',
+                'description' => 'Identify people, places, and circumstances consistently associated with positive or negative mood/energy impact compared to personal baseline.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'min_samples' => ['type' => 'integer'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_decisions',
+                'description' => 'List recorded personal/professional decisions, alternatives, expected vs actual outcomes, and due retrospective reviews.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_media',
+                'description' => 'Retrieve cultural & media consumption history (movies, series, books, music, podcasts, videogames, courses) and multi-year interest evolution.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'media_type' => ['type' => 'string', 'enum' => MediaItem::MEDIA_TYPES],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_finance_summary',
+                'description' => 'Retrieve Personal Finance summary (net worth, cash flow, recurring subscriptions, budget adherence) when finance external AI consent is enabled.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'search_ai_memory',
+                'description' => 'Hybrid FTS5 + sparse cosine + entity/temporal search across persistent personal AI memory with explicit evidence tiers.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'query' => ['type' => 'string'],
+                        'domain' => ['type' => 'string'],
+                        'memory_type' => ['type' => 'string'],
+                        'entity' => ['type' => 'string'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'limit' => ['type' => 'integer'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_life_insights',
+                'description' => 'Retrieve traceable persistent Life Insights (patterns, correlations, anomalies, positive/negative impacts, and alternative explanations).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'refresh' => ['type' => 'boolean'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'run_life_simulation',
+                'description' => 'Run a What-If scenario simulation grounded in personal historical baselines with explicit assumptions and uncertainty bands.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'scenario_type' => ['type' => 'string', 'enum' => LifeSimulationService::SCENARIO_TYPES],
+                        'parameters' => ['type' => 'object'],
+                    ],
+                    'required' => ['scenario_type'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -1859,11 +2185,12 @@ final class McpController extends Controller
             ],
             [
                 'name' => 'generate_report',
-                'description' => 'Configure and generate an immutable Complete Historical Life Report (A4 PDF and/or JSON) over any custom date range with all 13 sections.',
+                'description' => 'Configure and generate an immutable Historical Life Report (supports all 12 report types, A4 PDF and/or JSON) over any custom date range.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
                         'title' => ['type' => 'string'],
+                        'report_type' => ['type' => 'string', 'enum' => HistoricalReport::REPORT_TYPES],
                         'period_type' => ['type' => 'string', 'enum' => HistoricalReport::PERIOD_TYPES],
                         'start_date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
                         'end_date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
@@ -1879,6 +2206,65 @@ final class McpController extends Controller
                         'async' => ['type' => 'boolean'],
                     ],
                     'required' => ['start_date', 'end_date'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'delete_report',
+                'description' => 'Delete an obsolete historical report configuration, all its version rows, and stored PDF/JSON files.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'report_id' => ['type' => 'integer'],
+                    ],
+                    'required' => ['report_id'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'record_decision',
+                'description' => 'Record a structured personal or professional decision and automatically schedule 30/90/180-day retrospective reviews.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'title' => ['type' => 'string'],
+                        'decided_at' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'domain' => ['type' => 'string', 'enum' => Decision::DOMAINS],
+                        'context' => ['type' => 'string'],
+                        'problem' => ['type' => 'string'],
+                        'alternatives' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'selected_option' => ['type' => 'string'],
+                        'reasoning' => ['type' => 'string'],
+                        'expected_outcomes' => ['type' => 'string'],
+                        'risks' => ['type' => 'string'],
+                        'related_people' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'related_project' => ['type' => 'string'],
+                    ],
+                    'required' => ['title'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'record_media',
+                'description' => 'Record a cultural/media entry (movie, series, book, audiobook, music, album, podcast, videogame, documentary, course, article).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'media_type' => ['type' => 'string', 'enum' => MediaItem::MEDIA_TYPES],
+                        'title' => ['type' => 'string'],
+                        'creator' => ['type' => 'string'],
+                        'consumed_at' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'completion_status' => ['type' => 'string', 'enum' => MediaItem::COMPLETION_STATUSES],
+                        'rating' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10],
+                        'notes' => ['type' => 'string'],
+                        'topics' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'interests' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'related_people' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    ],
+                    'required' => ['media_type', 'title'],
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],

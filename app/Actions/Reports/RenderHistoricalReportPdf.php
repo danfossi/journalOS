@@ -58,6 +58,7 @@ final readonly class RenderHistoricalReportPdf
             ),
             metadataRows: [
                 'Report ID / Version' => sprintf('#%d — Version %d (Immutable)', $meta['report_id'], $this->versionNumber),
+                'Report Type' => ucwords(str_replace('_', ' ', (string) ($meta['report_type'] ?? 'historical'))),
                 'Reporting Interval' => sprintf('%s to %s (%s)', $meta['start_date'], $meta['end_date'], $meta['period_type']),
                 'Generated At' => (string) $meta['generated_at'],
                 'Dataset Snapshot SHA-256' => mb_substr((string) ($meta['dataset_snapshot_hash'] ?? ''), 0, 32) . '...',
@@ -92,6 +93,8 @@ final readonly class RenderHistoricalReportPdf
                 ['Workout Days / Total Min', sprintf('%d days (%d min)', $totals['workout_days'], $totals['total_workout_minutes']), 'Observed / Calculated'],
                 ['Hobbies Days', (string) $totals['hobbies_days'], 'Observed'],
                 ['Tracked Goals', (string) $totals['goals_count'], 'Observed'],
+                ['Decisions Recorded', (string) ($totals['decisions_count'] ?? 0), 'Observed'],
+                ['Cultural / Media Items', (string) ($totals['media_items_count'] ?? 0), 'Observed'],
                 ['Original Source Records', (string) $totals['sources_count'], 'Extracted'],
                 ['Photos & Attachments', (string) $totals['attachments_count'], 'Observed'],
             ],

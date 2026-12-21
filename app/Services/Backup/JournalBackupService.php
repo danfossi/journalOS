@@ -61,6 +61,9 @@ use App\Models\NutritionItem;
 use App\Models\SocialInteraction;
 use App\Models\SourceRecord;
 use App\Models\User;
+use BackedEnum;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -100,23 +103,32 @@ final class JournalBackupService
         'journals' => ['name', 'slug', 'local_llm_api_key', 'ai_provider_credentials'],
         'journal_entries' => ['notes'],
         'module_sleep' => ['bedtime', 'wake_up_time', 'sleep_duration_in_minutes', 'sleep_quality', 'awakenings', 'nap_minutes'],
-        'module_work' => ['worked', 'work_mode', 'work_load', 'work_procrastinated'],
+        'module_work' => [
+            'worked', 'work_mode', 'work_load', 'work_procrastinated',
+            'work_sessions_count', 'focus_minutes', 'meetings_count', 'context_switches',
+            'tasks_completed', 'tasks_postponed', 'deadlines_met', 'overtime_minutes',
+            'interruptions_count', 'breaks_count', 'project_progress', 'work_travel',
+        ],
         'module_travel' => ['has_traveled_today', 'travel_mode', 'travel_details'],
         'module_weather' => ['condition', 'temperature_range', 'precipitation', 'daylight'],
         'module_weather_influence' => ['mood_effect', 'energy_effect', 'plans_influence', 'outside_time'],
         'module_shopping' => ['has_shopped_today', 'shopping_type', 'shopping_intent', 'shopping_context', 'shopping_for'],
-        'module_meals' => ['meal_presence', 'meal_type', 'social_context', 'has_notes', 'notes'],
+        'module_meals' => [
+            'meal_presence', 'meal_type', 'social_context', 'has_notes', 'notes',
+            'water_intake_ml', 'supplements', 'total_calories', 'protein_g',
+            'carbs_g', 'fats_g', 'fiber_g', 'measurement_kind',
+        ],
         'module_kids' => ['had_kids_today'],
         'module_day_type' => ['day_type'],
         'module_primary_obligation' => ['primary_obligation'],
         'module_physical_activity' => ['has_done_physical_activity', 'activity_type', 'activity_types', 'activity_intensity', 'duration_minutes'],
         'module_sexual_activity' => ['had_sexual_activity', 'sexual_activity_type'],
-        'module_health' => ['health'],
+        'module_health' => ['health', 'subjective_fatigue', 'pain_discomfort', 'reported_symptoms', 'illness_event'],
         'module_hygiene' => ['showered', 'brushed_teeth', 'skincare'],
         'module_mood' => ['mood'],
         'module_reading' => ['did_read_today', 'reading_amount', 'mental_state', 'reading_feel', 'want_continue', 'reading_limit'],
         'module_energy' => ['energy'],
-        'module_cognitive_load' => ['cognitive_load', 'primary_source', 'load_quality'],
+        'module_cognitive_load' => ['cognitive_load', 'primary_source', 'load_quality', 'is_proxy_estimate', 'proxy_basis'],
         'module_social_density' => ['social_density'],
         'module_social_events' => ['event_type', 'tone', 'duration'],
         'module_hobbies' => ['did_hobbies', 'hobby_types', 'duration_minutes', 'enjoyment'],
@@ -1028,7 +1040,8 @@ final class JournalBackupService
      */
     private function buildPortablePayload(Journal $journal): array
     {
-        $entries = JournalEntry::query()
+        $exportedEntries = [];
+        JournalEntry::query()
             ->where('journal_id', $journal->id)
             ->with([
                 'richTextNotes',
@@ -1058,35 +1071,34 @@ final class JournalBackupService
                 'moduleSubstancesHabits',
                 'moduleDigitalActivity',
             ])
-            ->orderBy('year')
-            ->orderBy('month')
-            ->orderBy('day')
-            ->get();
+            ->chunkById(300, function (EloquentCollection $chunk) use (&$exportedEntries): void {
+                foreach ($chunk as $entry) {
+                    /** @var JournalEntry $entry */
+                    $rawNotes = $entry->richTextNotes?->getRawOriginal('body');
+                    $exportedEntries[] = [
+                        'year' => $entry->year,
+                        'month' => $entry->month,
+                        'day' => $entry->day,
+                        'has_content' => $entry->has_content,
+                        'notes_html' => is_string($rawNotes) ? $rawNotes : null,
+                        'people' => $entry->people->pluck('name')->values()->all(),
+                        'tags' => $entry->tags->pluck('name')->values()->all(),
+                        'modules' => $this->serializeEntryModules($entry),
+                    ];
+                }
+            });
 
-        $exportedEntries = [];
-        foreach ($entries as $entry) {
-            $rawNotes = $entry->richTextNotes?->getRawOriginal('body');
-            $exportedEntries[] = [
-                'year' => $entry->year,
-                'month' => $entry->month,
-                'day' => $entry->day,
-                'has_content' => $entry->has_content,
-                'notes_html' => is_string($rawNotes) ? $rawNotes : null,
-                'people' => $entry->people->pluck('name')->values()->all(),
-                'tags' => $entry->tags->pluck('name')->values()->all(),
-                'modules' => $this->serializeEntryModules($entry),
-            ];
-        }
+        usort($exportedEntries, static fn(array $a, array $b): int => [$a['year'], $a['month'], $a['day']] <=> [$b['year'], $b['month'], $b['day']]);
 
         $lifeEvents = LifeEvent::query()->where('journal_id', $journal->id)->get()->map(static fn(LifeEvent $e): array => [
             'event_type' => $e->event_type,
             'name' => $e->name,
             'description' => $e->description,
             'event_date' => $e->event_date?->format('Y-m-d'),
-            'temporal_precision' => $e->temporal_precision,
-            'status' => $e->status,
-            'inference_level' => $e->inference_level,
-            'verification_status' => $e->verification_status,
+            'temporal_precision' => $e->temporal_precision->value,
+            'status' => $e->status->value,
+            'inference_level' => $e->inference_level->value,
+            'verification_status' => $e->verification_status->value,
             'confidence' => $e->confidence,
             'related_modules' => $e->related_modules,
         ])->all();
@@ -1223,7 +1235,7 @@ final class JournalBackupService
         ])->all();
 
         $entities = JournalEntity::query()->where('journal_id', $journal->id)->with('aliases')->get()->map(static fn(JournalEntity $ent): array => [
-            'entity_type' => $ent->entity_type,
+            'entity_type' => $ent->entity_type->value,
             'canonical_name' => $ent->canonical_name,
             'normalized_name' => $ent->normalized_name,
             'description' => $ent->description,
@@ -1401,43 +1413,44 @@ final class JournalBackupService
     }
 
     /**
+     * Dynamically serialize all non-null persisted attributes of every loaded module
+     * without ever accessing unretrieved or non-existent columns under Model::shouldBeStrict().
+     *
      * @return array<string, array<string, mixed>>
      */
     private function serializeEntryModules(JournalEntry $entry): array
     {
-        $map = [
-            'sleep' => $entry->moduleSleep?->only(['bedtime', 'wake_up_time', 'sleep_duration_in_minutes', 'sleep_quality', 'awakenings', 'nap_minutes']),
-            'work' => $entry->moduleWork?->only(['worked', 'work_mode', 'work_load', 'work_procrastinated', 'focus_minutes', 'meetings_count', 'tasks_completed', 'tasks_postponed', 'overtime_minutes', 'interruptions_count', 'breaks_count']),
-            'travel' => $entry->moduleTravel?->only(['has_traveled_today', 'travel_mode', 'travel_details']),
-            'weather' => $entry->moduleWeather?->only(['condition', 'temperature_range', 'precipitation', 'daylight']),
-            'weather_influence' => $entry->moduleWeatherInfluence?->only(['mood_effect', 'energy_effect', 'plans_influence', 'outside_time']),
-            'shopping' => $entry->moduleShopping?->only(['has_shopped_today', 'shopping_type', 'shopping_intent', 'shopping_context', 'shopping_for']),
-            'meals' => $entry->moduleMeals?->only(['meal_presence', 'meal_type', 'social_context', 'has_notes', 'notes', 'water_intake_ml', 'total_calories']),
-            'kids' => $entry->moduleKids?->only(['had_kids_today']),
-            'day_type' => $entry->moduleDayType?->only(['day_type']),
-            'primary_obligation' => $entry->modulePrimaryObligation?->only(['primary_obligation']),
-            'physical_activity' => $entry->modulePhysicalActivity?->only(['has_done_physical_activity', 'activity_type', 'activity_types', 'activity_intensity', 'duration_minutes']),
-            'sexual_activity' => $entry->moduleSexualActivity?->only(['had_sexual_activity', 'sexual_activity_type']),
-            'health' => $entry->moduleHealth?->only(['health', 'subjective_fatigue', 'pain_level', 'symptoms']),
-            'hygiene' => $entry->moduleHygiene?->only(['showered', 'brushed_teeth', 'skincare']),
-            'mood' => $entry->moduleMood?->only(['mood']),
-            'reading' => $entry->moduleReading?->only(['did_read_today', 'reading_amount', 'mental_state', 'reading_feel', 'want_continue', 'reading_limit']),
-            'energy' => $entry->moduleEnergy?->only(['energy']),
-            'cognitive_load' => $entry->moduleCognitiveLoad?->only(['cognitive_load', 'primary_source', 'load_quality']),
-            'social_density' => $entry->moduleSocialDensity?->only(['social_density']),
-            'social_events' => $entry->moduleSocialEvents?->only(['event_type', 'tone', 'duration']),
-            'hobbies' => $entry->moduleHobbies?->only(['did_hobbies', 'hobby_types', 'duration_minutes', 'enjoyment']),
-            'substances_habits' => $entry->moduleSubstancesHabits?->only(['alcohol', 'caffeine_cups', 'nicotine', 'medications_supplements', 'drugs']),
-            'digital_activity' => $entry->moduleDigitalActivity?->only(['screen_time_minutes', 'desktop_minutes', 'social_media_minutes', 'gaming_minutes', 'music_minutes', 'video_minutes', 'app_usage']),
+        $relations = [
+            'sleep' => $entry->moduleSleep,
+            'work' => $entry->moduleWork,
+            'travel' => $entry->moduleTravel,
+            'weather' => $entry->moduleWeather,
+            'weather_influence' => $entry->moduleWeatherInfluence,
+            'shopping' => $entry->moduleShopping,
+            'meals' => $entry->moduleMeals,
+            'kids' => $entry->moduleKids,
+            'day_type' => $entry->moduleDayType,
+            'primary_obligation' => $entry->modulePrimaryObligation,
+            'physical_activity' => $entry->modulePhysicalActivity,
+            'sexual_activity' => $entry->moduleSexualActivity,
+            'health' => $entry->moduleHealth,
+            'hygiene' => $entry->moduleHygiene,
+            'mood' => $entry->moduleMood,
+            'reading' => $entry->moduleReading,
+            'energy' => $entry->moduleEnergy,
+            'cognitive_load' => $entry->moduleCognitiveLoad,
+            'social_density' => $entry->moduleSocialDensity,
+            'social_events' => $entry->moduleSocialEvents,
+            'hobbies' => $entry->moduleHobbies,
+            'substances_habits' => $entry->moduleSubstancesHabits,
+            'digital_activity' => $entry->moduleDigitalActivity,
         ];
 
         $out = [];
-        foreach ($map as $key => $attrs) {
-            if (is_array($attrs)) {
-                $filtered = array_filter($attrs, static fn(mixed $v): bool => $v !== null);
-                if ($filtered !== []) {
-                    $out[$key] = $filtered;
-                }
+        foreach ($relations as $key => $module) {
+            $extracted = $this->extractModuleAttributes($module);
+            if ($extracted !== null) {
+                $out[$key] = $extracted;
             }
         }
 
@@ -1445,10 +1458,45 @@ final class JournalBackupService
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    private function extractModuleAttributes(?Model $module): ?array
+    {
+        if ($module === null) {
+            return null;
+        }
+
+        $skip = [
+            'id' => true,
+            'journal_entry_id' => true,
+            'category' => true,
+            'created_at' => true,
+            'updated_at' => true,
+        ];
+
+        $attrs = [];
+        foreach (array_keys($module->getAttributes()) as $column) {
+            if (isset($skip[$column])) {
+                continue;
+            }
+            $value = $module->getAttribute($column);
+            if ($value instanceof BackedEnum) {
+                $value = $value->value;
+            }
+            if ($value !== null) {
+                $attrs[$column] = $value;
+            }
+        }
+
+        return $attrs !== [] ? $attrs : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $modules
      */
     private function restoreEntryModules(JournalEntry $entry, array $modules): void
     {
+        /** @var array<string, class-string<Model>> $modelMap */
         $modelMap = [
             'sleep' => ModuleSleep::class,
             'work' => ModuleWork::class,
@@ -1480,9 +1528,20 @@ final class JournalBackupService
             if (!is_array($attrs) || $attrs === []) {
                 continue;
             }
+
+            /** @var Model $prototype */
+            $prototype = new $modelClass();
+            $allowed = array_flip($prototype->getFillable());
+            unset($allowed['id'], $allowed['journal_entry_id'], $allowed['category']);
+
+            $safeAttrs = array_intersect_key($attrs, $allowed);
+            if ($safeAttrs === []) {
+                continue;
+            }
+
             $modelClass::query()->updateOrCreate(
                 ['journal_entry_id' => $entry->id],
-                $attrs,
+                $safeAttrs,
             );
         }
     }

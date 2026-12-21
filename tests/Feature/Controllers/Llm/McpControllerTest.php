@@ -86,7 +86,28 @@ final class McpControllerTest extends TestCase
 
         $listResponse->assertOk();
         $toolNames = collect($listResponse->json('result.tools'))->pluck('name')->all();
-        $this->assertSame(['get_journal_schema', 'get_entry', 'get_entries', 'search_entries', 'get_stats', 'get_assertions', 'get_events', 'get_entities', 'get_timeline', 'get_goals', 'ask_life_intelligence', 'list_reports'], $toolNames);
+        $this->assertSame([
+            'get_journal_schema',
+            'get_entry',
+            'get_entries',
+            'search_entries',
+            'get_stats',
+            'get_assertions',
+            'get_events',
+            'get_entities',
+            'get_timeline',
+            'get_goals',
+            'ask_life_intelligence',
+            'list_reports',
+            'get_knowledge_graph',
+            'get_life_impacts',
+            'get_decisions',
+            'get_media',
+            'get_finance_summary',
+            'search_ai_memory',
+            'get_life_insights',
+            'run_life_simulation',
+        ], $toolNames);
 
         $writeResponse = $this->postJson('/llm/' . $journal->llm_access_key . '/mcp', [
             'jsonrpc' => '2.0',
