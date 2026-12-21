@@ -10,10 +10,12 @@ Turbo.session.drive = false; // explicit (enabled by default)
 import Alpine from 'alpinejs';
 import ajax from '@imacrayon/alpine-ajax';
 import Popover from './components/popover';
+import KnowledgeGraph from './components/knowledge-graph';
 
 window.Alpine = Alpine;
 Alpine.plugin(ajax);
 Alpine.data('popover', Popover);
+Alpine.data('knowledgeGraph', KnowledgeGraph);
 
 // Start Alpine on the initial load (once)
 document.addEventListener('DOMContentLoaded', () => {

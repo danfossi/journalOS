@@ -72,9 +72,12 @@ final class PlisReleaseVerificationTest extends TestCase
             ->get("/journals/{$journal->slug}/graph")
             ->assertOk();
 
-        $graphRes->assertSee('startNodeDrag', false);
+        $graphRes->assertSee('x-data="knowledgeGraph"', false);
+        $graphRes->assertSee('startNodeDrag($event,', false);
         $graphRes->assertSee('zoomBy(', false);
         $graphRes->assertSee('resetNodePositions()', false);
+        $graphRes->assertSee('<circle', false);
+        $graphRes->assertDontSee('<template x-for="node in nodes"', false);
 
         $pages = [
             "/journals/{$journal->slug}/decisions",
