@@ -31,7 +31,10 @@ final class MobileSyncController extends Controller
                     'max_batch_size' => 250,
                     'retry_backoff_seconds' => [5, 30, 120, 600],
                 ], $device->sync_config ?? []),
-                'configured_collectors' => $device->configured_collectors ?? [],
+                'configured_collectors' => array_replace(
+                    MobileCollectorRegistry::buildInitialCollectorConfig(),
+                    is_array($device->configured_collectors) ? $device->configured_collectors : [],
+                ),
                 'compatibility' => MobileCollectorRegistry::compatibilityMetadata(),
             ],
         ]);

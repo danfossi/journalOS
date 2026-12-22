@@ -7,15 +7,20 @@ namespace Tests\Feature\Plis;
 use App\Actions\CreateOrRetrieveJournalEntry;
 use App\Actions\LogNotes;
 use App\Enums\LlmAccessMode;
+use App\Models\HealthMetric;
 use App\Models\Journal;
 use App\Models\JournalDaySynthesis;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
 use App\Models\JournalPerson;
 use App\Models\LifeEvent;
+use App\Models\MediaItem;
+use App\Models\MobileDevice;
 use App\Models\MobileEvidenceItem;
 use App\Models\User;
+use App\Services\MobileAgent\DailyLifeSynthesizer;
 use App\Services\MobileAgent\EvidenceNoiseFilter;
+use App\Services\MobileAgent\MobileCollectorRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -291,5 +296,258 @@ final class MobileSynthesisAndNoiseFilterTest extends TestCase
         $this->assertNotNull($entry);
         $this->assertStringContainsString('Giornata produttiva di lavoro da remoto.', (string) $entry->richTextNotes?->body);
         $this->assertSame('remote', $entry->moduleWork?->work_mode);
+    }
+
+    #[Test]
+    public function it_registers_16_collectors_accepts_new_ones_on_legacy_devices_and_auto_projects_zero_touch_modules(): void
+    {
+        $this->assertCount(16, MobileCollectorRegistry::all());
+
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $reg = $this->postJson('/api/mobile-agent/v1/devices/register', [
+            'email' => $user->email,
+            'password' => 'password',
+            'journal_id' => $journal->id,
+            'device_uid' => 'xiaomi-16-collectors',
+            'name' => 'Xiaomi 12T',
+        ])->assertCreated();
+
+        $token = (string) $reg->json('data.auth.device_token');
+        $device = MobileDevice::query()->where('device_uid', 'xiaomi-16-collectors')->firstOrFail();
+
+        // Simulate legacy paired device that only had the original 11 collectors in its JSON config
+        $device->update([
+            'configured_collectors' => [
+                'sms_messages' => ['enabled' => true],
+                'call_logs' => ['enabled' => true],
+            ],
+        ]);
+        $this->assertTrue($device->fresh()->isCollectorEnabled('steps_and_pedometer'));
+        $this->assertTrue($device->fresh()->isCollectorEnabled('device_routine'));
+        $this->assertTrue($device->fresh()->isCollectorEnabled('weather_context'));
+
+        $batchRes = $this->withToken($token)->postJson('/api/mobile-agent/v1/sync/batches', [
+            'batch_uid' => 'zero-touch-batch-001',
+            'schema_version' => '1.0',
+            'records' => [
+                [
+                    'event_id' => 'steps-2026-12-20',
+                    'collector_id' => 'steps_and_pedometer',
+                    'occurred_at' => '2026-12-20T22:00:00+01:00',
+                    'payload' => [
+                        'logical_date' => '2026-12-20',
+                        'steps' => 11250,
+                        'distance_km' => 8.57,
+                        'active_minutes' => 112,
+                        'calories_kcal' => 450,
+                        'source' => 'hardware_step_counter',
+                    ],
+                ],
+                [
+                    'event_id' => 'routine-2026-12-20',
+                    'collector_id' => 'device_routine',
+                    'occurred_at' => '2026-12-20T23:50:00+01:00',
+                    'payload' => [
+                        'logical_date' => '2026-12-20',
+                        'wake_up_time' => '07:25',
+                        'bedtime' => '23:40',
+                        'unlock_count' => 48,
+                        'day_type_hint' => 'weekend',
+                    ],
+                ],
+                [
+                    'event_id' => 'wx-2026-12-20',
+                    'collector_id' => 'weather_context',
+                    'occurred_at' => '2026-12-20T12:00:00+01:00',
+                    'payload' => [
+                        'logical_date' => '2026-12-20',
+                        'city' => 'Torino',
+                        'condition' => 'sunny',
+                        'temperature_range' => 'cold',
+                        'precipitation' => 'none',
+                        'daylight' => 'very_short',
+                    ],
+                ],
+                [
+                    'event_id' => 'bt-2026-12-20',
+                    'collector_id' => 'wifi_and_bluetooth_context',
+                    'occurred_at' => '2026-12-20T18:10:00+01:00',
+                    'payload' => [
+                        'transport' => 'cellular',
+                        'in_car_bluetooth' => true,
+                        'connected_bt_names' => ['Android Auto'],
+                    ],
+                ],
+                [
+                    'event_id' => 'media-2026-12-20',
+                    'collector_id' => 'media_playback_notifications',
+                    'occurred_at' => '2026-12-20T18:15:00+01:00',
+                    'payload' => [
+                        'title' => 'Bohemian Rhapsody',
+                        'creator' => 'Queen',
+                        'media_type' => 'music',
+                        'app_name' => 'com.spotify.music',
+                    ],
+                ],
+            ],
+        ])->assertCreated();
+
+        $this->assertSame('processed', $batchRes->json('data.status'));
+        $this->assertSame(5, $batchRes->json('data.accepted_count'));
+
+        $entry = JournalEntry::query()
+            ->where('journal_id', $journal->id)
+            ->where('year', 2026)
+            ->where('month', 12)
+            ->where('day', 20)
+            ->firstOrFail();
+
+        $this->assertSame('yes', $entry->modulePhysicalActivity?->has_done_physical_activity);
+        $this->assertContains('walking', $entry->modulePhysicalActivity?->resolvedActivityTypes() ?? []);
+        $this->assertSame('07:25', $entry->moduleSleep?->wake_up_time);
+        $this->assertSame('23:40', $entry->moduleSleep?->bedtime);
+        $this->assertSame('weekend', $entry->moduleDayType?->day_type);
+        $this->assertSame('sunny', $entry->moduleWeather?->condition);
+        $this->assertSame('cold', $entry->moduleWeather?->temperature_range);
+        $this->assertSame('yes', $entry->moduleTravel?->has_traveled_today);
+        $this->assertContains('car', $entry->moduleTravel?->travel_mode ?? []);
+        $this->assertTrue(HealthMetric::query()->where('journal_id', $journal->id)->where('metric_type', 'steps')->where('value', 11250)->exists());
+        $this->assertTrue(MediaItem::query()->where('journal_id', $journal->id)->where('title', 'Bohemian Rhapsody')->exists());
+    }
+
+    #[Test]
+    public function it_clears_unsynthesized_days_after_cross_source_synthesis_and_approval_even_on_past_locked_journals(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'can_edit_past' => false,
+            'local_llm_enabled' => false,
+            'mobile_synthesis_mode' => 'review_required',
+        ]);
+
+        $reg = $this->postJson('/api/mobile-agent/v1/devices/register', [
+            'email' => $user->email,
+            'password' => 'password',
+            'journal_id' => $journal->id,
+            'device_uid' => 'xiaomi-cross-source',
+            'name' => 'Xiaomi Cross',
+        ])->assertCreated();
+
+        $token = (string) $reg->json('data.auth.device_token');
+
+        $this->withToken($token)->postJson('/api/mobile-agent/v1/sync/batches', [
+            'batch_uid' => 'cross-source-batch-001',
+            'schema_version' => '1.0',
+            'records' => [
+                [
+                    'event_id' => 'wa-past-1',
+                    'collector_id' => 'whatsapp_communications',
+                    'occurred_at' => '2026-11-10T10:15:00+01:00',
+                    'payload' => [
+                        'sender' => 'Marco Rossi',
+                        'direction' => 'incoming',
+                        'message_excerpt' => 'Oggi ho sistemato il server Docker in smart working e stasera pizza insieme!',
+                    ],
+                ],
+                [
+                    'event_id' => 'call-past-1',
+                    'collector_id' => 'call_logs',
+                    'occurred_at' => '2026-11-10T14:00:00+01:00',
+                    'payload' => [
+                        'contact_name' => 'Marco Rossi',
+                        'direction' => 'outgoing',
+                        'duration_seconds' => 420,
+                    ],
+                ],
+                [
+                    'event_id' => 'steps-past-1',
+                    'collector_id' => 'steps_and_pedometer',
+                    'occurred_at' => '2026-11-10T22:30:00+01:00',
+                    'payload' => [
+                        'logical_date' => '2026-11-10',
+                        'steps' => 9800,
+                        'distance_km' => 7.47,
+                    ],
+                ],
+            ],
+        ])->assertCreated();
+
+        $synthesizer = app(DailyLifeSynthesizer::class);
+        $this->assertCount(1, $synthesizer->pendingDates($journal));
+
+        $draft = $synthesizer->synthesizeDate($journal, '2026-11-10');
+        $this->assertSame('cross_source_intelligence', $draft->source_engine);
+        $this->assertSame(JournalDaySynthesis::STATUS_PENDING_REVIEW, $draft->status);
+        $this->assertStringContainsString('9.800 passi', (string) $draft->proposed_notes);
+        $this->assertStringContainsString('Marco Rossi', (string) $draft->proposed_notes);
+        $this->assertArrayHasKey('people_tags', $draft->proposed_modules ?? []);
+        $this->assertContains('homelab', $draft->proposed_modules['people_tags']['tags'] ?? []);
+        $this->assertContains('cena-fuori', $draft->proposed_modules['people_tags']['tags'] ?? []);
+
+        // Date with active pending draft no longer clutters Unsynthesized list
+        $this->assertCount(0, $synthesizer->pendingDates($journal));
+
+        // Approve all via web endpoint (must succeed even though can_edit_past === false and date is >7d old!)
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($user)
+            ->post("/journals/{$journal->slug}/syntheses/approve-all")
+            ->assertRedirect();
+
+        $this->assertSame(0, MobileEvidenceItem::query()->where('journal_id', $journal->id)->whereNull('synthesized_at')->count());
+        $this->assertSame([], $synthesizer->pendingDates($journal));
+
+        $entry = JournalEntry::query()
+            ->where('journal_id', $journal->id)
+            ->where('year', 2026)
+            ->where('month', 11)
+            ->where('day', 10)
+            ->firstOrFail();
+
+        $this->assertStringContainsString('Marco Rossi', (string) $entry->richTextNotes?->body);
+        $this->assertTrue($entry->tags()->where('name', 'homelab')->exists());
+        $this->assertTrue($entry->people()->where('name', 'Marco Rossi')->exists());
+    }
+
+    #[Test]
+    public function it_issues_single_use_mobile_sso_web_session_and_rejects_replay(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+        ]);
+
+        $reg = $this->postJson('/api/mobile-agent/v1/devices/register', [
+            'email' => $user->email,
+            'password' => 'password',
+            'journal_id' => $journal->id,
+            'device_uid' => 'xiaomi-sso-test',
+            'name' => 'Xiaomi SSO',
+        ])->assertCreated();
+
+        $token = (string) $reg->json('data.auth.device_token');
+
+        $ssoRes = $this->withToken($token)->postJson('/api/mobile-agent/v1/auth/web-session', [
+            'section' => 'syntheses',
+        ])->assertOk();
+
+        $loginUrl = (string) $ssoRes->json('data.login_url');
+        $this->assertNotEmpty($loginUrl);
+        $this->assertStringContainsString('/mobile-agent/sso/', $loginUrl);
+        $this->assertArrayHasKey('timeline', $ssoRes->json('data.sections'));
+
+        $this->app['auth']->forgetGuards();
+
+        // First use authenticates & redirects to requested section
+        $this->get($loginUrl)
+            ->assertRedirect(route('journal.syntheses.index', ['slug' => $journal->slug]));
+        $this->assertAuthenticatedAs($user, 'web');
+
+        // Second use (replay) must be rejected with 403
+        $this->get($loginUrl)->assertForbidden();
     }
 }

@@ -71,86 +71,103 @@ final readonly class UpdateJournalEntryForLLM
         }
         $this->validateDate();
 
-        [
-            'modules' => $normalizedModules,
-            'reset_modules' => $normalizedResetModules,
-            'add_books' => $normalizedAddBooks,
-            'remove_books' => $normalizedRemoveBooks,
-        ] = $this->validateAndNormalizePayload();
-
-        $user = $this->journal->user;
-        if ($user === null) {
-            throw new ModelNotFoundException('Journal user not found.');
+        $wasCanEditPast = $this->journal->can_edit_past;
+        if ($this->bypassLlmGateForOwnerReview) {
+            $this->journal->can_edit_past = true;
         }
 
-        /** @var JournalEntry $entry */
-        $entry = DB::transaction(function () use (
-            $user,
-            $normalizedModules,
-            $normalizedResetModules,
-            $normalizedAddBooks,
-            $normalizedRemoveBooks,
-        ): JournalEntry {
-            $entry = new CreateOrRetrieveJournalEntry(
-                user: $user,
-                journal: $this->journal,
-                day: $this->day,
-                month: $this->month,
-                year: $this->year,
-            )->execute();
+        try {
+            [
+                'modules' => $normalizedModules,
+                'reset_modules' => $normalizedResetModules,
+                'add_books' => $normalizedAddBooks,
+                'remove_books' => $normalizedRemoveBooks,
+            ] = $this->validateAndNormalizePayload();
 
-            if ($this->resetNotes) {
-                $entry = new ResetNotes(
+            $user = $this->journal->user;
+            if ($user === null) {
+                throw new ModelNotFoundException('Journal user not found.');
+            }
+
+            /** @var JournalEntry $entry */
+            $entry = DB::transaction(function () use (
+                $user,
+                $normalizedModules,
+                $normalizedResetModules,
+                $normalizedAddBooks,
+                $normalizedRemoveBooks,
+            ): JournalEntry {
+                $entry = new CreateOrRetrieveJournalEntry(
                     user: $user,
-                    entry: $entry,
+                    journal: $this->journal,
+                    day: $this->day,
+                    month: $this->month,
+                    year: $this->year,
                 )->execute();
-            }
 
-            foreach ($normalizedResetModules as $moduleKey) {
-                $entry = $this->applyResetModule($user, $entry, $moduleKey);
-            }
+                if ($this->resetNotes) {
+                    $entry->setRelation('journal', $this->journal);
+                    $entry = new ResetNotes(
+                        user: $user,
+                        entry: $entry,
+                    )->execute();
+                }
 
-            if ($this->notes !== null) {
-                $entry = $this->applyNotes($user, $entry, $this->notes);
-            }
+                foreach ($normalizedResetModules as $moduleKey) {
+                    $entry->setRelation('journal', $this->journal);
+                    $entry = $this->applyResetModule($user, $entry, $moduleKey);
+                }
 
-            foreach ($normalizedModules as $moduleKey => $moduleData) {
-                $entry = $this->applyModule($user, $entry, $moduleKey, $moduleData);
-            }
+                if ($this->notes !== null) {
+                    $entry->setRelation('journal', $this->journal);
+                    $entry = $this->applyNotes($user, $entry, $this->notes);
+                }
 
-            if ($normalizedRemoveBooks !== []) {
-                $this->applyRemoveBooks($user, $entry, $normalizedRemoveBooks);
-            }
+                foreach ($normalizedModules as $moduleKey => $moduleData) {
+                    $entry->setRelation('journal', $this->journal);
+                    $entry = $this->applyModule($user, $entry, $moduleKey, $moduleData);
+                }
 
-            if ($normalizedAddBooks !== []) {
-                $this->applyAddBooks($user, $entry, $normalizedAddBooks);
-            }
+                if ($normalizedRemoveBooks !== []) {
+                    $entry->setRelation('journal', $this->journal);
+                    $this->applyRemoveBooks($user, $entry, $normalizedRemoveBooks);
+                }
 
-            $defaultSource = $this->resolveDefaultProvenanceSource();
-            if ($defaultSource !== null && $normalizedModules !== []) {
-                $this->recordModuleProvenanceAssertions($entry, $normalizedModules, $defaultSource);
-            }
+                if ($normalizedAddBooks !== []) {
+                    $entry->setRelation('journal', $this->journal);
+                    $this->applyAddBooks($user, $entry, $normalizedAddBooks);
+                }
 
-            if ($this->assertions !== []) {
-                $this->applyStructuredAssertions($entry, $defaultSource);
-            }
+                $defaultSource = $this->resolveDefaultProvenanceSource();
+                if ($defaultSource !== null && $normalizedModules !== []) {
+                    $this->recordModuleProvenanceAssertions($entry, $normalizedModules, $defaultSource);
+                }
 
-            if ($this->events !== []) {
-                $this->applyStructuredEvents($entry, $defaultSource);
-            }
+                if ($this->assertions !== []) {
+                    $this->applyStructuredAssertions($entry, $defaultSource);
+                }
+
+                if ($this->events !== []) {
+                    $this->applyStructuredEvents($entry, $defaultSource);
+                }
+
+                return $entry;
+            });
+
+            CheckPresenceOfContentInJournalEntry::syncNow($entry);
+
+            $entry->refresh();
+            $entry->load(array_merge(
+                GetJournalEntryMarkdownForLLM::allRelationships(),
+                ['richTextNotes', 'layout.layoutModules'],
+            ));
 
             return $entry;
-        });
-
-        CheckPresenceOfContentInJournalEntry::syncNow($entry);
-
-        $entry->refresh();
-        $entry->load(array_merge(
-            GetJournalEntryMarkdownForLLM::allRelationships(),
-            ['richTextNotes', 'layout.layoutModules'],
-        ));
-
-        return $entry;
+        } finally {
+            if ($this->bypassLlmGateForOwnerReview) {
+                $this->journal->can_edit_past = $wasCanEditPast;
+            }
+        }
     }
 
     /**

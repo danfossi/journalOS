@@ -18,14 +18,21 @@ use App\Models\JournalEntry;
 use App\Models\JournalPerson;
 use App\Models\KnowledgeGraphEdge;
 use App\Models\LifeEvent;
+use App\Models\MediaItem;
 use App\Models\MobileDevice;
 use App\Models\MobileEvidenceItem;
 use App\Models\MobileSyncBatch;
 use App\Models\MobileSyncCheckpoint;
+use App\Models\ModuleDayType;
 use App\Models\ModuleDigitalActivity;
+use App\Models\ModuleHobbies;
+use App\Models\ModuleMeals;
 use App\Models\ModulePhysicalActivity;
+use App\Models\ModuleReading;
+use App\Models\ModuleShopping;
 use App\Models\ModuleSleep;
 use App\Models\ModuleTravel;
+use App\Models\ModuleWeather;
 use App\Models\SocialInteraction;
 use App\Models\SourceRecord;
 use Carbon\Carbon;
@@ -174,7 +181,8 @@ final class MobileEvidenceProcessor
                 ],
             )->execute();
 
-            $entry = $this->resolveJournalEntryForDate($journal, $occurredAt);
+            $logicalDate = is_string($payload['logical_date'] ?? null) ? $payload['logical_date'] : null;
+            $entry = $this->resolveJournalEntryForDate($journal, $occurredAt, $logicalDate);
 
             $item = MobileEvidenceItem::query()->create([
                 'journal_id' => $journal->id,
@@ -476,6 +484,11 @@ final class MobileEvidenceProcessor
         try {
             match ($item->collector_id) {
                 'health_connect' => $this->projectHealthConnect($journal, $item, $sourceRecord, $entry, $notes),
+                'steps_and_pedometer' => $this->projectStepsAndPedometer($journal, $item, $sourceRecord, $entry, $notes),
+                'device_routine' => $this->projectDeviceRoutine($entry, $item, $notes),
+                'weather_context' => $this->projectWeatherContext($entry, $item, $notes),
+                'wifi_and_bluetooth_context' => $this->projectWifiAndBluetoothContext($entry, $item, $notes),
+                'media_playback_notifications' => $this->projectMediaPlayback($journal, $item, $sourceRecord, $entry, $notes),
                 'whatsapp_communications', 'sms_messages', 'call_logs', 'messaging_notifications' => $this->projectCommunication($journal, $device, $item, $sourceRecord, $entry, $notes),
                 'app_usage' => $this->projectAppUsage($entry, $item, $sourceRecord, $notes),
                 'gps_location', 'activity_recognition' => $this->projectLocationAndMobility($journal, $item, $sourceRecord, $entry, $notes),
@@ -574,22 +587,372 @@ final class MobileEvidenceProcessor
         } else {
             $metricType = is_string($p['metric_type'] ?? null) ? $p['metric_type'] : $recordKind;
             if (isset($p['value']) && is_numeric($p['value'])) {
-                HealthMetric::query()->create([
-                    'journal_id' => $journal->id,
-                    'journal_entry_id' => $entry?->id,
-                    'source_record_id' => $sourceRecord->id,
-                    'metric_type' => mb_substr($metricType, 0, 48),
-                    'value' => (float) $p['value'],
-                    'unit' => is_string($p['unit'] ?? null) ? mb_substr($p['unit'], 0, 32) : 'unit',
-                    'measured_at' => $item->occurred_at ?? now(),
-                    'device' => is_string($p['device_name'] ?? null) ? mb_substr($p['device_name'], 0, 120) : 'Android Health Connect',
-                    'methodology' => 'health_connect',
-                    'measurement_kind' => 'measured',
-                    'inference_level' => $item->inference_level,
-                    'confidence' => $item->confidence ?? 0.95,
-                ]);
+                $val = (float) $p['value'];
+                $unit = is_string($p['unit'] ?? null) ? mb_substr($p['unit'], 0, 32) : 'unit';
+                $this->upsertDailyHealthMetric(
+                    journal: $journal,
+                    entry: $entry,
+                    sourceRecord: $sourceRecord,
+                    metricType: mb_substr($metricType, 0, 48),
+                    value: $val,
+                    unit: $unit,
+                    measuredAt: $item->occurred_at ?? now(),
+                    deviceName: is_string($p['device_name'] ?? null) ? mb_substr($p['device_name'], 0, 120) : 'Android Health Connect',
+                    methodology: 'health_connect',
+                    inferenceLevel: $item->inference_level,
+                    confidence: $item->confidence ?? 0.95,
+                );
                 $notes[] = 'health_metric_recorded';
+
+                if ($metricType === 'steps' && $val >= 4500 && $entry !== null) {
+                    $this->applyWalkingActivityToEntry($entry, (int) $val, $val * 0.000762, null, $notes);
+                } elseif (in_array($metricType, ['distance', 'walking_distance'], true) && $val >= 3.0 && $entry !== null) {
+                    $this->applyWalkingActivityToEntry($entry, 0, $val, null, $notes);
+                }
             }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function projectStepsAndPedometer(
+        Journal $journal,
+        MobileEvidenceItem $item,
+        SourceRecord $sourceRecord,
+        ?JournalEntry $entry,
+        array &$notes,
+    ): void {
+        $p = $item->payload;
+        $steps = isset($p['steps']) && is_numeric($p['steps']) ? (int) $p['steps'] : 0;
+        $distanceKm = isset($p['distance_km']) && is_numeric($p['distance_km'])
+            ? (float) $p['distance_km']
+            : ($steps > 0 ? round($steps * 0.000762, 2) : 0.0);
+        $activeMinutes = isset($p['active_minutes']) && is_numeric($p['active_minutes'])
+            ? (int) $p['active_minutes']
+            : ($steps > 0 ? (int) max(1, round($steps / 100.0)) : null);
+        $caloriesKcal = isset($p['calories_kcal']) && is_numeric($p['calories_kcal'])
+            ? (float) $p['calories_kcal']
+            : null;
+        $deviceLabel = is_string($p['source'] ?? null) ? mb_substr($p['source'], 0, 120) : 'Android Pedometer';
+
+        if ($steps > 0) {
+            $this->upsertDailyHealthMetric(
+                journal: $journal,
+                entry: $entry,
+                sourceRecord: $sourceRecord,
+                metricType: 'steps',
+                value: (float) $steps,
+                unit: 'steps',
+                measuredAt: $item->occurred_at ?? now(),
+                deviceName: $deviceLabel,
+                methodology: $item->acquisition_method,
+                inferenceLevel: $item->inference_level,
+                confidence: $item->confidence ?? 0.94,
+            );
+            $notes[] = 'steps_metric_recorded';
+        }
+
+        if ($distanceKm > 0.0) {
+            $this->upsertDailyHealthMetric(
+                journal: $journal,
+                entry: $entry,
+                sourceRecord: $sourceRecord,
+                metricType: 'walking_distance',
+                value: round($distanceKm, 2),
+                unit: 'km',
+                measuredAt: $item->occurred_at ?? now(),
+                deviceName: $deviceLabel,
+                methodology: $item->acquisition_method,
+                inferenceLevel: $item->inference_level,
+                confidence: $item->confidence ?? 0.9,
+            );
+            $notes[] = 'walking_distance_recorded';
+        }
+
+        if ($caloriesKcal !== null && $caloriesKcal > 0.0) {
+            $this->upsertDailyHealthMetric(
+                journal: $journal,
+                entry: $entry,
+                sourceRecord: $sourceRecord,
+                metricType: 'active_calories',
+                value: round($caloriesKcal, 0),
+                unit: 'kcal',
+                measuredAt: $item->occurred_at ?? now(),
+                deviceName: $deviceLabel,
+                methodology: $item->acquisition_method,
+                inferenceLevel: $item->inference_level,
+                confidence: $item->confidence ?? 0.85,
+            );
+        }
+
+        if ($entry !== null && ($steps >= 4500 || $distanceKm >= 3.0)) {
+            $this->applyWalkingActivityToEntry($entry, $steps, $distanceKm, $activeMinutes, $notes);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function applyWalkingActivityToEntry(
+        JournalEntry $entry,
+        int $steps,
+        float $distanceKm,
+        ?int $activeMinutes,
+        array &$notes,
+    ): void {
+        $pa = ModulePhysicalActivity::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+        $pa->has_done_physical_activity = 'yes';
+        $types = is_array($pa->activity_types) ? $pa->activity_types : [];
+        if (!in_array('walking', $types, true)) {
+            $types[] = 'walking';
+        }
+        $pa->activity_types = array_values(array_unique($types));
+
+        if ($pa->activity_intensity === null || $pa->activity_intensity === '') {
+            $pa->activity_intensity = match (true) {
+                $steps >= 12000 || $distanceKm >= 9.0 => 'intense',
+                $steps >= 7500 || $distanceKm >= 5.5 => 'moderate',
+                default => 'light',
+            };
+        }
+
+        if (($pa->duration_minutes === null || $pa->duration_minutes === '') && ($activeMinutes !== null && $activeMinutes > 0)) {
+            $pa->duration_minutes = (string) min(1440, $activeMinutes);
+        }
+        $pa->save();
+        $notes[] = 'module_physical_activity_walking';
+    }
+
+    private function upsertDailyHealthMetric(
+        Journal $journal,
+        ?JournalEntry $entry,
+        SourceRecord $sourceRecord,
+        string $metricType,
+        float $value,
+        string $unit,
+        Carbon $measuredAt,
+        string $deviceName,
+        string $methodology,
+        string $inferenceLevel,
+        float $confidence,
+    ): void {
+        if ($entry !== null && in_array($metricType, ['steps', 'walking_distance', 'active_calories'], true)) {
+            $existing = HealthMetric::query()
+                ->where('journal_id', $journal->id)
+                ->where('journal_entry_id', $entry->id)
+                ->where('metric_type', $metricType)
+                ->first();
+
+            if ($existing !== null) {
+                if ($value > (float) $existing->value) {
+                    $existing->update([
+                        'value' => $value,
+                        'measured_at' => $measuredAt,
+                        'source_record_id' => $sourceRecord->id,
+                        'device' => $deviceName,
+                    ]);
+                }
+
+                return;
+            }
+        }
+
+        HealthMetric::query()->create([
+            'journal_id' => $journal->id,
+            'journal_entry_id' => $entry?->id,
+            'source_record_id' => $sourceRecord->id,
+            'metric_type' => $metricType,
+            'value' => $value,
+            'unit' => $unit,
+            'measured_at' => $measuredAt,
+            'device' => $deviceName,
+            'methodology' => $methodology,
+            'measurement_kind' => 'measured',
+            'inference_level' => $inferenceLevel,
+            'confidence' => $confidence,
+        ]);
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function projectDeviceRoutine(
+        ?JournalEntry $entry,
+        MobileEvidenceItem $item,
+        array &$notes,
+    ): void {
+        if ($entry === null) {
+            return;
+        }
+
+        $p = $item->payload;
+        $wake = is_string($p['wake_up_time'] ?? null) && preg_match('/^\d{2}:\d{2}$/', $p['wake_up_time']) === 1
+            ? $p['wake_up_time']
+            : null;
+        $bed = is_string($p['bedtime'] ?? null) && preg_match('/^\d{2}:\d{2}$/', $p['bedtime']) === 1
+            ? $p['bedtime']
+            : null;
+
+        if ($wake !== null || $bed !== null) {
+            $sleep = ModuleSleep::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            $changed = false;
+            if ($sleep->wake_up_time === null && $wake !== null) {
+                $sleep->wake_up_time = $wake;
+                $changed = true;
+            }
+            if ($sleep->bedtime === null && $bed !== null) {
+                $sleep->bedtime = $bed;
+                $changed = true;
+            }
+            if ($sleep->sleep_duration_in_minutes === null) {
+                if (isset($p['estimated_sleep_minutes']) && is_numeric($p['estimated_sleep_minutes']) && (int) $p['estimated_sleep_minutes'] > 0) {
+                    $sleep->sleep_duration_in_minutes = (string) min(1440, (int) $p['estimated_sleep_minutes']);
+                    $changed = true;
+                } elseif ($sleep->bedtime !== null && $sleep->wake_up_time !== null) {
+                    $computed = $this->computeSleepMinutes($sleep->bedtime, $sleep->wake_up_time);
+                    if ($computed !== null) {
+                        $sleep->sleep_duration_in_minutes = (string) $computed;
+                        $changed = true;
+                    }
+                }
+            }
+            if ($changed) {
+                $sleep->save();
+                $notes[] = 'module_sleep_from_routine';
+            }
+        }
+
+        $dayTypeHint = is_string($p['day_type_hint'] ?? null) ? mb_strtolower($p['day_type_hint']) : null;
+        if ($dayTypeHint !== null && in_array($dayTypeHint, ModuleDayType::DAY_TYPES, true)) {
+            $dt = ModuleDayType::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            if ($dt->day_type === null || $dt->day_type === '') {
+                $dt->day_type = $dayTypeHint;
+                $dt->save();
+                $notes[] = 'module_day_type_from_routine';
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function projectWeatherContext(
+        ?JournalEntry $entry,
+        MobileEvidenceItem $item,
+        array &$notes,
+    ): void {
+        if ($entry === null) {
+            return;
+        }
+
+        $p = $item->payload;
+        $weather = ModuleWeather::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+        $changed = false;
+
+        if ($weather->condition === null && is_string($p['condition'] ?? null) && in_array($p['condition'], ModuleWeather::CONDITIONS, true)) {
+            $weather->condition = $p['condition'];
+            $changed = true;
+        }
+        if ($weather->temperature_range === null && is_string($p['temperature_range'] ?? null) && in_array($p['temperature_range'], ModuleWeather::TEMPERATURE_RANGES, true)) {
+            $weather->temperature_range = $p['temperature_range'];
+            $changed = true;
+        }
+        if ($weather->precipitation === null && is_string($p['precipitation'] ?? null) && in_array($p['precipitation'], ModuleWeather::PRECIPITATION_LEVELS, true)) {
+            $weather->precipitation = $p['precipitation'];
+            $changed = true;
+        }
+        if ($weather->daylight === null && is_string($p['daylight'] ?? null) && in_array($p['daylight'], ModuleWeather::DAYLIGHT_VALUES, true)) {
+            $weather->daylight = $p['daylight'];
+            $changed = true;
+        }
+
+        if ($changed) {
+            $weather->save();
+            $notes[] = 'module_weather_updated';
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function projectWifiAndBluetoothContext(
+        ?JournalEntry $entry,
+        MobileEvidenceItem $item,
+        array &$notes,
+    ): void {
+        if ($entry === null) {
+            return;
+        }
+
+        $p = $item->payload;
+        $inCar = ($p['in_car_bluetooth'] ?? false) === true;
+        if ($inCar) {
+            $travel = ModuleTravel::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            $travel->has_traveled_today = 'yes';
+            $modes = is_array($travel->travel_mode) ? $travel->travel_mode : [];
+            if (!in_array('car', $modes, true)) {
+                $modes[] = 'car';
+            }
+            $travel->travel_mode = array_values(array_unique($modes));
+            $travel->save();
+            $notes[] = 'module_travel_car_bluetooth';
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $notes
+     */
+    private function projectMediaPlayback(
+        Journal $journal,
+        MobileEvidenceItem $item,
+        SourceRecord $sourceRecord,
+        ?JournalEntry $entry,
+        array &$notes,
+    ): void {
+        $p = $item->payload;
+        $title = is_string($p['title'] ?? null) ? mb_trim($p['title']) : '';
+        if ($title === '') {
+            return;
+        }
+
+        $rawType = is_string($p['media_type'] ?? null) ? mb_strtolower($p['media_type']) : 'music';
+        $mediaType = in_array($rawType, MediaItem::MEDIA_TYPES, true) ? $rawType : 'music';
+
+        MediaItem::query()->firstOrCreate([
+            'journal_id' => $journal->id,
+            'media_type' => $mediaType,
+            'title' => mb_substr($title, 0, 190),
+        ], [
+            'journal_entry_id' => $entry?->id,
+            'creator' => is_string($p['creator'] ?? null) ? mb_substr($p['creator'], 0, 160) : null,
+            'consumed_at' => $item->occurred_at?->toDateString() ?? now()->toDateString(),
+            'completion_status' => 'in_progress',
+            'notes' => is_string($p['app_name'] ?? null) ? 'Captured from ' . $p['app_name'] : null,
+            'source_record_id' => $sourceRecord->id,
+        ]);
+
+        $notes[] = 'media_item_recorded';
+    }
+
+    private function computeSleepMinutes(string $bedtime, string $wakeUpTime): ?int
+    {
+        try {
+            $b = Carbon::createFromFormat('H:i', $bedtime);
+            $w = Carbon::createFromFormat('H:i', $wakeUpTime);
+            if ($b === null || $w === null) {
+                return null;
+            }
+            $bMin = ($b->hour * 60) + $b->minute;
+            $wMin = ($w->hour * 60) + $w->minute;
+            $diff = $wMin - $bMin;
+            if ($diff <= 0) {
+                $diff += 1440;
+            }
+
+            return ($diff >= 60 && $diff <= 960) ? $diff : null;
+        } catch (Throwable) {
+            return null;
         }
     }
 
@@ -742,6 +1105,62 @@ final class MobileEvidenceProcessor
         $da->inference_level = \App\Enums\InferenceLevel::tryFrom($item->inference_level) ?? \App\Enums\InferenceLevel::Observed;
         $da->save();
         $notes[] = 'module_digital_activity_updated';
+
+        // Also infer sleep routine (wake_up_time / bedtime) if carried by app_usage
+        $this->projectDeviceRoutine($entry, $item, $notes);
+
+        // Non-destructively infer Hobbies from gaming/video/music usage
+        $gamingMins = (int) ($p['gaming_minutes'] ?? 0);
+        $videoMins = (int) ($p['video_minutes'] ?? 0);
+        $musicMins = (int) ($p['music_minutes'] ?? 0);
+        $hobbyTypes = [];
+        if ($gamingMins >= 20) {
+            $hobbyTypes[] = 'gaming';
+        }
+        if ($videoMins >= 30) {
+            $hobbyTypes[] = 'movies_tv';
+        }
+        if ($hobbyTypes !== []) {
+            $hobbies = ModuleHobbies::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            if ($hobbies->did_hobbies === null) {
+                $hobbies->did_hobbies = 'yes';
+                $existingTypes = is_array($hobbies->hobby_types) ? $hobbies->hobby_types : [];
+                $hobbies->hobby_types = array_values(array_unique(array_merge($existingTypes, $hobbyTypes)));
+                $hobbies->duration_minutes = (string) min(1440, $gamingMins + $videoMins + $musicMins);
+                $hobbies->save();
+                $notes[] = 'module_hobbies_from_usage';
+            }
+        }
+
+        // Non-destructively infer Reading from e-book/article app usage
+        $readingMins = (int) ($p['reading_apps_minutes'] ?? 0);
+        if ($readingMins >= 15) {
+            $reading = ModuleReading::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            if ($reading->did_read_today === null) {
+                $reading->did_read_today = 'yes';
+                $reading->reading_amount = match (true) {
+                    $readingMins >= 60 => 'deep session',
+                    $readingMins >= 30 => 'a chapter',
+                    default => 'a bit',
+                };
+                $reading->save();
+                $notes[] = 'module_reading_from_usage';
+            }
+        }
+
+        // Non-destructively infer Travel from navigation apps (Google Maps / Waze / Android Auto)
+        $navMins = (int) ($p['navigation_minutes'] ?? 0);
+        if ($navMins >= 10) {
+            $travel = ModuleTravel::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+            $travel->has_traveled_today = 'yes';
+            $modes = is_array($travel->travel_mode) ? $travel->travel_mode : [];
+            if (!in_array('car', $modes, true)) {
+                $modes[] = 'car';
+            }
+            $travel->travel_mode = array_values(array_unique($modes));
+            $travel->save();
+            $notes[] = 'module_travel_from_navigation';
+        }
     }
 
     /**
@@ -804,15 +1223,59 @@ final class MobileEvidenceProcessor
 
         $distanceKm = isset($p['distance_km']) && is_numeric($p['distance_km']) ? (float) $p['distance_km'] : 0.0;
         $travelMode = is_string($p['travel_mode'] ?? null) ? mb_strtolower($p['travel_mode']) : null;
+        if ($travelMode === null && is_string($p['activity_type'] ?? null)) {
+            $travelMode = match (mb_strtolower((string) $p['activity_type'])) {
+                'in_vehicle' => 'car',
+                'walking', 'running' => 'walk',
+                'on_bicycle', 'cycling' => 'bike',
+                default => null,
+            };
+        }
 
-        if ($entry !== null && ($distanceKm >= 10.0 || $travelMode !== null)) {
+        if ($entry !== null && ($distanceKm >= 3.0 || $travelMode !== null)) {
             $travel = ModuleTravel::query()->firstOrNew(['journal_entry_id' => $entry->id]);
             $travel->has_traveled_today = 'yes';
-            if ($travelMode !== null && $travel->travel_mode === null) {
-                $travel->travel_mode = [$travelMode];
+            $modes = is_array($travel->travel_mode) ? $travel->travel_mode : [];
+            if ($travelMode !== null && in_array($travelMode, ModuleTravel::TRAVEL_MODES, true) && !in_array($travelMode, $modes, true)) {
+                $modes[] = $travelMode;
+                $travel->travel_mode = array_values(array_unique($modes));
             }
             $travel->save();
             $notes[] = 'module_travel_updated';
+        }
+
+        if (
+            $entry !== null
+            && isset($p['latitude'], $p['longitude'])
+            && is_numeric($p['latitude'])
+            && is_numeric($p['longitude'])
+        ) {
+            $existingWeather = ModuleWeather::query()->where('journal_entry_id', $entry->id)->first();
+            if ($existingWeather === null || $existingWeather->condition === null) {
+                $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
+                $wx = (new WeatherEnrichmentService())->resolveForDate(
+                    dateStr: $dateStr,
+                    lat: (float) $p['latitude'],
+                    lon: (float) $p['longitude'],
+                    placeName: $placeName,
+                    journal: $journal,
+                );
+                $weather = $existingWeather ?? new ModuleWeather(['journal_entry_id' => $entry->id]);
+                if ($weather->condition === null && isset($wx['condition'])) {
+                    $weather->condition = $wx['condition'];
+                }
+                if ($weather->temperature_range === null && isset($wx['temperature_range'])) {
+                    $weather->temperature_range = $wx['temperature_range'];
+                }
+                if ($weather->precipitation === null && isset($wx['precipitation'])) {
+                    $weather->precipitation = $wx['precipitation'];
+                }
+                if ($weather->daylight === null) {
+                    $weather->daylight = $wx['daylight'];
+                }
+                $weather->save();
+                $notes[] = 'module_weather_from_gps';
+            }
         }
     }
 
@@ -892,6 +1355,41 @@ final class MobileEvidenceProcessor
         ]);
 
         $notes[] = 'financial_transaction_' . $txStatus;
+
+        if ($entry !== null && (($p['transaction_type'] ?? 'expense') === 'expense')) {
+            $blob = mb_strtolower((string) ($p['merchant'] ?? '') . ' ' . (string) ($p['description'] ?? ''));
+
+            $isTakeout = str_contains($blob, 'glovo') || str_contains($blob, 'deliveroo') || str_contains($blob, 'justeat') || str_contains($blob, 'just eat') || str_contains($blob, 'uber eats');
+            $isDining = str_contains($blob, 'ristorante') || str_contains($blob, 'pizzeria') || str_contains($blob, 'trattoria') || str_contains($blob, 'sushi') || str_contains($blob, 'osteria') || str_contains($blob, 'burger') || str_contains($blob, 'pub ') || str_contains($blob, 'bar ');
+
+            if ($isTakeout || $isDining) {
+                $meals = ModuleMeals::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+                if ($meals->meal_type === null) {
+                    $meals->meal_type = $isTakeout ? 'takeout' : 'restaurant';
+                    $meals->save();
+                    $notes[] = 'module_meals_from_payment';
+                }
+            } else {
+                $shopType = match (true) {
+                    str_contains($blob, 'esselunga') || str_contains($blob, 'coop') || str_contains($blob, 'conad') || str_contains($blob, 'lidl') || str_contains($blob, 'carrefour') || str_contains($blob, 'pam') || str_contains($blob, 'supermercato') || str_contains($blob, 'eurospin') => 'groceries',
+                    str_contains($blob, 'amazon') || str_contains($blob, 'ebay') || str_contains($blob, 'aliexpress') || str_contains($blob, 'paypal') => 'online_shopping',
+                    str_contains($blob, 'mediaworld') || str_contains($blob, 'unieuro') || str_contains($blob, 'apple') => 'electronics_tech',
+                    str_contains($blob, 'zara') || str_contains($blob, 'h&m') || str_contains($blob, 'uniqlo') || str_contains($blob, 'nike') || str_contains($blob, 'decathlon') => 'clothes',
+                    str_contains($blob, 'ikea') || str_contains($blob, 'leroy') => 'household_essentials',
+                    str_contains($blob, 'feltrinelli') || str_contains($blob, 'mondadori') => 'books_media',
+                    default => 'other',
+                };
+                $shop = ModuleShopping::query()->firstOrNew(['journal_entry_id' => $entry->id]);
+                $shop->has_shopped_today = 'yes';
+                $types = is_array($shop->shopping_type) ? $shop->shopping_type : [];
+                if (!in_array($shopType, $types, true)) {
+                    $types[] = $shopType;
+                }
+                $shop->shopping_type = array_values(array_unique($types));
+                $shop->save();
+                $notes[] = 'module_shopping_from_payment';
+            }
+        }
     }
 
     /**
@@ -930,9 +1428,9 @@ final class MobileEvidenceProcessor
             'whatsapp_communications' => 'whatsapp',
             'sms_messages' => 'sms',
             'call_logs' => 'call_log',
-            'health_connect' => 'health_connect',
-            'gps_location', 'activity_recognition' => 'gps_location',
-            'app_usage' => 'app_usage',
+            'health_connect', 'steps_and_pedometer' => 'health_connect',
+            'gps_location', 'activity_recognition', 'wifi_and_bluetooth_context', 'weather_context' => 'gps_location',
+            'app_usage', 'device_routine', 'media_playback_notifications' => 'app_usage',
             'personal_media' => 'photo',
             'calendar_events' => 'calendar',
             'financial_notifications' => 'bank',
@@ -940,8 +1438,19 @@ final class MobileEvidenceProcessor
         };
     }
 
-    private function resolveJournalEntryForDate(Journal $journal, ?Carbon $occurredAt): ?JournalEntry
+    private function resolveJournalEntryForDate(Journal $journal, ?Carbon $occurredAt, ?string $logicalDateOverride = null): ?JournalEntry
     {
+        if (is_string($logicalDateOverride) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $logicalDateOverride, $m) === 1) {
+            return JournalEntry::query()->firstOrCreate([
+                'journal_id' => $journal->id,
+                'year' => (int) $m[1],
+                'month' => (int) $m[2],
+                'day' => (int) $m[3],
+            ], [
+                'has_content' => false,
+            ]);
+        }
+
         if ($occurredAt === null) {
             return null;
         }
@@ -978,9 +1487,13 @@ final class MobileEvidenceProcessor
     {
         return match ($collectorId) {
             'health_connect' => 'health_connect_api',
+            'steps_and_pedometer' => 'hardware_step_counter',
+            'device_routine' => 'usage_stats_events',
+            'weather_context' => 'open_meteo_api',
+            'wifi_and_bluetooth_context' => 'connectivity_and_bluetooth_manager',
             'gps_location' => 'fused_location_provider',
             'activity_recognition' => 'activity_recognition_transition_api',
-            'whatsapp_communications', 'messaging_notifications', 'financial_notifications' => 'notification_listener',
+            'whatsapp_communications', 'messaging_notifications', 'financial_notifications', 'media_playback_notifications' => 'notification_listener',
             'sms_messages' => 'telephony_provider',
             'call_logs' => 'call_log_provider',
             'app_usage' => 'usage_stats_manager',
@@ -995,10 +1508,17 @@ final class MobileEvidenceProcessor
      */
     private function buildExcerpt(string $collectorId, array $payload): string
     {
-        foreach (['summary', 'title', 'message_excerpt', 'place_name', 'merchant', 'ocr_text'] as $key) {
+        foreach (['summary', 'title', 'message_excerpt', 'place_name', 'merchant', 'ocr_text', 'city'] as $key) {
             if (is_string($payload[$key] ?? null) && mb_trim($payload[$key]) !== '') {
                 return Str::limit(mb_trim($payload[$key]), 220);
             }
+        }
+
+        if ($collectorId === 'steps_and_pedometer' && isset($payload['steps'])) {
+            return sprintf('Steps: %d (%.2f km)', (int) $payload['steps'], (float) ($payload['distance_km'] ?? 0));
+        }
+        if ($collectorId === 'device_routine') {
+            return sprintf('Routine: wake %s / bed %s', (string) ($payload['wake_up_time'] ?? '?'), (string) ($payload['bedtime'] ?? '?'));
         }
 
         return sprintf('Mobile %s observation', $collectorId);

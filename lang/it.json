@@ -1066,5 +1066,14 @@
     "Event:": "Evento:",
     "Decision:": "Decisione:",
     "Media:": "Media:",
-    "Confidence:": "Confidenza:"
+    "Confidence:": "Confidenza:",
+    "Approve All Drafts": "Approva Tutte le Bozze",
+    "Approved and applied :count synthesis draft(s).": "Approvate e applicate :count bozze di sintesi.",
+    "Re-enrich Fallback History": "Arricchisci Cronologia Precedente",
+    "Re-enriched :count previously basic day(s) with cross-source intelligence.": "Ri-arricchiti :count giorni precedenti con intelligence multi-fonte.",
+    "Hardware Steps, Distance & Active Minutes": "Passi Hardware, Distanza & Minuti Attivi",
+    "Wake/Bedtime & Device Routine": "Sveglia/Sonno & Routine Dispositivo",
+    "Local Weather & Daylight": "Meteo Locale & Ore di Luce",
+    "Wi-Fi & Bluetooth Mobility Context": "Contesto Wi-Fi & Bluetooth (Auto/Audio)",
+    "Media Playback (Music, Podcasts, Video)": "Riproduzione Media (Musica, Podcast, Video)"
 }

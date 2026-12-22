@@ -13,7 +13,10 @@ use App\Services\MobileAgent\MobileCollectorRegistry;
 use App\Services\MobileAgent\MobileEvidenceProcessor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 
 final class MobileDeviceController extends Controller
@@ -311,6 +314,85 @@ final class MobileDeviceController extends Controller
         ]);
     }
 
+    /**
+     * Issue a short-lived, single-use signed SSO URL so the Android agent can open JournalOS
+     * directly inside its in-app WebView without storing user passwords on the device.
+     */
+    public function createWebSession(Request $request): JsonResponse
+    {
+        /** @var MobileDevice $device */
+        $device = $request->attributes->get('mobile_device');
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $allowedSections = [
+            'today',
+            'syntheses',
+            'timeline',
+            'analytics',
+            'intelligence',
+            'search',
+            'graph',
+            'reports',
+            'goals',
+            'decisions',
+            'finance',
+            'media',
+            'settings',
+        ];
+
+        $validated = $request->validate([
+            'section' => ['nullable', 'string', 'in:' . implode(',', $allowedSections)],
+        ]);
+
+        $section = (string) ($validated['section'] ?? 'today');
+        $nonce = Str::random(40);
+        $expiresAt = now()->addSeconds(90);
+
+        Cache::put("mobile_sso:{$device->id}:{$nonce}", [
+            'user_id' => $device->user_id,
+            'journal_id' => $journal->id,
+            'section' => $section,
+        ], $expiresAt);
+
+        $relativeSigned = URL::temporarySignedRoute(
+            'mobile.sso.consume',
+            $expiresAt,
+            ['device' => $device->id, 'nonce' => $nonce],
+            absolute: false,
+        );
+
+        $baseOrigin = mb_rtrim($request->getSchemeAndHttpHost(), '/');
+        $slug = $journal->slug;
+        $today = now();
+
+        $sectionUrls = [
+            'today' => $baseOrigin . route('journal.entry.show', ['slug' => $slug, 'year' => $today->year, 'month' => $today->month, 'day' => $today->day], absolute: false),
+            'syntheses' => $baseOrigin . route('journal.syntheses.index', ['slug' => $slug], absolute: false),
+            'timeline' => $baseOrigin . route('journal.timeline.index', ['slug' => $slug], absolute: false),
+            'analytics' => $baseOrigin . route('journal.analytics.index', ['slug' => $slug], absolute: false),
+            'intelligence' => $baseOrigin . route('journal.intelligence.index', ['slug' => $slug], absolute: false),
+            'search' => $baseOrigin . route('journal.search.index', ['slug' => $slug], absolute: false),
+            'graph' => $baseOrigin . route('journal.graph.index', ['slug' => $slug], absolute: false),
+            'reports' => $baseOrigin . route('journal.reports.index', ['slug' => $slug], absolute: false),
+            'goals' => $baseOrigin . route('journal.goals.index', ['slug' => $slug], absolute: false),
+            'decisions' => $baseOrigin . route('journal.decisions.index', ['slug' => $slug], absolute: false),
+            'finance' => $baseOrigin . route('journal.finance.index', ['slug' => $slug], absolute: false),
+            'media' => $baseOrigin . route('journal.media.index', ['slug' => $slug], absolute: false),
+            'settings' => $baseOrigin . route('journal.settings.mobile.index', ['slug' => $slug], absolute: false),
+        ];
+
+        return response()->json([
+            'data' => [
+                'login_url' => $baseOrigin . $relativeSigned,
+                'target_url' => $sectionUrls[$section] ?? $sectionUrls['today'],
+                'journal_slug' => $slug,
+                'expires_at' => $expiresAt->toIso8601String(),
+                'sections' => $sectionUrls,
+            ],
+        ]);
+    }
+
     public function purgeEvidence(Request $request, MobileEvidenceProcessor $processor): JsonResponse
     {
         /** @var MobileDevice $device */
@@ -353,7 +435,10 @@ final class MobileDeviceController extends Controller
             'app_version' => $device->app_version,
             'status' => $device->status,
             'granted_capabilities' => $device->granted_capabilities ?? [],
-            'configured_collectors' => $device->configured_collectors ?? [],
+            'configured_collectors' => array_replace(
+                MobileCollectorRegistry::buildInitialCollectorConfig(),
+                is_array($device->configured_collectors) ? $device->configured_collectors : [],
+            ),
             'sync_config' => $device->sync_config ?? [],
             'ai_processing_consent' => $device->ai_processing_consent,
             'retention_days' => $device->retention_days,

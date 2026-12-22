@@ -32,6 +32,7 @@ Route::prefix('api/mobile-agent/v1')->name('mobile.v1.')->group(function (): voi
         Route::put('device', [MobileDeviceController::class, 'updateCurrent'])->name('device.update');
         Route::post('device/rotate-token', [MobileDeviceController::class, 'rotateToken'])->name('device.rotate-token');
         Route::post('device/revoke', [MobileDeviceController::class, 'revokeCurrent'])->name('device.revoke');
+        Route::post('auth/web-session', [MobileDeviceController::class, 'createWebSession'])->name('auth.web-session');
         Route::delete('device/evidence', [MobileDeviceController::class, 'purgeEvidence'])->name('device.evidence.purge');
 
         // Universal mobile-evidence-v1 ingestion & batch sync

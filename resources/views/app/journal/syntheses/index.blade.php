@@ -71,10 +71,18 @@
 
     <!-- Section 1: Pending Review Drafts -->
     <section class="space-y-3">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
           {{ __('Pending Review Drafts') }} ({{ $pendingReviews->count() }})
         </h2>
+        @if ($pendingReviews->isNotEmpty())
+          <form method="POST" action="{{ route('journal.syntheses.approve-all', ['slug' => $journal->slug]) }}">
+            @csrf
+            <button type="submit" class="cursor-pointer rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">
+              ✅ {{ __('Approve All Drafts') }} ({{ $pendingReviews->count() }})
+            </button>
+          </form>
+        @endif
       </div>
 
       @forelse ($pendingReviews as $draft)
@@ -123,9 +131,30 @@
 
             @if ($mods !== [] || $evts !== [] || $decs !== [] || $meds !== [])
               <div class="flex flex-wrap gap-1.5 text-[11px]">
-                @foreach (array_keys($mods) as $modKey)
+                @foreach ($mods as $modKey => $modData)
+                  @php
+                    $modPreview = '';
+                    if (is_array($modData)) {
+                        if ($modKey === 'sleep') {
+                            $modPreview = trim(($modData['bedtime'] ?? '?') . ' → ' . ($modData['wake_up_time'] ?? '?'));
+                        } elseif ($modKey === 'weather') {
+                            $modPreview = trim(($modData['condition'] ?? '') . ' ' . ($modData['temperature_range'] ?? ''));
+                        } elseif ($modKey === 'people_tags') {
+                            $tagList = is_array($modData['tags'] ?? null) ? array_map(static fn ($t): string => '#' . $t, array_slice($modData['tags'], 0, 5)) : [];
+                            $pList = is_array($modData['people'] ?? null) ? array_slice($modData['people'], 0, 4) : [];
+                            $modPreview = trim(implode(', ', $pList) . ($tagList !== [] ? ' ' . implode(' ', $tagList) : ''));
+                        } elseif ($modKey === 'physical_activity') {
+                            $types = is_array($modData['activity_types'] ?? null) ? implode(',', $modData['activity_types']) : '';
+                            $dur = isset($modData['duration_minutes']) ? $modData['duration_minutes'] . 'm' : '';
+                            $modPreview = trim($types . ' ' . $dur);
+                        } else {
+                            $flat = array_filter($modData, static fn ($v): bool => is_scalar($v));
+                            $modPreview = implode(', ', array_slice(array_map('strval', $flat), 0, 2));
+                        }
+                    }
+                  @endphp
                   <span class="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-medium text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
-                    {{ __('Module:') }} {{ $modKey }}
+                    {{ $modKey }}@if ($modPreview !== ''): <span class="font-normal">{{ \Illuminate\Support\Str::limit($modPreview, 65) }}</span>@endif
                   </span>
                 @endforeach
                 @foreach ($evts as $ev)
@@ -193,9 +222,19 @@
 
     <!-- Section 3: Recent History -->
     <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
-      <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
-        {{ __('Recent Synthesis History') }}
-      </h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+          {{ __('Recent Synthesis History') }}
+        </h2>
+        @if ($recentHistory->contains(fn ($h): bool => $h->source_engine === 'rule_assisted_fallback'))
+          <form method="POST" action="{{ route('journal.syntheses.resynthesize-all', ['slug' => $journal->slug]) }}">
+            @csrf
+            <button type="submit" class="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
+              🔄 {{ __('Re-enrich Fallback History') }}
+            </button>
+          </form>
+        @endif
+      </div>
 
       <div class="divide-y divide-gray-100 text-xs dark:divide-gray-800">
         @forelse ($recentHistory as $hist)
@@ -219,9 +258,18 @@
                 {{ \Illuminate\Support\Str::limit((string) ($hist->proposed_notes ?? ''), 120) }}
               </span>
             </div>
-            <span class="font-mono text-[10px] text-gray-400">
-              {{ $hist->source_engine }}
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[10px] text-gray-400">
+                {{ $hist->source_engine }}
+              </span>
+              <form method="POST" action="{{ route('journal.syntheses.generate', ['slug' => $journal->slug]) }}">
+                @csrf
+                <input type="hidden" name="date" value="{{ $hd->format('Y-m-d') }}" />
+                <button type="submit" class="cursor-pointer rounded border border-gray-200 px-2 py-0.5 text-[10px] font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                  {{ __('Regenerate') }}
+                </button>
+              </form>
+            </div>
           </div>
         @empty
           <p class="py-2 text-gray-500 dark:text-gray-400">{{ __('No completed syntheses yet.') }}</p>

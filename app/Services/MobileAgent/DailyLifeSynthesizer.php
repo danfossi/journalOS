@@ -34,50 +34,82 @@ final class DailyLifeSynthesizer
     public function __construct(
         private readonly AiProviderManager $aiProvider = new AiProviderManager(),
         private readonly DecisionIntelligenceService $decisionService = new DecisionIntelligenceService(),
+        private readonly CrossSourceDayAnalyzer $analyzer = new CrossSourceDayAnalyzer(),
     ) {}
 
     /**
-     * List logical dates (`YYYY-MM-DD`) that currently have unsynthesized raw mobile evidence.
+     * List logical dates (`YYYY-MM-DD`) that currently have unsynthesized raw mobile evidence
+     * without an up-to-date pending review draft.
      *
      * @return array<int, array{date: string, unsynthesized_count: int, collectors: array<int, string>}>
      */
-    public function pendingDates(Journal $journal, int $limitDays = 60): array
+    public function pendingDates(Journal $journal, int $limitDays = 365): array
     {
         $items = MobileEvidenceItem::query()
             ->where('journal_id', $journal->id)
             ->whereNull('synthesized_at')
             ->whereNotNull('occurred_at')
             ->orderByDesc('occurred_at')
-            ->limit(2500)
-            ->get(['id', 'collector_id', 'occurred_at', 'payload']);
+            ->get(['id', 'collector_id', 'occurred_at', 'received_at', 'payload']);
 
-        /** @var array<string, array{count: int, collectors: array<string, bool>}> $grouped */
+        $activeDrafts = JournalDaySynthesis::query()
+            ->where('journal_id', $journal->id)
+            ->where('status', JournalDaySynthesis::STATUS_PENDING_REVIEW)
+            ->get(['synthesis_date', 'updated_at'])
+            ->keyBy(static fn(JournalDaySynthesis $s): string => $s->synthesis_date->toDateString());
+
+        $noiseIds = [];
+        /** @var array<string, array{count: int, collectors: array<string, bool>, latest_received: Carbon|null}> $grouped */
         $grouped = [];
 
         foreach ($items as $item) {
             $payload = is_array($item->payload) ? $item->payload : [];
             if (EvidenceNoiseFilter::shouldDiscard($item->collector_id, $payload)) {
+                $noiseIds[] = $item->id;
+
                 continue;
             }
             $logicalDate = $this->logicalDateForTimestamp($item->occurred_at);
             if ($logicalDate === null) {
                 continue;
             }
-            if (! isset($grouped[$logicalDate])) {
-                $grouped[$logicalDate] = ['count' => 0, 'collectors' => []];
+            if (!isset($grouped[$logicalDate])) {
+                $grouped[$logicalDate] = ['count' => 0, 'collectors' => [], 'latest_received' => null];
             }
             $grouped[$logicalDate]['count']++;
             $grouped[$logicalDate]['collectors'][$item->collector_id] = true;
+            if ($item->received_at !== null && ($grouped[$logicalDate]['latest_received'] === null || $item->received_at->gt($grouped[$logicalDate]['latest_received']))) {
+                $grouped[$logicalDate]['latest_received'] = $item->received_at;
+            }
+        }
+
+        if ($noiseIds !== []) {
+            foreach (array_chunk($noiseIds, 500) as $chunk) {
+                MobileEvidenceItem::query()
+                    ->where('journal_id', $journal->id)
+                    ->whereIn('id', $chunk)
+                    ->update(['synthesized_at' => now()]);
+            }
         }
 
         krsort($grouped);
         $out = [];
-        foreach (array_slice($grouped, 0, max(1, $limitDays), true) as $date => $info) {
+        foreach ($grouped as $date => $info) {
+            /** @var JournalDaySynthesis|null $draft */
+            $draft = $activeDrafts->get($date);
+            if ($draft !== null && ($info['latest_received'] === null || $info['latest_received']->lte($draft->updated_at))) {
+                continue;
+            }
+
             $out[] = [
                 'date' => $date,
                 'unsynthesized_count' => $info['count'],
                 'collectors' => array_keys($info['collectors']),
             ];
+
+            if (count($out) >= max(1, $limitDays)) {
+                break;
+            }
         }
 
         return $out;
@@ -118,7 +150,7 @@ final class DailyLifeSynthesizer
         }
 
         /** @var Collection<int, MobileEvidenceItem> $rawItems */
-        $rawItems = $query->limit(400)->get();
+        $rawItems = $query->limit(2500)->get();
 
         $signals = [];
         $evidenceIds = [];
@@ -158,6 +190,17 @@ final class DailyLifeSynthesizer
                 'moduleHobbies',
                 'moduleTravel',
                 'moduleDigitalActivity',
+                'moduleDayType',
+                'moduleWeather',
+                'modulePrimaryObligation',
+                'moduleHygiene',
+                'moduleShopping',
+                'moduleMeals',
+                'moduleSocialDensity',
+                'moduleSocialEvents',
+                'moduleCognitiveLoad',
+                'moduleReading',
+                'moduleSubstancesHabits',
                 'people',
                 'tags',
             ])
@@ -200,7 +243,7 @@ final class DailyLifeSynthesizer
             ->values()
             ->all();
 
-        return [
+        $dossier = [
             'date' => $day->toDateString(),
             'window_start' => $windowStart->toIso8601String(),
             'window_end' => $windowEnd->toIso8601String(),
@@ -215,10 +258,15 @@ final class DailyLifeSynthesizer
             ],
             'signals' => $signals,
         ];
+
+        $dossier['cross_source_analysis'] = $this->analyzer->analyze($journal, $dossier);
+
+        return $dossier;
     }
 
     /**
-     * Synthesize a logical date using JournalOS's internal AI provider (or heuristic fallback when LLM is disabled),
+     * Synthesize a logical date using JournalOS's internal AI provider (merged with objective cross-source
+     * smartphone telemetry) or the deterministic CrossSourceDayAnalyzer when LLM is disabled,
      * routing either to Review Inbox (`pending_review`) or immediate `auto_applied` based on journal preferences.
      */
     public function synthesizeDate(
@@ -229,9 +277,13 @@ final class DailyLifeSynthesizer
     ): JournalDaySynthesis {
         $dossier = $this->collectRawDossierForDate($journal, $dateStr, onlyUnsynthesized: false);
         $containsFinance = isset($dossier['by_collector']['financial_notifications']);
+        /** @var array<string, mixed> $crossSource */
+        $crossSource = is_array($dossier['cross_source_analysis'] ?? null)
+            ? $dossier['cross_source_analysis']
+            : $this->analyzer->analyze($journal, $dossier);
 
         $parsedJson = null;
-        $sourceEngine = 'rule_assisted_fallback';
+        $sourceEngine = 'cross_source_intelligence';
         $providerName = null;
         $modelName = null;
 
@@ -248,7 +300,7 @@ final class DailyLifeSynthesizer
             if ($aiRes['ok'] && is_string($aiRes['text']) && mb_trim($aiRes['text']) !== '') {
                 $decoded = $this->extractJsonObject($aiRes['text']);
                 if ($decoded !== null) {
-                    $parsedJson = $decoded;
+                    $parsedJson = $this->mergeObjectiveTelemetry($decoded, $crossSource);
                     $sourceEngine = 'internal_ai';
                     $providerName = $aiRes['provider'];
                     $modelName = $aiRes['model'];
@@ -257,14 +309,10 @@ final class DailyLifeSynthesizer
         }
 
         if ($parsedJson === null) {
-            $parsedJson = $this->buildDeterministicFallbackDraft($dossier);
+            $parsedJson = $crossSource;
         }
 
-        // Only auto-apply automatically if a real LLM produced it (or forceAutoApply === true);
-        // fallback drafts default to pending_review so the user can polish them first.
-        $shouldAutoApply = $forceAutoApply ?? (
-            $journal->mobile_synthesis_mode === 'auto_apply' && $sourceEngine === 'internal_ai'
-        );
+        $shouldAutoApply = $forceAutoApply ?? ($journal->mobile_synthesis_mode === 'auto_apply');
 
         return $this->persistSynthesisProposal(
             journal: $journal,
@@ -274,6 +322,7 @@ final class DailyLifeSynthesizer
             evidenceSummary: [
                 'total_signals' => $dossier['total_signals'],
                 'by_collector' => $dossier['by_collector'],
+                'telemetry_summary' => $crossSource['telemetry_summary'] ?? null,
             ],
             sourceEngine: $sourceEngine,
             aiProvider: $providerName,
@@ -325,6 +374,7 @@ final class DailyLifeSynthesizer
         JournalDaySynthesis $synthesis,
         ?array $overrides = null,
         bool $isAutoApply = false,
+        bool $allowReplaceMachineNotes = false,
     ): JournalDaySynthesis {
         $journal = $synthesis->journal;
         $d = $synthesis->synthesis_date;
@@ -337,7 +387,7 @@ final class DailyLifeSynthesizer
             ? $overrides['modules']
             : (is_array($synthesis->proposed_modules) ? $synthesis->proposed_modules : []);
 
-        return DB::transaction(function () use ($synthesis, $journal, $d, $notesToApply, $rawModules, $isAutoApply): JournalDaySynthesis {
+        return DB::transaction(function () use ($synthesis, $journal, $d, $notesToApply, $rawModules, $isAutoApply, $allowReplaceMachineNotes): JournalDaySynthesis {
             $entry = JournalEntry::query()->firstOrCreate([
                 'journal_id' => $journal->id,
                 'year' => $d->year,
@@ -354,6 +404,17 @@ final class DailyLifeSynthesizer
                 'moduleSleep',
                 'moduleHobbies',
                 'moduleTravel',
+                'moduleDayType',
+                'moduleWeather',
+                'modulePrimaryObligation',
+                'moduleHygiene',
+                'moduleShopping',
+                'moduleMeals',
+                'moduleSocialDensity',
+                'moduleSocialEvents',
+                'moduleCognitiveLoad',
+                'moduleReading',
+                'moduleSubstancesHabits',
                 'people',
                 'tags',
             ]);
@@ -368,7 +429,10 @@ final class DailyLifeSynthesizer
             $appendNotes = false;
 
             if ($finalNotes !== null && $existingPlain !== '') {
-                if (str_contains($existingPlain, mb_substr($finalNotes, 0, min(60, mb_strlen($finalNotes))))) {
+                $existingMatchesMachineSynthesis = $allowReplaceMachineNotes && $this->matchesPreviousMachineNotes($journal, $d->toDateString(), $existingPlain, $synthesis->id);
+                if ($existingMatchesMachineSynthesis) {
+                    $appendNotes = false;
+                } elseif (str_contains($existingPlain, mb_substr($finalNotes, 0, min(60, mb_strlen($finalNotes))))) {
                     $finalNotes = null;
                 } else {
                     $appendNotes = true;
@@ -377,7 +441,15 @@ final class DailyLifeSynthesizer
 
             $safeModules = $this->filterNonDestructiveModules($entry, $rawModules);
 
-            // Apply notes + modules through UpdateJournalEntryForLLM with per-module fallback if an LLM hallucinated an enum
+            // Apply notes + modules through UpdateJournalEntryForLLM with per-module fallback so
+            // one invalid enum value never drops notes or other valid inferred modules.
+            $provenanceMeta = [
+                'source_type' => 'mobile_agent',
+                'source_identifier' => 'synthesis:' . $synthesis->id . ':' . $d->toDateString(),
+                'inference_level' => 'extracted',
+                'confidence' => $synthesis->confidence ?? 0.85,
+            ];
+
             try {
                 if ($finalNotes !== null || $safeModules !== []) {
                     $entry = new UpdateJournalEntryForLLM(
@@ -388,29 +460,39 @@ final class DailyLifeSynthesizer
                         notes: $finalNotes,
                         appendNotes: $appendNotes,
                         modules: $safeModules,
-                        provenance: [
-                            'source_type' => 'mobile_agent',
-                            'source_identifier' => 'synthesis:' . $synthesis->id . ':' . $d->toDateString(),
-                            'inference_level' => 'extracted',
-                            'confidence' => $synthesis->confidence ?? 0.85,
-                        ],
+                        provenance: $provenanceMeta,
                         bypassLlmGateForOwnerReview: true,
                     )->execute();
                 }
             } catch (ValidationException) {
-                // If one inferred module had an invalid enum value, still apply notes + people_tags safely
-                $fallbackModules = isset($safeModules['people_tags']) ? ['people_tags' => $safeModules['people_tags']] : [];
-                if ($finalNotes !== null || $fallbackModules !== []) {
-                    $entry = new UpdateJournalEntryForLLM(
-                        journal: $journal,
-                        year: $d->year,
-                        month: $d->month,
-                        day: $d->day,
-                        notes: $finalNotes,
-                        appendNotes: $appendNotes,
-                        modules: $fallbackModules,
-                        bypassLlmGateForOwnerReview: true,
-                    )->execute();
+                if ($finalNotes !== null) {
+                    try {
+                        $entry = new UpdateJournalEntryForLLM(
+                            journal: $journal,
+                            year: $d->year,
+                            month: $d->month,
+                            day: $d->day,
+                            notes: $finalNotes,
+                            appendNotes: $appendNotes,
+                            bypassLlmGateForOwnerReview: true,
+                        )->execute();
+                    } catch (Throwable) {
+                    }
+                }
+
+                foreach ($safeModules as $modKey => $modVal) {
+                    try {
+                        $entry = new UpdateJournalEntryForLLM(
+                            journal: $journal,
+                            year: $d->year,
+                            month: $d->month,
+                            day: $d->day,
+                            modules: [$modKey => $modVal],
+                            provenance: $provenanceMeta,
+                            bypassLlmGateForOwnerReview: true,
+                        )->execute();
+                    } catch (Throwable) {
+                    }
                 }
             }
 
@@ -516,14 +598,8 @@ final class DailyLifeSynthesizer
                 }
             }
 
-            // Mark covered mobile evidence items as synthesized
-            $evIds = array_values(array_filter(array_map('intval', $synthesis->evidence_ids ?? [])));
-            if ($evIds !== []) {
-                MobileEvidenceItem::query()
-                    ->where('journal_id', $journal->id)
-                    ->whereIn('id', $evIds)
-                    ->update(['synthesized_at' => now()]);
-            }
+            // Mark ALL mobile evidence items covered by this logical day window (03:31 -> +1d 03:30) as synthesized
+            $this->markWindowEvidenceSynthesized($journal, $d->toDateString(), $synthesis->evidence_ids ?? []);
 
             $synthesis->update([
                 'journal_entry_id' => $entry->id,
@@ -539,11 +615,12 @@ final class DailyLifeSynthesizer
 
     public function rejectSynthesis(JournalDaySynthesis $synthesis, bool $markEvidenceHandled = true): JournalDaySynthesis
     {
-        if ($markEvidenceHandled && is_array($synthesis->evidence_ids) && $synthesis->evidence_ids !== []) {
-            MobileEvidenceItem::query()
-                ->where('journal_id', $synthesis->journal_id)
-                ->whereIn('id', $synthesis->evidence_ids)
-                ->update(['synthesized_at' => now()]);
+        if ($markEvidenceHandled) {
+            $this->markWindowEvidenceSynthesized(
+                $synthesis->journal,
+                $synthesis->synthesis_date->toDateString(),
+                is_array($synthesis->evidence_ids) ? $synthesis->evidence_ids : [],
+            );
         }
 
         $synthesis->update([
@@ -552,6 +629,107 @@ final class DailyLifeSynthesizer
         ]);
 
         return $synthesis;
+    }
+
+    /**
+     * @param  array<int, int>  $evidenceIds
+     */
+    private function markWindowEvidenceSynthesized(Journal $journal, string $dateStr, array $evidenceIds): void
+    {
+        $now = now();
+        $evIds = array_values(array_filter(array_map('intval', $evidenceIds)));
+        if ($evIds !== []) {
+            foreach (array_chunk($evIds, 500) as $chunk) {
+                MobileEvidenceItem::query()
+                    ->where('journal_id', $journal->id)
+                    ->whereIn('id', $chunk)
+                    ->whereNull('synthesized_at')
+                    ->update(['synthesized_at' => $now]);
+            }
+        }
+
+        $day = Date::parse($dateStr)->startOfDay();
+        $windowStart = $day->copy()->setTime(3, 31, 0);
+        $windowEnd = $day->copy()->addDay()->setTime(3, 30, 59);
+
+        MobileEvidenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->whereNull('synthesized_at')
+            ->whereBetween('occurred_at', [$windowStart, $windowEnd])
+            ->update(['synthesized_at' => $now]);
+    }
+
+    private function matchesPreviousMachineNotes(Journal $journal, string $dateStr, string $existingPlain, int $currentId): bool
+    {
+        $prevRecords = JournalDaySynthesis::query()
+            ->where('journal_id', $journal->id)
+            ->whereDate('synthesis_date', $dateStr)
+            ->where('id', '!=', $currentId)
+            ->get(['proposed_notes']);
+
+        $normExisting = preg_replace('/\s+/u', ' ', mb_trim($existingPlain)) ?? '';
+        foreach ($prevRecords as $prev) {
+            $prevPlain = preg_replace('/\s+/u', ' ', mb_trim((string) ($prev->proposed_notes ?? ''))) ?? '';
+            if ($prevPlain !== '' && $normExisting === $prevPlain) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Preserve objective smartphone telemetry (sleep wake/bedtime, weather, steps/activity, people/tags)
+     * whenever an internal LLM omits those modules.
+     *
+     * @param  array<string, mixed>  $llmProposal
+     * @param  array<string, mixed>  $crossSource
+     * @return array<string, mixed>
+     */
+    private function mergeObjectiveTelemetry(array $llmProposal, array $crossSource): array
+    {
+        $llmMods = is_array($llmProposal['modules'] ?? null) ? $llmProposal['modules'] : [];
+        $csMods = is_array($crossSource['modules'] ?? null) ? $crossSource['modules'] : [];
+
+        foreach (['day_type', 'sleep', 'weather', 'physical_activity', 'travel', 'shopping', 'hygiene', 'primary_obligation'] as $key) {
+            if (!isset($llmMods[$key]) && isset($csMods[$key])) {
+                $llmMods[$key] = $csMods[$key];
+            }
+        }
+
+        $llmPt = is_array($llmMods['people_tags'] ?? null) ? $llmMods['people_tags'] : [];
+        $csPt = is_array($csMods['people_tags'] ?? null) ? $csMods['people_tags'] : [];
+        if ($csPt !== []) {
+            $mergedPeople = array_values(array_unique(array_merge(
+                is_array($llmPt['people'] ?? null) ? $llmPt['people'] : [],
+                is_array($csPt['people'] ?? null) ? $csPt['people'] : [],
+            )));
+            $mergedTags = array_values(array_unique(array_merge(
+                is_array($llmPt['tags'] ?? null) ? $llmPt['tags'] : [],
+                is_array($csPt['tags'] ?? null) ? $csPt['tags'] : [],
+            )));
+            $pt = [];
+            if ($mergedPeople !== []) {
+                $pt['people'] = array_slice($mergedPeople, 0, 20);
+            }
+            if ($mergedTags !== []) {
+                $pt['tags'] = array_slice($mergedTags, 0, 15);
+            }
+            if ($pt !== []) {
+                $llmMods['people_tags'] = $pt;
+            }
+        }
+
+        $llmProposal['modules'] = $llmMods;
+
+        if ((!is_array($llmProposal['events'] ?? null) || $llmProposal['events'] === []) && is_array($crossSource['events'] ?? null)) {
+            $llmProposal['events'] = $crossSource['events'];
+        }
+        if ((!is_array($llmProposal['assertions'] ?? null) || $llmProposal['assertions'] === []) && is_array($crossSource['assertions'] ?? null)) {
+            $llmProposal['assertions'] = $crossSource['assertions'];
+        }
+
+        return $llmProposal;
     }
 
     /**
@@ -644,13 +822,57 @@ final class DailyLifeSynthesizer
             if ($modKey === 'physical_activity' && $entry->modulePhysicalActivity?->has_done_physical_activity !== null) {
                 continue;
             }
-            if ($modKey === 'sleep' && ($entry->moduleSleep?->bedtime !== null || $entry->moduleSleep?->wake_up_time !== null)) {
+            if ($modKey === 'sleep' && ($entry->moduleSleep?->bedtime !== null && $entry->moduleSleep->wake_up_time !== null)) {
+                continue;
+            }
+            if ($modKey === 'sleep' && $entry->moduleSleep !== null) {
+                $sleepPatch = [];
+                if ($entry->moduleSleep->bedtime === null && isset($modVal['bedtime'])) {
+                    $sleepPatch['bedtime'] = $modVal['bedtime'];
+                }
+                if ($entry->moduleSleep->wake_up_time === null && isset($modVal['wake_up_time'])) {
+                    $sleepPatch['wake_up_time'] = $modVal['wake_up_time'];
+                }
+                if ($sleepPatch !== []) {
+                    $safe['sleep'] = $sleepPatch;
+                }
+
                 continue;
             }
             if ($modKey === 'hobbies' && $entry->moduleHobbies?->did_hobbies !== null) {
                 continue;
             }
             if ($modKey === 'travel' && $entry->moduleTravel?->has_traveled_today !== null) {
+                continue;
+            }
+            if ($modKey === 'day_type' && $entry->moduleDayType?->day_type !== null) {
+                continue;
+            }
+            if ($modKey === 'weather' && $entry->moduleWeather?->condition !== null) {
+                continue;
+            }
+            if ($modKey === 'primary_obligation' && $entry->modulePrimaryObligation?->primary_obligation !== null) {
+                continue;
+            }
+            if ($modKey === 'hygiene' && $entry->moduleHygiene?->showered !== null) {
+                continue;
+            }
+            if ($modKey === 'shopping' && $entry->moduleShopping?->has_shopped_today !== null) {
+                continue;
+            }
+            if ($modKey === 'meals' && $entry->moduleMeals?->meal_type !== null) {
+                continue;
+            }
+            if ($modKey === 'social_density' && $entry->moduleSocialDensity?->social_density !== null) {
+                continue;
+            }
+            if ($modKey === 'social_events' && $entry->moduleSocialEvents?->event_type !== null) {
+                continue;
+            }
+            if ($modKey === 'cognitive_load' && $entry->moduleCognitiveLoad?->cognitive_load !== null) {
+                continue;
+            }
+            if ($modKey === 'reading' && $entry->moduleReading?->did_read_today !== null) {
                 continue;
             }
 
@@ -778,116 +1000,6 @@ PROMPT;
     {
         return "Dossier evidenze smartphone per la data logica {$dossier['date']}:\n"
             . json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    }
-
-    /**
-     * Deterministic human-readable Italian synthesis draft used when no internal LLM provider is enabled yet.
-     * Aggregates contacts, calls duration, conversations, places, appointments, workouts, and photos into prose.
-     *
-     * @param  array<string, mixed>  $dossier
-     * @return array<string, mixed>
-     */
-    private function buildDeterministicFallbackDraft(array $dossier): array
-    {
-        $people = [];
-        $places = [];
-        $tags = [];
-        $events = [];
-        $callSummaries = [];
-        $chatTopics = [];
-        $photoCount = 0;
-
-        foreach ($dossier['signals'] as $sig) {
-            $cid = (string) $sig['collector_id'];
-            $p = is_array($sig['payload']) ? $sig['payload'] : [];
-
-            if ($cid === 'call_logs') {
-                $who = mb_trim((string) ($p['contact_name'] ?? ''));
-                $sec = (int) ($p['duration_seconds'] ?? 0);
-                if ($who !== '' && ! EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($who) && $sec >= 15) {
-                    $people[$who] = true;
-                    $mins = max(1, (int) round($sec / 60));
-                    $callSummaries[$who] = ($callSummaries[$who] ?? 0) + $mins;
-                }
-            } elseif (in_array($cid, ['whatsapp_communications', 'sms_messages', 'messaging_notifications'], true)) {
-                $who = mb_trim((string) ($p['contact_name'] ?? $p['sender'] ?? ''));
-                $txt = mb_trim((string) ($p['message_excerpt'] ?? ''));
-                if ($who !== '' && ! EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($who)) {
-                    $people[$who] = true;
-                }
-                if (mb_strlen($txt) >= 18 && count($chatTopics) < 4) {
-                    $prefix = ($who !== '' && ! EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($who)) ? "{$who}: " : '';
-                    $chatTopics[] = $prefix . Str::limit($txt, 110);
-                }
-            } elseif ($cid === 'gps_location') {
-                $place = mb_trim((string) ($p['place_name'] ?? ''));
-                if ($place !== '') {
-                    $places[$place] = true;
-                }
-            } elseif ($cid === 'calendar_events') {
-                $title = mb_trim((string) ($p['title'] ?? ''));
-                if ($title !== '') {
-                    $tags['appuntamento'] = true;
-                    $events[] = [
-                        'event_type' => 'meeting',
-                        'name' => $title,
-                        'description' => is_string($p['description'] ?? null) ? $p['description'] : null,
-                        'duration_minutes' => isset($p['duration_minutes']) ? (int) $p['duration_minutes'] : null,
-                        'locations' => is_string($p['location'] ?? null) && $p['location'] !== '' ? [$p['location']] : [],
-                    ];
-                }
-            } elseif ($cid === 'personal_media') {
-                $photoCount++;
-            }
-        }
-
-        $sentences = [];
-        if ($places !== []) {
-            $sentences[] = 'Spostamenti/luoghi rilevati nella giornata: ' . implode(', ', array_keys($places)) . '.';
-        }
-        if ($events !== []) {
-            $evNames = array_map(static fn(array $e): string => (string) $e['name'], $events);
-            $sentences[] = 'In programma a calendario: ' . implode('; ', $evNames) . '.';
-        }
-        if ($callSummaries !== []) {
-            $parts = [];
-            foreach ($callSummaries as $name => $mins) {
-                $parts[] = "{$name} (~{$mins} min)";
-            }
-            $sentences[] = 'Conversazioni telefoniche significative con ' . implode(', ', $parts) . '.';
-        }
-        if ($chatTopics !== []) {
-            $sentences[] = 'Dalle conversazioni del giorno: ' . implode(' | ', $chatTopics) . '.';
-        }
-        if ($photoCount > 0) {
-            $sentences[] = "Scattate o salvate {$photoCount} foto nella galleria.";
-            $tags['fotografie'] = true;
-        }
-
-        $dayObj = Date::parse((string) $dossier['date']);
-        $isWeekend = $dayObj->isWeekend();
-
-        $modules = [
-            'day_type' => ['day_type' => $isWeekend ? 'weekend' : 'workday'],
-        ];
-        if ($people !== [] || $tags !== []) {
-            $modules['people_tags'] = [
-                'people' => array_keys($people),
-                'tags' => array_keys($tags),
-            ];
-        }
-
-        return [
-            'notes' => $sentences !== []
-                ? implode(' ', $sentences)
-                : 'Segnali minimi raccolti dallo smartphone senza eventi narrativi rilevanti.',
-            'confidence' => 0.72,
-            'modules' => $modules,
-            'events' => $events,
-            'decisions' => [],
-            'media' => [],
-            'assertions' => [],
-        ];
     }
 
     /**

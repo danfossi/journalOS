@@ -15,6 +15,9 @@ Route::put('/locale', [LocaleController::class, 'update'])->name('locale.update'
 
 Route::middleware(['throttle:30,1'])->group(function (): void {
     Route::get('demo', [App\DemoAccountController::class, 'index'])->name('demo.index');
+    Route::get('mobile-agent/sso/{device}', [App\MobileAgentSsoController::class, 'consume'])
+        ->whereNumber('device')
+        ->name('mobile.sso.consume');
 });
 
 Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(function (): void {
@@ -248,6 +251,8 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             // AI daily synthesis & review inbox
             Route::get('journals/{slug}/syntheses', [Journals\JournalDaySynthesesController::class, 'index'])->name('journal.syntheses.index');
             Route::post('journals/{slug}/syntheses/generate', [Journals\JournalDaySynthesesController::class, 'generate'])->name('journal.syntheses.generate');
+            Route::post('journals/{slug}/syntheses/approve-all', [Journals\JournalDaySynthesesController::class, 'approveAll'])->name('journal.syntheses.approve-all');
+            Route::post('journals/{slug}/syntheses/resynthesize-all', [Journals\JournalDaySynthesesController::class, 'resynthesizeAll'])->name('journal.syntheses.resynthesize-all');
             Route::post('journals/{slug}/syntheses/{synthesis}/approve', [Journals\JournalDaySynthesesController::class, 'approve'])->whereNumber('synthesis')->name('journal.syntheses.approve');
             Route::post('journals/{slug}/syntheses/{synthesis}/reject', [Journals\JournalDaySynthesesController::class, 'reject'])->whereNumber('synthesis')->name('journal.syntheses.reject');
             Route::put('journals/{slug}/syntheses/mode', [Journals\JournalDaySynthesesController::class, 'updateMode'])->name('journal.syntheses.mode');

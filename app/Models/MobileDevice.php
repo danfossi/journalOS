@@ -103,13 +103,19 @@ final class MobileDevice extends Model
             return false;
         }
 
+        if (!\App\Services\MobileAgent\MobileCollectorRegistry::exists($collectorId)) {
+            return false;
+        }
+
         $collectors = $this->configured_collectors;
         if (!is_array($collectors) || $collectors === []) {
             return true;
         }
 
+        // Newly added collectors in MobileCollectorRegistry default to enabled for already-paired devices
+        // unless the user explicitly disables them.
         if (!isset($collectors[$collectorId])) {
-            return false;
+            return true;
         }
 
         return (bool) ($collectors[$collectorId]['enabled'] ?? false);

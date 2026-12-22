@@ -37,7 +37,7 @@ final class JournalDaySynthesesController extends Controller
             ->limit(25)
             ->get();
 
-        $pendingRawDates = $synthesizer->pendingDates($journal, 30);
+        $pendingRawDates = $synthesizer->pendingDates($journal, 120);
 
         return view('app.journal.syntheses.index', [
             'journal' => $journal,
@@ -58,7 +58,8 @@ final class JournalDaySynthesesController extends Controller
         ]);
 
         if ($request->boolean('batch_pending')) {
-            $dates = array_slice($synthesizer->pendingDates($journal, 15), 0, 10);
+            $batchLimit = $journal->local_llm_enabled ? 20 : 120;
+            $dates = $synthesizer->pendingDates($journal, $batchLimit);
             foreach ($dates as $row) {
                 $synthesizer->synthesizeDate($journal, $row['date'], userId: $request->user()?->id);
             }
@@ -77,6 +78,50 @@ final class JournalDaySynthesesController extends Controller
         return back()->with('status', __('AI daily synthesis generated.'));
     }
 
+    public function approveAll(Request $request, DailyLifeSynthesizer $synthesizer): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $drafts = JournalDaySynthesis::query()
+            ->where('journal_id', $journal->id)
+            ->where('status', JournalDaySynthesis::STATUS_PENDING_REVIEW)
+            ->orderByDesc('synthesis_date')
+            ->get();
+
+        $count = 0;
+        foreach ($drafts as $draft) {
+            $synthesizer->applySynthesis($draft, allowReplaceMachineNotes: true);
+            $count++;
+        }
+
+        return back()->with('status', __('Approved and applied :count synthesis draft(s).', ['count' => $count]));
+    }
+
+    public function resynthesizeAll(Request $request, DailyLifeSynthesizer $synthesizer): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $dates = JournalDaySynthesis::query()
+            ->where('journal_id', $journal->id)
+            ->where('source_engine', 'rule_assisted_fallback')
+            ->orderByDesc('synthesis_date')
+            ->limit(60)
+            ->pluck('synthesis_date')
+            ->map(static fn($d): string => $d->toDateString())
+            ->unique()
+            ->values()
+            ->all();
+
+        foreach ($dates as $dateStr) {
+            $draft = $synthesizer->synthesizeDate($journal, $dateStr, forceAutoApply: true, userId: $request->user()?->id);
+            $synthesizer->applySynthesis($draft, isAutoApply: false, allowReplaceMachineNotes: true);
+        }
+
+        return back()->with('status', __('Re-enriched :count previously basic day(s) with cross-source intelligence.', ['count' => count($dates)]));
+    }
+
     public function approve(Request $request, string $slug, int $synthesis, DailyLifeSynthesizer $synthesizer): RedirectResponse
     {
         /** @var Journal $journal */
@@ -92,7 +137,7 @@ final class JournalDaySynthesesController extends Controller
 
         $synthesizer->applySynthesis($record, [
             'notes' => $validated['notes'] ?? $record->proposed_notes,
-        ]);
+        ], allowReplaceMachineNotes: true);
 
         return back()->with('status', __('Synthesis approved and applied to journal entry.'));
     }
