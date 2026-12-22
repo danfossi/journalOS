@@ -320,6 +320,18 @@ final class CheckPresenceOfContentInJournalEntry implements ShouldQueue
             $hasContent = true;
         }
 
+        if (!$hasContent && $this->entry->mobileEvidenceItems()->exists()) {
+            $hasContent = true;
+        }
+
+        if (!$hasContent && $this->entry->socialInteractions()->exists()) {
+            $hasContent = true;
+        }
+
+        if (!$hasContent && $this->entry->healthMetrics()->exists()) {
+            $hasContent = true;
+        }
+
         $richTextNotes = $this->entry->richTextNotes;
         if (!$hasContent && $richTextNotes !== null && !$richTextNotes->isEmpty()) {
             $hasContent = true;

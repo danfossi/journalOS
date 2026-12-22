@@ -156,11 +156,58 @@
                 </form>
               @endif
             </div>
-          @empty
-            <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('No mobile devices paired yet.') }}</p>
-          @endforelse
+            @empty
+              <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('No mobile devices paired yet.') }}</p>
+            @endforelse
+          </div>
+
+          @if (! empty($collectorCounts))
+            <div class="space-y-3 border-t border-gray-200 pt-5 dark:border-gray-700">
+              <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Synced Evidence by Collector') }}</h2>
+              <div class="flex flex-wrap gap-2 text-xs">
+                @foreach ($collectorCounts as $cid => $cnt)
+                  <span class="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-medium text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
+                    {{ $collectors[$cid]['name'] ?? $cid }}: <strong>{{ $cnt }}</strong>
+                  </span>
+                @endforeach
+              </div>
+
+              @if ($recentEvidence->isNotEmpty())
+                <h3 class="pt-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Latest 20 Synced Smartphone Records') }}</h3>
+                <div class="divide-y divide-gray-100 rounded-lg border border-gray-200 text-xs dark:divide-gray-800 dark:border-gray-700">
+                  @foreach ($recentEvidence as $ev)
+                    @php
+                      $p = is_array($ev->payload) ? $ev->payload : [];
+                      $speaker = $p['contact_name'] ?? $p['sender'] ?? null;
+                      $summary = $p['summary']
+                          ?? $p['title']
+                          ?? (is_string($speaker) && isset($p['message_excerpt']) ? ($speaker.': '.\Illuminate\Support\Str::limit((string) $p['message_excerpt'], 80)) : null)
+                          ?? $p['place_name']
+                          ?? $speaker
+                          ?? $p['filename']
+                          ?? $ev->event_id;
+                      $entry = $ev->journalEntry;
+                    @endphp
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                      <div class="min-w-0 flex-1 truncate">
+                        <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] dark:bg-gray-800">{{ $ev->collector_id }}</span>
+                        <span class="ml-1.5 text-gray-800 dark:text-gray-200">{{ $summary }}</span>
+                      </div>
+                      <div class="flex items-center gap-2 text-[11px] text-gray-500">
+                        <span>{{ $ev->occurred_at?->format('Y-m-d H:i') }}</span>
+                        @if ($entry)
+                          <a href="{{ route('journal.entry.show', ['slug' => $journal->slug, 'year' => $entry->year, 'month' => $entry->month, 'day' => $entry->day]) }}" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                            {{ __('Open Day') }} &rarr;
+                          </a>
+                        @endif
+                      </div>
+                    </div>
+                  @endforeach
+                </div>
+              @endif
+            </div>
+          @endif
         </div>
-      </div>
     </section>
   </div>
 </x-app-layout>

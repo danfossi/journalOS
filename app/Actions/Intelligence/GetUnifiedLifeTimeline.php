@@ -190,6 +190,8 @@ final readonly class GetUnifiedLifeTimeline
                     'moduleMood',
                     'moduleEnergy',
                     'moduleReading',
+                    'moduleDigitalActivity',
+                    'mobileEvidenceItems',
                     'people',
                     'tags',
                     'attachments',
@@ -785,6 +787,48 @@ final readonly class GetUnifiedLifeTimeline
                 null,
                 $attachments,
             );
+        }
+
+        if ($entry->moduleDigitalActivity !== null && $entry->moduleDigitalActivity->screen_time_minutes !== null) {
+            $da = $entry->moduleDigitalActivity;
+            $out[] = $makeItem(
+                'digital_activity',
+                'other',
+                'digital_activity',
+                'Screen Time: ' . $da->screen_time_minutes . ' min',
+                sprintf('Social: %dm · Video: %dm · Music: %dm · Gaming: %dm', (int) ($da->social_media_minutes ?? 0), (int) ($da->video_minutes ?? 0), (int) ($da->music_minutes ?? 0), (int) ($da->gaming_minutes ?? 0)),
+                (int) $da->screen_time_minutes,
+            );
+        }
+
+        if ($entry->mobileEvidenceItems->isNotEmpty()) {
+            foreach ($entry->mobileEvidenceItems->groupBy('collector_id') as $cid => $group) {
+                if (in_array($cid, ['calendar_events', 'app_usage'], true)) {
+                    continue;
+                }
+                $first = $group->first();
+                $p = is_array($first?->payload) ? $first->payload : [];
+                $sample = $p['summary'] ?? $p['place_name'] ?? $p['contact_name'] ?? $p['filename'] ?? null;
+                $title = match ($cid) {
+                    'call_logs' => sprintf('Phone Calls (%d)', $group->count()),
+                    'sms_messages' => sprintf('SMS Messages (%d)', $group->count()),
+                    'whatsapp_communications' => sprintf('WhatsApp (%d)', $group->count()),
+                    'messaging_notifications' => sprintf('Notifications (%d)', $group->count()),
+                    'gps_location' => 'GPS Location' . (is_string($p['place_name'] ?? null) ? ': ' . $p['place_name'] : ''),
+                    'personal_media' => sprintf('Smartphone Photos (%d)', $group->count()),
+                    'financial_notifications' => sprintf('Payment Alerts (%d)', $group->count()),
+                    default => sprintf('Mobile %s (%d)', (string) $cid, $group->count()),
+                };
+                $out[] = $makeItem(
+                    'mobile_' . $cid,
+                    $cid === 'gps_location' ? 'trip' : 'social',
+                    'mobile_agent',
+                    $title,
+                    is_string($sample) ? $sample : null,
+                    null,
+                    $first?->occurred_at?->format('H:i'),
+                );
+            }
         }
 
         return $out;

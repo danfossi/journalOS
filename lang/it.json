@@ -1017,5 +1017,22 @@
     "Reset Dots": "Reset Posizioni",
     "Traverse 2-Hop Neighborhood": "Esplora Connessioni a 2 Hop",
     "connections": "connessioni",
-    "Context/Tag": "Contesto/Tag"
+    "Context/Tag": "Contesto/Tag",
+    "Smartphone & Automatic Evidence": "Evidenze Smartphone & Tracking Automatico",
+    "Mobile Agent Settings": "Impostazioni Mobile Agent",
+    "Screen Time & Digital Activity": "Screen Time & Attività Digitale",
+    "Total screen time:": "Tempo di schermo totale:",
+    "Events & Appointments": "Eventi & Appuntamenti",
+    "Health Connect & Biometrics": "Health Connect & Parametri Vitali",
+    "Phone Calls": "Chiamate Telefoniche",
+    "SMS Messages": "Messaggi SMS",
+    "Messaging & Email": "Notifiche Messaggi & Email",
+    "Locations & GPS": "Posizioni & GPS",
+    "Photos & Media (EXIF)": "Foto & Media (EXIF)",
+    "Payment Alerts": "Notifiche Pagamenti",
+    "Device Calendar": "Calendario Dispositivo",
+    "more records": "altri record",
+    "Synced Evidence by Collector": "Evidenze Sincronizzate per Collector",
+    "Latest 20 Synced Smartphone Records": "Ultimi 20 Record Sincronizzati dallo Smartphone",
+    "Open Day": "Apri Giorno"
 }

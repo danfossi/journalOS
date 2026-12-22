@@ -105,8 +105,14 @@
               </div>
             </div>
           @empty
-            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('No modules were filled for this entry yet.') }}</p>
+            @if ($entry->mobileEvidenceItems()->doesntExist() && $entry->lifeEvents()->doesntExist())
+              <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('No modules were filled for this entry yet.') }}</p>
+            @endif
           @endforelse
+
+          <div class="not-prose pt-2">
+            @include('app.journal.entry.partials.mobile_evidence', ['entry' => $entry])
+          </div>
         </div>
       </div>
     </div>

@@ -313,6 +313,20 @@ final class PlisReleaseVerificationTest extends TestCase
         $this->assertSame(2, $batchRes->json('data.accepted_count'));
         $this->assertSame(1, $batchRes->json('data.rejected_count'));
 
+        // Verify daily journal page & mobile settings render the synced smartphone evidence visibly
+        $this->followingRedirects()
+            ->actingAs($user)
+            ->get("/journals/{$journal->slug}/entries/2026/6/18")
+            ->assertOk()
+            ->assertSee('Marco Rossi', false);
+
+        $this->actingAs($user)
+            ->get("/journals/{$journal->slug}/settings/mobile-devices")
+            ->assertOk()
+            ->assertSee('whatsapp_communications', false);
+
+        $this->app['auth']->forgetGuards();
+
         $this->withToken($tokenA)
             ->postJson('/api/mobile-agent/v1/sync/batches', $batchPayload)
             ->assertOk()

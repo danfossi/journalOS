@@ -7,6 +7,7 @@ namespace App\Http\Controllers\App\Journals\Settings;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
 use App\Models\MobileDevice;
+use App\Models\MobileEvidenceItem;
 use App\Services\MobileAgent\MobileCollectorRegistry;
 use App\Services\MobileAgent\MobileEvidenceProcessor;
 use Illuminate\Http\RedirectResponse;
@@ -31,10 +32,27 @@ final class JournalMobileDevicesSettingsController extends Controller
             ->orderByDesc('registered_at')
             ->get();
 
+        $collectorCounts = MobileEvidenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->selectRaw('collector_id, count(*) as total')
+            ->groupBy('collector_id')
+            ->pluck('total', 'collector_id')
+            ->all();
+
+        $recentEvidence = MobileEvidenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->with(['journalEntry', 'device'])
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+
         return view('app.journal.settings.mobile.index', [
             'journal' => $journal,
             'devices' => $devices,
             'collectors' => MobileCollectorRegistry::all(),
+            'collectorCounts' => $collectorCounts,
+            'recentEvidence' => $recentEvidence,
             'apiBaseUrl' => url('/api/mobile-agent/v1'),
         ]);
     }

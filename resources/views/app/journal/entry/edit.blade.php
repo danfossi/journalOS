@@ -60,6 +60,10 @@
     $gridColumns = $columnCount + 1;
   @endphp
 
+  <div class="px-4 pt-3 bg-gray-50 dark:bg-gray-950">
+    @include('app.journal.entry.partials.mobile_evidence', ['entry' => $entry])
+  </div>
+
   <div class="grid gap-4 rounded-b-lg bg-gray-50 dark:bg-gray-950" style="grid-template-columns: repeat({{ $gridColumns }}, minmax(0, 1fr))">
     @foreach ($columns as $column)
       <div class="{{ $loop->first ? 'pl-4' : '' }} py-4">
