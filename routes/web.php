@@ -161,6 +161,8 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/timeline/events/merge', [Journals\JournalTimelineController::class, 'mergeEvents'])->name('journal.timeline.events.merge');
             Route::get('journals/{slug}/goals', [Journals\JournalGoalController::class, 'index'])->name('journal.goals.index');
             Route::post('journals/{slug}/goals', [Journals\JournalGoalController::class, 'store'])->name('journal.goals.store');
+            Route::post('journals/{slug}/goals/auto-populate', [Journals\JournalGoalController::class, 'autoPopulate'])->name('journal.goals.auto-populate');
+            Route::post('journals/{slug}/goals/sync', [Journals\JournalGoalController::class, 'sync'])->name('journal.goals.sync');
             Route::post('journals/{slug}/goals/{goal}/progress', [Journals\JournalGoalController::class, 'recordProgress'])->whereNumber('goal')->name('journal.goals.progress.store');
             Route::post('journals/{slug}/goals/{goal}/milestones/{milestone}/complete', [Journals\JournalGoalController::class, 'completeMilestone'])->whereNumber(['goal', 'milestone'])->name('journal.goals.milestones.complete');
             Route::put('journals/{slug}/goals/{goal}/status', [Journals\JournalGoalController::class, 'updateStatus'])->whereNumber('goal')->name('journal.goals.status.update');

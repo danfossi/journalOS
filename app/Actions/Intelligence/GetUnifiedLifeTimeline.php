@@ -19,6 +19,7 @@ use App\Models\LifeEventSource;
 use App\Models\SourceRecord;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
 use Throwable;
 
 final readonly class GetUnifiedLifeTimeline
@@ -170,8 +171,9 @@ final readonly class GetUnifiedLifeTimeline
 
         $moduleItemCount = 0;
         if ($this->includeModuleItems) {
+            $todayInt = (int) now()->format('Ymd');
             $fromInt = (int) $rangeStart->format('Ymd');
-            $toInt = (int) $rangeEnd->format('Ymd');
+            $toInt = $horizon === 'custom' ? (int) $rangeEnd->format('Ymd') : min((int) $rangeEnd->format('Ymd'), $todayInt);
 
             $entries = JournalEntry::query()
                 ->where('journal_id', $this->journal->id)
@@ -605,17 +607,51 @@ final readonly class GetUnifiedLifeTimeline
             'url' => route('journal.attachments.show', ['slug' => $this->journal->slug, 'attachment' => $a->id]),
         ])->values()->all();
 
-        $baseSource = [[
+        $baseSources = [];
+        $richNotesPlain = $entry->richTextNotes !== null
+            ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+            : '';
+        $baseSources[] = [
             'id' => null,
             'source_type' => 'journal_entry',
             'source_identifier' => 'entry:' . $entry->id,
             'source_title' => 'Journal entry ' . $dateStr,
             'source_timestamp' => $entry->created_at->toIso8601String(),
-            'evidence_excerpt' => null,
+            'evidence_excerpt' => $richNotesPlain !== '' ? Str::limit($richNotesPlain, 320) : null,
             'reported_status' => EventStatus::Actual->value,
             'confidence' => 1.0,
             'is_invalidated' => false,
-        ]];
+            'maps_url' => null,
+        ];
+
+        foreach ($entry->mobileEvidenceItems->sortByDesc('occurred_at')->take(25) as $evItem) {
+            $p = is_array($evItem->payload) ? $evItem->payload : [];
+            $speaker = $p['contact_name'] ?? $p['sender'] ?? null;
+            $excerpt = $p['message_excerpt']
+                ?? $p['summary']
+                ?? $p['title']
+                ?? (is_string($speaker) ? $speaker : null)
+                ?? $p['place_name']
+                ?? $p['merchant']
+                ?? $p['filename']
+                ?? $p['description']
+                ?? null;
+            $mapsUrl = isset($p['latitude'], $p['longitude']) && is_numeric($p['latitude']) && is_numeric($p['longitude'])
+                ? sprintf('https://maps.google.com/?q=%s,%s', (string) $p['latitude'], (string) $p['longitude'])
+                : null;
+            $baseSources[] = [
+                'id' => $evItem->source_record_id,
+                'source_type' => $evItem->collector_id,
+                'source_identifier' => $evItem->event_id,
+                'source_title' => ucfirst(str_replace('_', ' ', $evItem->collector_id)),
+                'source_timestamp' => $evItem->occurred_at?->toIso8601String(),
+                'evidence_excerpt' => is_string($excerpt) && mb_trim($excerpt) !== '' ? Str::limit(mb_trim($excerpt), 320) : null,
+                'reported_status' => $evItem->completeness_level,
+                'confidence' => $evItem->confidence,
+                'is_invalidated' => false,
+                'maps_url' => $mapsUrl,
+            ];
+        }
 
         $out = [];
 
@@ -628,7 +664,9 @@ final readonly class GetUnifiedLifeTimeline
             ?int $durationMinutes = null,
             ?string $time = null,
             array $itemAttachments = [],
-        ) use ($entry, $dateStr, $entryUrl, $people, $tags, $baseSource): array {
+        ) use ($entry, $dateStr, $entryUrl, $people, $tags, $baseSources, $attachments): array {
+            $resolvedAttachments = $itemAttachments !== [] ? $itemAttachments : $attachments;
+
             return [
                 'uid' => 'module:' . $entry->id . ':' . $suffix,
                 'kind' => 'module_record',
@@ -655,12 +693,12 @@ final readonly class GetUnifiedLifeTimeline
                 'organizations' => [],
                 'activities' => [],
                 'tags' => $tags,
-                'sources' => $baseSource,
-                'source_count' => 1,
+                'sources' => $baseSources,
+                'source_count' => count($baseSources),
                 'relations' => [],
                 'has_duplicate_candidates' => false,
                 'conflict_group_key' => null,
-                'attachments' => $itemAttachments,
+                'attachments' => $resolvedAttachments,
                 'entry_url' => $entryUrl,
             ];
         };

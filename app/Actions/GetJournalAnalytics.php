@@ -2603,7 +2603,7 @@ final readonly class GetJournalAnalytics
         if ($sleep->sleep_duration_in_minutes !== null && is_numeric($sleep->sleep_duration_in_minutes)) {
             $mins = (int) $sleep->sleep_duration_in_minutes;
 
-            return $mins > 0 ? round($mins / 60, 2) : null;
+            return ($mins > 0 && $mins <= 960) ? round($mins / 60, 2) : null;
         }
 
         if (
@@ -2619,7 +2619,7 @@ final readonly class GetJournalAnalytics
                 $diff += 1440;
             }
 
-            return round($diff / 60, 2);
+            return ($diff >= 60 && $diff <= 960) ? round($diff / 60, 2) : null;
         }
 
         return null;

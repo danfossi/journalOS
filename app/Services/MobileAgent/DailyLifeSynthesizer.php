@@ -93,8 +93,12 @@ final class DailyLifeSynthesizer
         }
 
         krsort($grouped);
+        $todayStr = now()->toDateString();
         $out = [];
         foreach ($grouped as $date => $info) {
+            if ($date > $todayStr) {
+                continue;
+            }
             /** @var JournalDaySynthesis|null $draft */
             $draft = $activeDrafts->get($date);
             if ($draft !== null && ($info['latest_received'] === null || $info['latest_received']->lte($draft->updated_at))) {
@@ -275,6 +279,12 @@ final class DailyLifeSynthesizer
         ?bool $forceAutoApply = null,
         ?int $userId = null,
     ): JournalDaySynthesis {
+        if (Date::parse($dateStr)->toDateString() > now()->toDateString()) {
+            throw ValidationException::withMessages([
+                'date' => 'Future dates cannot be synthesized.',
+            ]);
+        }
+
         $dossier = $this->collectRawDossierForDate($journal, $dateStr, onlyUnsynthesized: false);
         $containsFinance = isset($dossier['by_collector']['financial_notifications']);
         /** @var array<string, mixed> $crossSource */
@@ -343,6 +353,12 @@ final class DailyLifeSynthesizer
         ?bool $forceAutoApply = null,
         string $agentLabel = 'external_mcp_or_api',
     ): JournalDaySynthesis {
+        if (Date::parse($dateStr)->toDateString() > now()->toDateString()) {
+            throw ValidationException::withMessages([
+                'date' => 'Future dates cannot be synthesized.',
+            ]);
+        }
+
         $dossier = $this->collectRawDossierForDate($journal, $dateStr, onlyUnsynthesized: false);
         $shouldAutoApply = $forceAutoApply ?? ($journal->mobile_synthesis_mode === 'auto_apply');
 
@@ -376,8 +392,19 @@ final class DailyLifeSynthesizer
         bool $isAutoApply = false,
         bool $allowReplaceMachineNotes = false,
     ): JournalDaySynthesis {
-        $journal = $synthesis->journal;
+        $journal = $synthesis->relationLoaded('journal') && $synthesis->journal !== null
+            ? $synthesis->journal
+            : Journal::query()->findOrFail($synthesis->journal_id);
         $d = $synthesis->synthesis_date;
+
+        if ($d->toDateString() > now()->toDateString()) {
+            $synthesis->update([
+                'status' => JournalDaySynthesis::STATUS_REJECTED,
+                'reviewed_at' => now(),
+            ]);
+
+            return $synthesis->fresh() ?? $synthesis;
+        }
 
         $notesToApply = array_key_exists('notes', $overrides ?? [])
             ? $overrides['notes']
@@ -609,15 +636,24 @@ final class DailyLifeSynthesizer
                 'applied_at' => now(),
             ]);
 
+            try {
+                new \App\Services\Tracking\GoalSyncService()->syncLinkedGoals($journal);
+            } catch (Throwable) {
+            }
+
             return $synthesis->fresh() ?? $synthesis;
         });
     }
 
     public function rejectSynthesis(JournalDaySynthesis $synthesis, bool $markEvidenceHandled = true): JournalDaySynthesis
     {
+        $journal = $synthesis->relationLoaded('journal') && $synthesis->journal !== null
+            ? $synthesis->journal
+            : Journal::query()->findOrFail($synthesis->journal_id);
+
         if ($markEvidenceHandled) {
             $this->markWindowEvidenceSynthesized(
-                $synthesis->journal,
+                $journal,
                 $synthesis->synthesis_date->toDateString(),
                 is_array($synthesis->evidence_ids) ? $synthesis->evidence_ids : [],
             );

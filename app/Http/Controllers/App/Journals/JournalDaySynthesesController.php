@@ -82,10 +82,23 @@ final class JournalDaySynthesesController extends Controller
     {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
+        $todayStr = now()->toDateString();
 
-        $drafts = JournalDaySynthesis::query()
+        // Discard any stray future-dated pending drafts instead of creating future journal entries
+        JournalDaySynthesis::query()
             ->where('journal_id', $journal->id)
             ->where('status', JournalDaySynthesis::STATUS_PENDING_REVIEW)
+            ->whereDate('synthesis_date', '>', $todayStr)
+            ->update([
+                'status' => JournalDaySynthesis::STATUS_REJECTED,
+                'reviewed_at' => now(),
+            ]);
+
+        $drafts = JournalDaySynthesis::query()
+            ->with('journal')
+            ->where('journal_id', $journal->id)
+            ->where('status', JournalDaySynthesis::STATUS_PENDING_REVIEW)
+            ->whereDate('synthesis_date', '<=', $todayStr)
             ->orderByDesc('synthesis_date')
             ->get();
 
@@ -102,10 +115,12 @@ final class JournalDaySynthesesController extends Controller
     {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
+        $todayStr = now()->toDateString();
 
         $dates = JournalDaySynthesis::query()
             ->where('journal_id', $journal->id)
             ->where('source_engine', 'rule_assisted_fallback')
+            ->whereDate('synthesis_date', '<=', $todayStr)
             ->orderByDesc('synthesis_date')
             ->limit(60)
             ->pluck('synthesis_date')
@@ -128,6 +143,7 @@ final class JournalDaySynthesesController extends Controller
         $journal = $request->attributes->get('journal');
 
         $record = JournalDaySynthesis::query()
+            ->with('journal')
             ->where('journal_id', $journal->id)
             ->findOrFail($synthesis);
 
@@ -148,6 +164,7 @@ final class JournalDaySynthesesController extends Controller
         $journal = $request->attributes->get('journal');
 
         $record = JournalDaySynthesis::query()
+            ->with('journal')
             ->where('journal_id', $journal->id)
             ->findOrFail($synthesis);
 

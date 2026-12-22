@@ -5,12 +5,14 @@
 
 $entry->loadMissing([
     'mobileEvidenceItems' => static fn ($q) => $q->orderByDesc('occurred_at')->limit(50),
+    'attachments' => static fn ($q) => $q->orderByDesc('taken_at')->orderByDesc('id'),
     'moduleDigitalActivity',
     'healthMetrics' => static fn ($q) => $q->orderByDesc('measured_at')->limit(20),
     'lifeEvents' => static fn ($q) => $q->whereNull('merged_into_event_id')->orderBy('started_at'),
 ]);
 
 $mobileItems = $entry->mobileEvidenceItems;
+$entryAttachments = $entry->attachments;
 $digital = $entry->moduleDigitalActivity;
 $healthMetrics = $entry->healthMetrics;
 $dayEvents = $entry->lifeEvents;
@@ -27,6 +29,7 @@ $unsynthesizedCount = $mobileItems->whereNull('synthesized_at')->count();
 
 $hasAnyAutoData = $pendingDraft !== null
     || $mobileItems->isNotEmpty()
+    || $entryAttachments->isNotEmpty()
     || ($digital !== null && $digital->screen_time_minutes !== null)
     || $healthMetrics->isNotEmpty()
     || $dayEvents->isNotEmpty();
@@ -124,6 +127,33 @@ $hasAnyAutoData = $pendingDraft !== null
       </div>
     @endif
 
+    @if ($entryAttachments->isNotEmpty())
+      <div class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="font-semibold text-gray-800 dark:text-gray-200">
+            🖼️ {{ __('Photos & Attachments') }} ({{ $entryAttachments->count() }})
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          @foreach ($entryAttachments as $att)
+            @php
+              $attUrl = route('journal.attachments.show', ['slug' => $entry->journal->slug, 'attachment' => $att->id]);
+            @endphp
+            <a href="{{ $attUrl }}" target="_blank" rel="noopener noreferrer" class="group overflow-hidden rounded-lg border border-gray-200 bg-gray-50 hover:border-indigo-400 dark:border-gray-700 dark:bg-gray-950">
+              @if (str_starts_with((string) $att->mime_type, 'image/'))
+                <img src="{{ $attUrl }}" alt="{{ $att->caption ?? $att->original_filename }}" loading="lazy" class="h-28 w-full object-cover transition-transform group-hover:scale-105" />
+              @else
+                <div class="flex h-28 items-center justify-center text-2xl">📎</div>
+              @endif
+              <div class="truncate px-2 py-1 text-[11px] text-gray-700 dark:text-gray-300">
+                {{ $att->caption ?? $att->original_filename }}
+              </div>
+            </a>
+          @endforeach
+        </div>
+      </div>
+    @endif
+
     @if ($mobileItems->isNotEmpty() || ($digital !== null && $digital->screen_time_minutes !== null) || $healthMetrics->isNotEmpty() || $dayEvents->isNotEmpty())
       <details class="mt-2 rounded-lg border border-gray-200 bg-white/80 dark:border-gray-800 dark:bg-gray-900/70">
         <summary class="flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2 font-medium text-gray-700 select-none hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800/60">
@@ -195,32 +225,38 @@ $hasAnyAutoData = $pendingDraft !== null
                 <span class="ml-1 text-gray-500">({{ $items->count() }})</span>
               </div>
 
-              <ul class="mt-1 space-y-1 text-gray-600 dark:text-gray-300">
-                @foreach ($items->take(6) as $item)
+              <ul class="mt-1 space-y-1.5 text-gray-600 dark:text-gray-300">
+                @foreach ($items->take(10) as $item)
                   @php
                     $p = is_array($item->payload) ? $item->payload : [];
                     $timeLabel = $item->occurred_at?->format('H:i');
                     $speaker = $p['contact_name'] ?? $p['sender'] ?? null;
-                    $lineText = $p['summary']
+                    $lineText = (is_string($speaker) && isset($p['message_excerpt']) ? ($speaker . ': ' . (string) $p['message_excerpt']) : null)
+                        ?? $p['message_excerpt']
+                        ?? $p['summary']
                         ?? $p['title']
-                        ?? (is_string($speaker) && isset($p['message_excerpt']) ? ($speaker.': '.\Illuminate\Support\Str::limit((string) $p['message_excerpt'], 80)) : null)
-                        ?? (isset($p['message_excerpt']) ? \Illuminate\Support\Str::limit((string) $p['message_excerpt'], 80) : null)
                         ?? $speaker
                         ?? $p['place_name']
                         ?? (isset($p['latitude'], $p['longitude']) ? sprintf('GPS %.4f, %.4f', (float) $p['latitude'], (float) $p['longitude']) : null)
                         ?? $p['filename']
                         ?? $p['description']
                         ?? $item->event_id;
+                    $mapsUrl = isset($p['latitude'], $p['longitude']) && is_numeric($p['latitude']) && is_numeric($p['longitude'])
+                        ? sprintf('https://maps.google.com/?q=%s,%s', (string) $p['latitude'], (string) $p['longitude'])
+                        : null;
                   @endphp
-                  <li class="truncate">
+                  <li class="break-words rounded border border-gray-100 bg-white/70 px-2 py-1 dark:border-gray-800 dark:bg-gray-900/60">
                     @if ($timeLabel)
-                      <span class="font-mono text-[11px] text-gray-400">{{ $timeLabel }}</span>
+                      <span class="mr-1 font-mono text-[10px] text-gray-400">{{ $timeLabel }}</span>
                     @endif
-                    <span>{{ $lineText }}</span>
+                    <span class="whitespace-pre-wrap">{{ $lineText }}</span>
+                    @if ($mapsUrl)
+                      <a href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer" class="ml-1 inline-block text-[10px] font-medium text-teal-700 hover:underline dark:text-teal-300">📍 Map</a>
+                    @endif
                   </li>
                 @endforeach
-                @if ($items->count() > 6)
-                  <li class="text-[11px] italic text-gray-400">+{{ $items->count() - 6 }} {{ __('more records') }}</li>
+                @if ($items->count() > 10)
+                  <li class="text-[11px] italic text-gray-400">+{{ $items->count() - 10 }} {{ __('more records') }}</li>
                 @endif
               </ul>
             </div>

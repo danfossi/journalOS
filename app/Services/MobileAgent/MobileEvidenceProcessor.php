@@ -787,36 +787,69 @@ final class MobileEvidenceProcessor
         }
 
         $p = $item->payload;
+        $sleepSource = is_string($p['sleep_source'] ?? null) ? mb_strtolower($p['sleep_source']) : '';
+        $isAuthoritativeSleep = $sleepSource === 'health_connect';
+        $isHighConfidenceGap = $sleepSource === 'usage_sleep_gap';
+
         $wake = is_string($p['wake_up_time'] ?? null) && preg_match('/^\d{2}:\d{2}$/', $p['wake_up_time']) === 1
             ? $p['wake_up_time']
             : null;
-        $bed = is_string($p['bedtime'] ?? null) && preg_match('/^\d{2}:\d{2}$/', $p['bedtime']) === 1
-            ? $p['bedtime']
+        $rawBed = $p['sleep_bedtime'] ?? $p['bedtime'] ?? null;
+        $bed = is_string($rawBed) && preg_match('/^\d{2}:\d{2}$/', $rawBed) === 1
+            ? $rawBed
             : null;
+
+        if (!$isAuthoritativeSleep) {
+            if ($bed !== null && !$this->isRealisticInferredBedtime($bed)) {
+                $bed = null;
+            }
+            if ($wake !== null && !$this->isRealisticInferredWakeTime($wake)) {
+                $wake = null;
+            }
+        }
+
+        $estimatedMins = isset($p['estimated_sleep_minutes']) && is_numeric($p['estimated_sleep_minutes'])
+            ? (int) $p['estimated_sleep_minutes']
+            : null;
+        if (!$isAuthoritativeSleep && $estimatedMins !== null && ($estimatedMins < 120 || $estimatedMins > 660)) {
+            $estimatedMins = null;
+        }
 
         if ($wake !== null || $bed !== null) {
             $sleep = ModuleSleep::query()->firstOrNew(['journal_entry_id' => $entry->id]);
             $changed = false;
-            if ($sleep->wake_up_time === null && $wake !== null) {
+
+            $existingWakeInvalid = $sleep->wake_up_time !== null && !$this->isRealisticInferredWakeTime($sleep->wake_up_time);
+            $existingBedInvalid = $sleep->bedtime !== null && !$this->isRealisticInferredBedtime($sleep->bedtime);
+            $existingDurInvalid = $sleep->sleep_duration_in_minutes !== null
+                && is_numeric($sleep->sleep_duration_in_minutes)
+                && ((int) $sleep->sleep_duration_in_minutes < 120 || (int) $sleep->sleep_duration_in_minutes > 660);
+
+            if ($wake !== null && ($sleep->wake_up_time === null || $existingWakeInvalid || $isAuthoritativeSleep || ($isHighConfidenceGap && $sleep->bedtime === null))) {
                 $sleep->wake_up_time = $wake;
                 $changed = true;
             }
-            if ($sleep->bedtime === null && $bed !== null) {
+            if ($bed !== null && ($sleep->bedtime === null || $existingBedInvalid || $isAuthoritativeSleep || $isHighConfidenceGap)) {
                 $sleep->bedtime = $bed;
                 $changed = true;
             }
-            if ($sleep->sleep_duration_in_minutes === null) {
-                if (isset($p['estimated_sleep_minutes']) && is_numeric($p['estimated_sleep_minutes']) && (int) $p['estimated_sleep_minutes'] > 0) {
-                    $sleep->sleep_duration_in_minutes = (string) min(1440, (int) $p['estimated_sleep_minutes']);
+
+            if ($sleep->sleep_duration_in_minutes === null || $existingDurInvalid || $isAuthoritativeSleep || $changed) {
+                if ($estimatedMins !== null) {
+                    $sleep->sleep_duration_in_minutes = (string) $estimatedMins;
                     $changed = true;
                 } elseif ($sleep->bedtime !== null && $sleep->wake_up_time !== null) {
                     $computed = $this->computeSleepMinutes($sleep->bedtime, $sleep->wake_up_time);
-                    if ($computed !== null) {
+                    if ($computed !== null && ($isAuthoritativeSleep || ($computed >= 120 && $computed <= 660))) {
                         $sleep->sleep_duration_in_minutes = (string) $computed;
                         $changed = true;
                     }
+                } elseif ($existingDurInvalid) {
+                    $sleep->sleep_duration_in_minutes = null;
+                    $changed = true;
                 }
             }
+
             if ($changed) {
                 $sleep->save();
                 $notes[] = 'module_sleep_from_routine';
@@ -832,6 +865,16 @@ final class MobileEvidenceProcessor
                 $notes[] = 'module_day_type_from_routine';
             }
         }
+    }
+
+    private function isRealisticInferredBedtime(string $hhMm): bool
+    {
+        return $hhMm >= '21:30' || $hhMm <= '05:00';
+    }
+
+    private function isRealisticInferredWakeTime(string $hhMm): bool
+    {
+        return $hhMm >= '04:30' && $hhMm <= '13:30';
     }
 
     /**
@@ -1289,6 +1332,12 @@ final class MobileEvidenceProcessor
         ?JournalEntry $entry,
         array &$notes,
     ): void {
+        if ($item->occurred_at !== null && $item->occurred_at->toDateString() > now()->toDateString()) {
+            $notes[] = 'calendar_future_event_skipped';
+
+            return;
+        }
+
         $p = $item->payload;
         $title = is_string($p['title'] ?? null) && mb_trim($p['title']) !== '' ? mb_trim($p['title']) : 'Calendar Appointment';
         $isAttended = ($p['attendance_confirmed'] ?? false) === true || $item->verification_status === 'verified';
@@ -1440,7 +1489,13 @@ final class MobileEvidenceProcessor
 
     private function resolveJournalEntryForDate(Journal $journal, ?Carbon $occurredAt, ?string $logicalDateOverride = null): ?JournalEntry
     {
+        $todayStr = now()->toDateString();
+
         if (is_string($logicalDateOverride) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $logicalDateOverride, $m) === 1) {
+            if ($logicalDateOverride > $todayStr) {
+                return null;
+            }
+
             return JournalEntry::query()->firstOrCreate([
                 'journal_id' => $journal->id,
                 'year' => (int) $m[1],
@@ -1451,7 +1506,7 @@ final class MobileEvidenceProcessor
             ]);
         }
 
-        if ($occurredAt === null) {
+        if ($occurredAt === null || $occurredAt->toDateString() > $todayStr) {
             return null;
         }
 

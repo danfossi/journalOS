@@ -429,7 +429,7 @@ final readonly class AdvancedAnalyticsEngine
             $sleepHours = null;
             if ($entry->moduleSleep !== null && is_numeric($entry->moduleSleep->sleep_duration_in_minutes)) {
                 $mins = (int) $entry->moduleSleep->sleep_duration_in_minutes;
-                if ($mins > 0) {
+                if ($mins >= 60 && $mins <= 960) {
                     $sleepHours = round($mins / 60.0, 2);
                 }
             }

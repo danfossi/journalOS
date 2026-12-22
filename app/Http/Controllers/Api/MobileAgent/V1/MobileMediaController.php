@@ -91,7 +91,7 @@ final class MobileMediaController extends Controller
         }
 
         $occurredAt = $this->parseDate($validated['occurred_at'] ?? null);
-        $entry = $occurredAt !== null
+        $entry = $occurredAt !== null && $occurredAt->toDateString() <= now()->toDateString()
             ? JournalEntry::query()->firstOrCreate([
                 'journal_id' => $journal->id,
                 'year' => (int) $occurredAt->format('Y'),

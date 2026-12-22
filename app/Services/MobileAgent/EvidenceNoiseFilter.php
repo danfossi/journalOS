@@ -96,7 +96,7 @@ final class EvidenceNoiseFilter
         }
 
         $lower = mb_strtolower($clean);
-        if (in_array($lower, ['unknown', 'sconosciuto', 'private number', 'numero privato', 'contact', 'me', 'self', 'io'], true)) {
+        if (in_array($lower, ['unknown', 'sconosciuto', 'private number', 'numero privato', 'contact', 'me', 'self', 'io', 'tu', 'you', 'moi', 'voi'], true)) {
             return true;
         }
 

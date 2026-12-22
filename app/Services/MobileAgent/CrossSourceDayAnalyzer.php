@@ -35,29 +35,29 @@ final class CrossSourceDayAnalyzer
 
     /** @var array<string, array<int, string>> */
     private const array TOPIC_LEXICONS = [
-        'lavoro' => ['lavoro', 'ufficio', 'riunione', 'meeting', 'call di lavoro', 'deploy', 'cliente', 'progetto', 'scadenza', 'collega', 'ticket', 'preventivo', 'fattura', 'smart working', 'remoto'],
-        'smart-working' => ['smart working', 'da casa', 'lavoro da casa', 'remote', 'wfh'],
-        'ufficio' => ['in ufficio', 'in sede', 'dal cliente', 'ufficio'],
+        'lavoro' => ['lavoro', 'ufficio', 'riunione', 'meeting', 'call di lavoro', 'deploy', 'cliente', 'progetto', 'scadenza', 'collega', 'ticket', 'preventivo', 'fattura', 'smart working', 'smartworking', 'in remoto'],
+        'smart-working' => ['smart working', 'smartworking', 'lavoro da casa', 'lavorando da casa', 'lavoro in remoto', 'in smart', 'wfh'],
+        'ufficio' => ['in ufficio', 'in sede', 'dal cliente', 'in azienda', 'ufficio'],
         'riunioni' => ['riunione', 'meeting', 'standup', 'all hands', 'sync con'],
         'homelab' => ['server', 'docker', 'proxmox', 'homelab', 'nas', 'backup', 'firewall', 'linux', 'container', 'vm', 'ssh', 'git'],
-        'emergenza-server' => ['down', 'errore', 'crash', 'emergenza', 'outage', 'incidente', 'riavvio', 'fix urgente'],
+        'emergenza-server' => ['server down', 'errore critico', 'crash', 'emergenza', 'outage', 'incidente', 'riavvio server', 'fix urgente'],
         'palestra' => ['palestra', 'gym', 'allenamento', 'allenarmi', 'petto', 'gambe', 'spalle', 'schiena', 'scheda', 'ghisa'],
         'pesi' => ['pesi', 'panca', 'squat', 'stacco', 'weights', 'bilanciere', 'manubri'],
         'corsa' => ['corsa', 'correre', 'running', 'jogging', 'km di corsa'],
-        'pista' => ['pista', 'track day', 'circuito', 'monza', 'moncalieri', 'gomme', 'moto', 'motorsport', 'kart', 'autodromo'],
+        'pista' => ['in pista', 'track day', 'circuito', 'autodromo', 'motorsport', 'kartodromo', 'go-kart'],
         'cena-fuori' => ['cena', 'cenare', 'ristorante', 'pizzeria', 'trattoria', 'sushi', 'osteria', 'pizza', 'cena insieme', 'a cena'],
         'pranzo-fuori' => ['pranzo', 'pranzare', 'a pranzo', 'pausa pranzo', 'menù'],
-        'aperitivo' => ['aperitivo', 'spritz', 'birra', 'pub', 'drink', 'cocktails', 'bar '],
+        'aperitivo' => ['aperitivo', 'spritz', 'birra', 'pub', 'cocktail', 'cocktails', 'al bar'],
         'famiglia' => ['mamma', 'papà', 'papa', 'sorella', 'fratello', 'nonna', 'nonno', 'genitori', 'famiglia', 'parenti', 'figli', 'zio', 'zia'],
         'amici' => ['amici', 'uscita', 'serata', 'compagnia', 'vederci', 'beccarci', 'uscire insieme'],
         'spesa' => ['spesa', 'supermercato', 'esselunga', 'coop', 'conad', 'lidl', 'carrefour', 'pam', 'eurospin'],
         'shopping' => ['acquistato', 'comprato', 'ordine', 'amazon', 'pacco', 'corriere', 'consegna', 'negozio'],
         'viaggio' => ['viaggio', 'volo', 'aeroporto', 'treno', 'stazione', 'hotel', 'valigia', 'partenza', 'trasferta', 'vacanza', 'ferie'],
-        'concerto' => ['concerto', 'live', 'palazzetto', 'biglietti', 'festival', 'dj set'],
+        'concerto' => ['concerto', 'palazzetto', 'biglietti concerto', 'festival', 'dj set'],
         'musica' => ['canzone', 'album', 'playlist', 'spotify', 'chitarra', 'suonare', 'musica', 'podcast'],
         'gaming' => ['giocato', 'partita', 'steam', 'playstation', 'ps5', 'xbox', 'nintendo', 'gaming'],
-        'film-serie' => ['film', 'cinema', 'serie', 'netflix', 'prime video', 'episodio', 'stagione', 'documentario'],
-        'lettura' => ['libro', 'letto', 'capitolo', 'articolo', 'lettura', 'kindle'],
+        'film-serie' => ['film', 'cinema', 'serie tv', 'netflix', 'prime video', 'episodio', 'stagione', 'documentario'],
+        'lettura' => ['ho letto', 'sto leggendo', 'libro', 'capitolo', 'lettura', 'kindle'],
         'salute' => ['visita', 'medico', 'dottore', 'dentista', 'farmacia', 'analisi', 'febbre', 'mal di testa', 'dolore', 'influenza', 'raffreddore', 'malato'],
         'finanze' => ['bonifico', 'pagamento', 'bolletta', 'stipendio', 'spese', 'banca', 'carta', 'assicurazione', 'tasse', 'f24'],
         'compleanno' => ['compleanno', 'auguri', 'festa', 'regalo', 'torta'],
@@ -82,6 +82,8 @@ final class CrossSourceDayAnalyzer
         // Buckets & accumulators
         $peopleMap = []; // canonical -> ['calls_count', 'call_minutes', 'messages_count', 'channels', 'excerpts', 'topics']
         $places = [];
+        $daytimePlaces = [];
+        $daytimeCoords = [];
         $gpsCoords = null;
         $totalDistanceKm = 0.0;
         $inCar = false;
@@ -98,8 +100,8 @@ final class CrossSourceDayAnalyzer
         $explicitBed = null;
         $routineWake = null;
         $routineBed = null;
-        $earliestInteractive = null;
-        $latestInteractive = null;
+        $routineSleepMins = null;
+        $routineSourceRank = 0; // 0=none, 1=legacy, 2=usage_sleep_gap, 3=health_connect
         $unlockCount = null;
         $screenTimeMins = 0;
         $gamingMins = 0;
@@ -129,21 +131,6 @@ final class CrossSourceDayAnalyzer
             $cid = (string) ($sig['collector_id'] ?? '');
             $p = is_array($sig['payload'] ?? null) ? $sig['payload'] : [];
             $ts = $this->parseSignalTime($sig['occurred_at'] ?? null);
-
-            if ($ts !== null) {
-                $hhMm = $ts->format('H:i');
-                $isInteractive = in_array($cid, ['whatsapp_communications', 'sms_messages', 'call_logs', 'personal_media', 'gps_location', 'wifi_and_bluetooth_context'], true)
-                    && (($p['direction'] ?? '') !== 'missed');
-                if ($isInteractive) {
-                    $hour = $ts->hour;
-                    if ($hour >= 5 && $hour <= 12 && ($earliestInteractive === null || $hhMm < $earliestInteractive)) {
-                        $earliestInteractive = $hhMm;
-                    }
-                    if (($hour >= 20 || $hour <= 3) && $this->isLaterEveningTimestamp($hhMm, $latestInteractive)) {
-                        $latestInteractive = $hhMm;
-                    }
-                }
-            }
 
             $bucket = $this->timeBucket($ts);
 
@@ -191,11 +178,42 @@ final class CrossSourceDayAnalyzer
                     break;
 
                 case 'device_routine':
-                    if (is_string($p['wake_up_time'] ?? null) && $this->isHhMm($p['wake_up_time'])) {
-                        $routineWake = $p['wake_up_time'];
-                    }
-                    if (is_string($p['bedtime'] ?? null) && $this->isHhMm($p['bedtime'])) {
-                        $routineBed = $p['bedtime'];
+                    $sSrc = mb_strtolower((string) ($p['sleep_source'] ?? 'legacy'));
+                    $rank = match ($sSrc) {
+                        'health_connect' => 3,
+                        'usage_sleep_gap' => 2,
+                        default => 1,
+                    };
+                    if ($rank >= $routineSourceRank) {
+                        $candWake = is_string($p['wake_up_time'] ?? null) && $this->isHhMm($p['wake_up_time']) ? $p['wake_up_time'] : null;
+                        $rawCandBed = $p['sleep_bedtime'] ?? $p['bedtime'] ?? null;
+                        $candBed = is_string($rawCandBed) && $this->isHhMm($rawCandBed) ? $rawCandBed : null;
+                        $candMins = isset($p['estimated_sleep_minutes']) && is_numeric($p['estimated_sleep_minutes']) ? (int) $p['estimated_sleep_minutes'] : null;
+
+                        if ($rank < 3) {
+                            if ($candWake !== null && !$this->isRealisticInferredWakeTime($candWake)) {
+                                $candWake = null;
+                            }
+                            if ($candBed !== null && !$this->isRealisticInferredBedtime($candBed)) {
+                                $candBed = null;
+                            }
+                            if ($candMins !== null && ($candMins < 120 || $candMins > 660)) {
+                                $candMins = null;
+                            }
+                        }
+
+                        if ($candWake !== null || $candBed !== null) {
+                            $routineSourceRank = $rank;
+                            if ($candWake !== null) {
+                                $routineWake = $candWake;
+                            }
+                            if ($candBed !== null) {
+                                $routineBed = $candBed;
+                            }
+                            if ($candMins !== null) {
+                                $routineSleepMins = $candMins;
+                            }
+                        }
                     }
                     if (isset($p['unlock_count']) && is_numeric($p['unlock_count'])) {
                         $unlockCount = max($unlockCount ?? 0, (int) $p['unlock_count']);
@@ -210,11 +228,15 @@ final class CrossSourceDayAnalyzer
                     $workAppsMins = max($workAppsMins, (int) ($p['work_apps_minutes'] ?? 0));
                     $readingMins = max($readingMins, (int) ($p['reading_apps_minutes'] ?? 0));
                     $navMins = max($navMins, (int) ($p['navigation_minutes'] ?? 0));
-                    if (is_string($p['wake_up_time'] ?? null) && $this->isHhMm($p['wake_up_time'])) {
-                        $routineWake ??= $p['wake_up_time'];
-                    }
-                    if (is_string($p['bedtime'] ?? null) && $this->isHhMm($p['bedtime'])) {
-                        $routineBed ??= $p['bedtime'];
+                    if ($routineSourceRank === 0) {
+                        $auWake = is_string($p['wake_up_time'] ?? null) && $this->isHhMm($p['wake_up_time']) ? $p['wake_up_time'] : null;
+                        $auBed = is_string($p['bedtime'] ?? null) && $this->isHhMm($p['bedtime']) ? $p['bedtime'] : null;
+                        if ($auWake !== null && $this->isRealisticInferredWakeTime($auWake)) {
+                            $routineWake ??= $auWake;
+                        }
+                        if ($auBed !== null && $this->isRealisticInferredBedtime($auBed)) {
+                            $routineBed ??= $auBed;
+                        }
                     }
                     if (isset($p['unlock_count']) && is_numeric($p['unlock_count'])) {
                         $unlockCount = max($unlockCount ?? 0, (int) $p['unlock_count']);
@@ -227,15 +249,27 @@ final class CrossSourceDayAnalyzer
 
                 case 'gps_location':
                     $place = is_string($p['place_name'] ?? null) ? mb_trim($p['place_name']) : '';
+                    $isDaytimeWorkWindow = $ts !== null && $ts->format('H:i') >= '07:30' && $ts->format('H:i') <= '18:30';
                     if ($place !== '') {
                         $places[$place] = true;
-                        $citySlug = Str::slug(explode(',', $place)[0]);
+                        $cityPart = mb_trim(explode(',', $place)[0]);
+                        $citySlug = Str::slug($cityPart);
                         if ($citySlug !== '' && mb_strlen($citySlug) >= 3) {
                             $detectedTags[$citySlug] = true;
                         }
+                        if ($isDaytimeWorkWindow && $cityPart !== '') {
+                            $daytimePlaces[] = $cityPart;
+                        }
                     }
-                    if ($gpsCoords === null && isset($p['latitude'], $p['longitude']) && is_numeric($p['latitude']) && is_numeric($p['longitude'])) {
-                        $gpsCoords = [(float) $p['latitude'], (float) $p['longitude'], $place !== '' ? $place : null];
+                    if (isset($p['latitude'], $p['longitude']) && is_numeric($p['latitude']) && is_numeric($p['longitude'])) {
+                        $lat = (float) $p['latitude'];
+                        $lon = (float) $p['longitude'];
+                        if ($gpsCoords === null) {
+                            $gpsCoords = [$lat, $lon, $place !== '' ? $place : null];
+                        }
+                        if ($isDaytimeWorkWindow) {
+                            $daytimeCoords[] = [$lat, $lon];
+                        }
                     }
                     if (isset($p['distance_km']) && is_numeric($p['distance_km'])) {
                         $totalDistanceKm += (float) $p['distance_km'];
@@ -396,11 +430,11 @@ final class CrossSourceDayAnalyzer
             }
         }
 
-        // Cross-source topic & tag extraction
+        // Cross-source topic & tag extraction (whole-word/phrase boundaries to prevent substring false positives like "remoto" -> "moto")
         $fullText = mb_strtolower(implode(' ', $allTextBlobs));
         foreach (self::TOPIC_LEXICONS as $tag => $keywords) {
             foreach ($keywords as $kw) {
-                if (str_contains($fullText, $kw)) {
+                if ($this->containsWholePhrase($fullText, $kw)) {
                     $detectedTags[$tag] = true;
                     break;
                 }
@@ -431,13 +465,29 @@ final class CrossSourceDayAnalyzer
             $weather = $wx;
         }
 
-        // Circadian wake/bedtime resolution
-        $wakeUpTime = $explicitWake ?? $routineWake ?? $earliestInteractive;
-        $bedtime = $explicitBed ?? $routineBed ?? $latestInteractive;
+        // Circadian wake/bedtime resolution (only trustworthy Health Connect or sleep-gap routine signals — never sparse SMS/call timestamps)
+        $wakeUpTime = $explicitWake ?? $routineWake;
+        $bedtime = $explicitBed ?? $routineBed;
+        $isAuthoritativeSleep = $explicitWake !== null || $explicitBed !== null;
+        if (!$isAuthoritativeSleep) {
+            if ($bedtime !== null && !$this->isRealisticInferredBedtime($bedtime)) {
+                $bedtime = null;
+            }
+            if ($wakeUpTime !== null && !$this->isRealisticInferredWakeTime($wakeUpTime)) {
+                $wakeUpTime = null;
+            }
+            if ($bedtime !== null && $wakeUpTime !== null) {
+                $dur = $this->computeDurationMinutes($bedtime, $wakeUpTime);
+                if ($dur !== null && ($dur < 120 || $dur > 660)) {
+                    $bedtime = null;
+                    $routineSleepMins = null;
+                }
+            }
+        }
         $sleepSource = match (true) {
-            $explicitWake !== null || $explicitBed !== null => 'health_connect',
-            $routineWake !== null || $routineBed !== null => 'device_routine',
-            $earliestInteractive !== null || $latestInteractive !== null => 'first_last_interaction',
+            $isAuthoritativeSleep => 'health_connect',
+            $routineSourceRank >= 2 && ($wakeUpTime !== null || $bedtime !== null) => 'usage_sleep_gap',
+            $wakeUpTime !== null || $bedtime !== null => 'device_routine',
             default => null,
         };
 
@@ -454,17 +504,17 @@ final class CrossSourceDayAnalyzer
 
         // Travel mode synthesis
         $travelModes = [];
-        if ($inCar || $navMins >= 10 || $totalDistanceKm >= 8.0 || str_contains($fullText, 'in macchina') || str_contains($fullText, 'in auto')) {
+        if ($inCar || $navMins >= 10 || $totalDistanceKm >= 8.0 || $this->containsWholePhrase($fullText, 'in macchina') || $this->containsWholePhrase($fullText, 'in auto')) {
             $travelModes[] = 'car';
         }
-        if ($usedBike || str_contains($fullText, 'in bici')) {
+        if ($usedBike || $this->containsWholePhrase($fullText, 'in bici')) {
             $travelModes[] = 'bike';
         }
-        if ($usedTrain || str_contains($fullText, 'treno') || str_contains($fullText, 'frecciarossa') || str_contains($fullText, 'italo')) {
+        if ($usedTrain || $this->containsWholePhrase($fullText, 'treno') || $this->containsWholePhrase($fullText, 'frecciarossa') || $this->containsWholePhrase($fullText, 'italo')) {
             $travelModes[] = 'train';
             $detectedTags['treno'] = true;
         }
-        if ($usedPlane || str_contains($fullText, 'volo') || str_contains($fullText, 'aeroporto') || str_contains($fullText, 'aereo')) {
+        if ($usedPlane || $this->containsWholePhrase($fullText, 'volo') || $this->containsWholePhrase($fullText, 'aeroporto') || $this->containsWholePhrase($fullText, 'aereo')) {
             $travelModes[] = 'plane';
             $detectedTags['viaggio'] = true;
         }
@@ -552,11 +602,38 @@ final class CrossSourceDayAnalyzer
         }
         $modules['weather'] = $weatherMod;
 
+        // Detect physical on-site presence from daytime GPS fixes (07:30-18:30) away from home municipality / coords
+        $homeCity = mb_strtolower(WeatherEnrichmentService::DEFAULT_CITY);
+        $homeLat = WeatherEnrichmentService::DEFAULT_LAT;
+        $homeLon = WeatherEnrichmentService::DEFAULT_LON;
+        $hasOnsiteGpsPresence = false;
+        if ($dayType === 'workday') {
+            foreach ($daytimePlaces as $dp) {
+                if (mb_strtolower($dp) !== $homeCity) {
+                    $hasOnsiteGpsPresence = true;
+                    break;
+                }
+            }
+            if (!$hasOnsiteGpsPresence) {
+                foreach ($daytimeCoords as [$dLat, $dLon]) {
+                    if ($this->haversineKm($homeLat, $homeLon, $dLat, $dLon) > 2.5) {
+                        $hasOnsiteGpsPresence = true;
+                        break;
+                    }
+                }
+            }
+            if ($hasOnsiteGpsPresence) {
+                $detectedTags['ufficio'] = true;
+            }
+        }
+
         if ($dayType === 'workday' || $hasWorkKeywords || $hasWorkCalendar) {
+            $explicitRemote = isset($detectedTags['smart-working']);
+            $explicitOnsite = isset($detectedTags['ufficio']) || $hasOnsiteGpsPresence;
             $workMode = match (true) {
-                isset($detectedTags['ufficio']) && isset($detectedTags['smart-working']) => 'hybrid',
-                isset($detectedTags['ufficio']) => 'on-site',
-                isset($detectedTags['smart-working']) => 'remote',
+                $explicitOnsite && $explicitRemote => 'hybrid',
+                $explicitOnsite => 'on-site',
+                $explicitRemote => 'remote',
                 default => null,
             };
             $workMod = ['worked' => 'yes'];
@@ -1255,13 +1332,49 @@ final class CrossSourceDayAnalyzer
         return preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $val) === 1;
     }
 
-    private function isLaterEveningTimestamp(string $candidate, ?string $current): bool
+    private function containsWholePhrase(string $haystack, string $phrase): bool
     {
-        if ($current === null) {
-            return true;
+        $clean = mb_trim($phrase);
+        if ($clean === '') {
+            return false;
         }
-        $norm = static fn(string $t): int => ((int) mb_substr($t, 0, 2) < 5 ? (int) mb_substr($t, 0, 2) + 24 : (int) mb_substr($t, 0, 2)) * 60 + (int) mb_substr($t, 3, 2);
+        $pattern = '/(?<![\p{L}\p{N}])' . preg_quote($clean, '/') . '(?![\p{L}\p{N}])/iu';
 
-        return $norm($candidate) > $norm($current);
+        return preg_match($pattern, $haystack) === 1;
+    }
+
+    private function isRealisticInferredBedtime(string $hhMm): bool
+    {
+        return $hhMm >= '21:30' || $hhMm <= '05:00';
+    }
+
+    private function isRealisticInferredWakeTime(string $hhMm): bool
+    {
+        return $hhMm >= '04:30' && $hhMm <= '13:30';
+    }
+
+    private function computeDurationMinutes(string $bedtime, string $wakeUpTime): ?int
+    {
+        if (!$this->isHhMm($bedtime) || !$this->isHhMm($wakeUpTime)) {
+            return null;
+        }
+        $bMin = ((int) mb_substr($bedtime, 0, 2) * 60) + (int) mb_substr($bedtime, 3, 2);
+        $wMin = ((int) mb_substr($wakeUpTime, 0, 2) * 60) + (int) mb_substr($wakeUpTime, 3, 2);
+        $diff = $wMin - $bMin;
+        if ($diff <= 0) {
+            $diff += 1440;
+        }
+
+        return $diff;
+    }
+
+    private function haversineKm(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $r = 6371.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) ** 2;
+
+        return $r * 2 * asin(min(1.0, sqrt($a)));
     }
 }

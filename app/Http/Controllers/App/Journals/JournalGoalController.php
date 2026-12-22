@@ -9,16 +9,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Goal;
 use App\Models\GoalMilestone;
 use App\Models\Journal;
+use App\Services\Tracking\GoalSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 final class JournalGoalController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, GoalSyncService $syncService): View
     {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
+
+        $syncService->syncLinkedGoals($journal);
 
         $statusFilter = is_string($request->input('status')) ? mb_trim($request->input('status')) : '';
         $categoryFilter = is_string($request->input('category')) ? mb_trim($request->input('category')) : '';
@@ -45,7 +48,28 @@ final class JournalGoalController extends Controller
             'categoryFilter' => $categoryFilter,
             'categories' => Goal::CATEGORIES,
             'statuses' => Goal::STATUSES,
+            'linkedModules' => GoalSyncService::LINKED_MODULES,
         ]);
+    }
+
+    public function autoPopulate(Request $request, GoalSyncService $syncService): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $created = $syncService->bootstrapSuggestedGoals($journal);
+
+        return back()->with('status', __('Created :count goal(s) from your journal data and synced progress.', ['count' => $created]));
+    }
+
+    public function sync(Request $request, GoalSyncService $syncService): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $updated = $syncService->syncLinkedGoals($journal);
+
+        return back()->with('status', __('Synced progress for :count linked goal(s).', ['count' => $updated]));
     }
 
     public function store(Request $request): RedirectResponse

@@ -404,33 +404,52 @@
                   <!-- Evidence drawer -->
                   <div x-cloak x-show="openEvidence" class="mt-3 space-y-2 border-t border-gray-200 pt-3 text-xs dark:border-gray-700">
                     <p class="font-semibold text-gray-700 dark:text-gray-300">{{ __('Supporting sources & provenance') }}</p>
-                    @foreach ($item['sources'] as $src)
-                      <div class="rounded-lg bg-gray-50 p-2.5 dark:bg-gray-950">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                          <span class="font-medium text-gray-800 dark:text-gray-200">
-                            {{ $src['source_type'] }}
-                            @if ($src['source_identifier'])
-                              <span class="text-gray-500">({{ $src['source_identifier'] }})</span>
-                            @endif
-                          </span>
-                          <span class="text-gray-500 dark:text-gray-400">
-                            {{ $src['source_timestamp'] ?? __('timestamp unknown') }}
-                            @if ($src['reported_status']) &middot; {{ $src['reported_status'] }} @endif
-                          </span>
+                    <div class="max-h-80 space-y-2 overflow-y-auto pr-1">
+                      @foreach ($item['sources'] as $src)
+                        <div class="rounded-lg border border-gray-100 bg-gray-50 p-2.5 dark:border-gray-800 dark:bg-gray-950">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-medium text-gray-800 dark:text-gray-200">
+                              <span class="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{{ $src['source_type'] }}</span>
+                              @if ($src['source_title'])
+                                <span class="ml-1">{{ $src['source_title'] }}</span>
+                              @endif
+                              @if ($src['source_identifier'])
+                                <span class="text-[10px] text-gray-400">({{ $src['source_identifier'] }})</span>
+                              @endif
+                            </span>
+                            <span class="text-[11px] text-gray-500 dark:text-gray-400">
+                              {{ $src['source_timestamp'] ?? __('timestamp unknown') }}
+                              @if ($src['reported_status']) &middot; {{ $src['reported_status'] }} @endif
+                            </span>
+                          </div>
+                          @if ($src['evidence_excerpt'])
+                            <p class="mt-1 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">{{ $src['evidence_excerpt'] }}</p>
+                          @else
+                            <p class="mt-1 text-[11px] italic text-gray-400">{{ __('No text excerpt attached to this source.') }}</p>
+                          @endif
+                          @if (!empty($src['maps_url']))
+                            <a href="{{ $src['maps_url'] }}" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block text-[11px] font-medium text-teal-700 hover:underline dark:text-teal-300">
+                              📍 {{ __('Open in Maps') }} &rarr;
+                            </a>
+                          @endif
                         </div>
-                        @if ($src['evidence_excerpt'])
-                          <p class="mt-1 italic text-gray-600 dark:text-gray-400">&ldquo;{{ $src['evidence_excerpt'] }}&rdquo;</p>
-                        @endif
-                      </div>
-                    @endforeach
+                      @endforeach
+                    </div>
 
                     @if ($item['attachments'] !== [])
-                      <div class="pt-1">
-                        <p class="font-semibold text-gray-700 dark:text-gray-300">{{ __('Attachments') }}</p>
-                        <div class="mt-1 flex flex-wrap gap-2">
+                      <div class="pt-2">
+                        <p class="font-semibold text-gray-700 dark:text-gray-300">{{ __('Attachments') }} ({{ count($item['attachments']) }})</p>
+                        <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                           @foreach ($item['attachments'] as $att)
-                            <a href="{{ $att['url'] }}" target="_blank" class="rounded border border-gray-200 px-2 py-1 text-indigo-700 hover:bg-indigo-50 dark:border-gray-700 dark:text-indigo-300">
-                              {{ $att['caption'] ?? $att['filename'] }}
+                            <a href="{{ $att['url'] }}" target="_blank" rel="noopener noreferrer" class="group overflow-hidden rounded-lg border border-gray-200 bg-white hover:border-indigo-400 dark:border-gray-700 dark:bg-gray-900">
+                              @if (str_starts_with((string) ($att['mime_type'] ?? ''), 'image/'))
+                                <img src="{{ $att['url'] }}" alt="{{ $att['caption'] ?? $att['filename'] }}" loading="lazy" class="h-24 w-full object-cover transition-transform group-hover:scale-105" />
+                              @else
+                                <div class="flex h-24 items-center justify-center bg-gray-100 text-2xl dark:bg-gray-800">📎</div>
+                              @endif
+                              <div class="truncate px-2 py-1 text-[11px] text-indigo-700 dark:text-indigo-300">
+                                {{ $att['caption'] ?? $att['filename'] }}
+                              </div>
                             </a>
                           @endforeach
                         </div>
