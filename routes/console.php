@@ -15,3 +15,5 @@ Schedule::job(
     new CleanupGuestAccounts(),
     'low',
 )->hourly();
+
+Schedule::command('journalos:synthesize-mobile-days --limit=14')->dailyAt('04:00');

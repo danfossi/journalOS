@@ -129,6 +129,21 @@
               {{ __('Media & Culture') }}
             </a>
             <div class="my-1 h-px bg-gray-100 dark:bg-gray-800"></div>
+            @php
+              $pendingSynthesesCount = \App\Models\JournalDaySynthesis::query()
+                  ->where('journal_id', $journal->id)
+                  ->where('status', \App\Models\JournalDaySynthesis::STATUS_PENDING_REVIEW)
+                  ->count();
+            @endphp
+            <a @click="lifeOsOpen = false" href="{{ route('journal.syntheses.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <span class="flex items-center gap-2">
+                <x-phosphor-magic-wand class="size-4 text-amber-500" />
+                {{ __('AI Synthesis & Review Inbox') }}
+              </span>
+              @if ($pendingSynthesesCount > 0)
+                <span class="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{{ $pendingSynthesesCount }}</span>
+              @endif
+            </a>
             <a @click="lifeOsOpen = false" href="{{ route('journal.settings.mobile.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-device-mobile class="size-4 text-indigo-500" />
               {{ __('Android Mobile Agent') }}

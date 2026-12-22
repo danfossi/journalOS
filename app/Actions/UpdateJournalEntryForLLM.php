@@ -56,6 +56,7 @@ final readonly class UpdateJournalEntryForLLM
         private ?array $provenance = null,
         private array $assertions = [],
         private array $events = [],
+        private bool $bypassLlmGateForOwnerReview = false,
     ) {}
 
     /**
@@ -64,9 +65,11 @@ final readonly class UpdateJournalEntryForLLM
      */
     public function execute(): JournalEntry
     {
-        $this->authorize();
+        if (!$this->bypassLlmGateForOwnerReview) {
+            $this->authorize();
+            $this->ensurePastEditAllowed();
+        }
         $this->validateDate();
-        $this->ensurePastEditAllowed();
 
         [
             'modules' => $normalizedModules,

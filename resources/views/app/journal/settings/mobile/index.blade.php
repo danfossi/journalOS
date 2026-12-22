@@ -48,6 +48,38 @@
           </div>
         @endif
 
+        <!-- AI Daily Synthesis Mode & Noise Control -->
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-900/70 dark:bg-indigo-950/30">
+          <div>
+            <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('AI Daily Synthesis Mode') }}</h2>
+            <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+              {{ __('Choose whether daily smartphone rationalization creates drafts for review or auto-applies non-destructively.') }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <form method="POST" action="{{ route('journal.syntheses.mode', ['slug' => $journal->slug]) }}" class="flex items-center gap-1.5">
+              @csrf
+              @method('PUT')
+              <select name="mobile_synthesis_mode" class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
+                <option value="review_required" @selected(($journal->mobile_synthesis_mode ?? 'review_required') === 'review_required')>{{ __('Mode: Review Inbox') }}</option>
+                <option value="auto_apply" @selected(($journal->mobile_synthesis_mode ?? 'review_required') === 'auto_apply')>{{ __('Mode: Auto-Apply') }}</option>
+              </select>
+              <button type="submit" class="cursor-pointer rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
+                {{ __('Save Mode') }}
+              </button>
+            </form>
+            <form method="POST" action="{{ route('journal.syntheses.purge-noise', ['slug' => $journal->slug]) }}">
+              @csrf
+              <button type="submit" class="cursor-pointer rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                🧹 {{ __('Purge Spam & OTP Noise') }}
+              </button>
+            </form>
+            <a href="{{ route('journal.syntheses.index', ['slug' => $journal->slug]) }}" class="rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:bg-gray-900 dark:text-indigo-300">
+              {{ __('Open Review Inbox') }} &rarr;
+            </a>
+          </div>
+        </div>
+
         <!-- Pair New Android Device -->
         <form method="POST" action="{{ route('journal.settings.mobile.store', ['slug' => $journal->slug]) }}" class="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
           @csrf

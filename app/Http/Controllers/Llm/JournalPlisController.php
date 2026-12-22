@@ -19,6 +19,7 @@ use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
+use App\Services\MobileAgent\DailyLifeSynthesizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -269,5 +270,92 @@ final class JournalPlisController extends Controller
         return response()->json([
             'simulation' => $simulator->simulate($journal, $validated['scenario_type'], $validated['parameters'] ?? []),
         ]);
+    }
+
+    public function rawMobileEvidence(Request $request, DailyLifeSynthesizer $synthesizer): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $date = is_string($request->query('date')) && mb_trim($request->query('date')) !== ''
+            ? mb_trim($request->query('date'))
+            : null;
+
+        if ($date !== null) {
+            return response()->json([
+                'mobile_synthesis_mode' => $journal->mobile_synthesis_mode ?? 'review_required',
+                'dossier' => $synthesizer->collectRawDossierForDate(
+                    journal: $journal,
+                    dateStr: $date,
+                    onlyUnsynthesized: $request->boolean('only_unsynthesized', false),
+                ),
+            ]);
+        }
+
+        return response()->json([
+            'mobile_synthesis_mode' => $journal->mobile_synthesis_mode ?? 'review_required',
+            'pending_dates' => $synthesizer->pendingDates(
+                journal: $journal,
+                limitDays: min(120, max(1, (int) $request->query('limit', 30))),
+            ),
+        ]);
+    }
+
+    public function storeMobileSynthesis(Request $request, DailyLifeSynthesizer $synthesizer): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'notes' => ['nullable', 'string', 'max:50000'],
+            'modules' => ['nullable', 'array'],
+            'events' => ['nullable', 'array'],
+            'decisions' => ['nullable', 'array'],
+            'media' => ['nullable', 'array'],
+            'assertions' => ['nullable', 'array'],
+            'evidence_ids' => ['nullable', 'array'],
+            'confidence' => ['nullable', 'numeric', 'min:0', 'max:1'],
+            'auto_apply' => ['nullable', 'boolean'],
+            'agent_label' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $synthesis = $synthesizer->submitExternalSynthesis(
+            journal: $journal,
+            dateStr: $validated['date'],
+            proposal: $validated,
+            forceAutoApply: array_key_exists('auto_apply', $validated) && $validated['auto_apply'] !== null
+                ? (bool) $validated['auto_apply']
+                : null,
+            agentLabel: is_string($validated['agent_label'] ?? null) ? $validated['agent_label'] : 'external_llm_api',
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['synthesis' => $synthesis], 201);
+    }
+
+    public function triggerAiMobileSynthesis(Request $request, DailyLifeSynthesizer $synthesizer): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'auto_apply' => ['nullable', 'boolean'],
+        ]);
+
+        $synthesis = $synthesizer->synthesizeDate(
+            journal: $journal,
+            dateStr: $validated['date'],
+            forceAutoApply: array_key_exists('auto_apply', $validated) && $validated['auto_apply'] !== null
+                ? (bool) $validated['auto_apply']
+                : null,
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['synthesis' => $synthesis], 201);
     }
 }

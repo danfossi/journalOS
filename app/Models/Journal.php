@@ -76,6 +76,7 @@ final class Journal extends Model
         'ai_fallback_model',
         'ai_fallback_endpoint',
         'allow_finance_in_external_ai',
+        'mobile_synthesis_mode',
         'ai_provider_credentials',
     ];
 

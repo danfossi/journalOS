@@ -134,6 +134,14 @@ final class JournalBackupService
         'module_hobbies' => ['did_hobbies', 'hobby_types', 'duration_minutes', 'enjoyment'],
         'module_substances_habits' => ['alcohol', 'caffeine_cups', 'nicotine', 'medications_supplements', 'drugs'],
         'journal_connectors' => ['config', 'webhook_secret'],
+        'journal_day_syntheses' => [
+            'proposed_notes',
+            'proposed_modules',
+            'proposed_events',
+            'proposed_decisions',
+            'proposed_media',
+            'proposed_assertions',
+        ],
     ];
 
     public static function currentAppKeyFingerprint(): string

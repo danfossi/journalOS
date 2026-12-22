@@ -434,6 +434,14 @@ final class JournalEntry extends Model
     }
 
     /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<JournalDaySynthesis, $this>
+     */
+    public function daySyntheses(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(JournalDaySynthesis::class, 'journal_entry_id');
+    }
+
+    /**
      * Get the date of the entry in a human readable format, like "2024/12/23".
      */
     public function getDate(): string

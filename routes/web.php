@@ -245,6 +245,14 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/settings/mobile-devices/{device}/revoke', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'revoke'])->whereNumber('device')->name('journal.settings.mobile.revoke');
             Route::delete('journals/{slug}/settings/mobile-devices/{device}/evidence', [Journals\Settings\JournalMobileDevicesSettingsController::class, 'purgeEvidence'])->whereNumber('device')->name('journal.settings.mobile.purge');
 
+            // AI daily synthesis & review inbox
+            Route::get('journals/{slug}/syntheses', [Journals\JournalDaySynthesesController::class, 'index'])->name('journal.syntheses.index');
+            Route::post('journals/{slug}/syntheses/generate', [Journals\JournalDaySynthesesController::class, 'generate'])->name('journal.syntheses.generate');
+            Route::post('journals/{slug}/syntheses/{synthesis}/approve', [Journals\JournalDaySynthesesController::class, 'approve'])->whereNumber('synthesis')->name('journal.syntheses.approve');
+            Route::post('journals/{slug}/syntheses/{synthesis}/reject', [Journals\JournalDaySynthesesController::class, 'reject'])->whereNumber('synthesis')->name('journal.syntheses.reject');
+            Route::put('journals/{slug}/syntheses/mode', [Journals\JournalDaySynthesesController::class, 'updateMode'])->name('journal.syntheses.mode');
+            Route::post('journals/{slug}/syntheses/purge-noise', [Journals\JournalDaySynthesesController::class, 'purgeNoise'])->name('journal.syntheses.purge-noise');
+
             // modular data connectors & imports
             Route::get('journals/{slug}/settings/integrations', [Journals\Settings\JournalIntegrationsSettingsController::class, 'index'])->name('journal.settings.integrations.index');
             Route::post('journals/{slug}/settings/integrations', [Journals\Settings\JournalIntegrationsSettingsController::class, 'store'])->name('journal.settings.integrations.store');

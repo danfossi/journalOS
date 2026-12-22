@@ -80,6 +80,16 @@ final class MobileEvidenceProcessor
 
         $payload = is_array($record['payload']) ? $record['payload'] : [];
         $collectorId = (string) $record['collector_id'];
+
+        if (EvidenceNoiseFilter::shouldDiscard($collectorId, $payload)) {
+            return [
+                'status' => 'ignored_noise',
+                'evidence' => null,
+                'duplicate' => false,
+                'error' => null,
+            ];
+        }
+
         $occurredAt = $this->parseTimestamp($record['occurred_at'] ?? $record['source_timestamp'] ?? null, $record['timezone'] ?? null);
         $sourceTimestamp = $this->parseTimestamp($record['source_timestamp'] ?? null, $record['timezone'] ?? null) ?? $occurredAt;
         $recordedAt = $this->parseTimestamp($record['recorded_at'] ?? null, $record['timezone'] ?? null) ?? now();
@@ -302,6 +312,10 @@ final class MobileEvidenceProcessor
                     $collectorRollup[$cid]['last_occurred_at'] = $ev->occurred_at;
                 }
                 $collectorRollup[$cid]['count']++;
+            } elseif ($res['status'] === 'ignored_noise') {
+                if (is_string($rawRecord['event_id'] ?? null)) {
+                    $acceptedIds[] = mb_trim($rawRecord['event_id']);
+                }
             } elseif ($res['status'] === 'duplicate' && $res['evidence'] !== null) {
                 $duplicateIds[] = $res['evidence']->event_id;
             } else {
@@ -622,14 +636,14 @@ final class MobileEvidenceProcessor
 
         $personIds = [];
         foreach ($participants as $personName) {
-            if (in_array(mb_strtolower($personName), ['me', 'self', 'io'], true)) {
+            if (EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($personName)) {
                 continue;
             }
             $entity = new ResolveEntity($journal, 'person', $personName, $item->collector_id)->execute();
-            $slug = Str::slug($entity->canonical_name) ?: md5($entity->canonical_name);
+            $normalizedName = JournalPerson::normalizeName($entity->canonical_name);
             $person = JournalPerson::query()->firstOrCreate([
                 'journal_id' => $journal->id,
-                'slug' => $slug,
+                'normalized_name' => $normalizedName,
             ], [
                 'name' => $entity->canonical_name,
             ]);

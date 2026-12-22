@@ -48,6 +48,7 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/memories', [Llm\JournalPlisController::class, 'memories'])->name('llm.journal.memories');
     Route::get('llm/{accessKey}/insights', [Llm\JournalPlisController::class, 'insights'])->name('llm.journal.insights');
     Route::post('llm/{accessKey}/simulate', [Llm\JournalPlisController::class, 'simulate'])->name('llm.journal.simulate');
+    Route::get('llm/{accessKey}/mobile/raw-evidence', [Llm\JournalPlisController::class, 'rawMobileEvidence'])->name('llm.journal.mobile.raw-evidence');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -113,6 +114,10 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
         ->name('llm.journal.decisions.review');
     Route::post('llm/{accessKey}/media', [Llm\JournalPlisController::class, 'storeMedia'])
         ->name('llm.journal.media.store');
+    Route::post('llm/{accessKey}/mobile/syntheses', [Llm\JournalPlisController::class, 'storeMobileSynthesis'])
+        ->name('llm.journal.mobile.syntheses.store');
+    Route::post('llm/{accessKey}/mobile/synthesize', [Llm\JournalPlisController::class, 'triggerAiMobileSynthesis'])
+        ->name('llm.journal.mobile.synthesize');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

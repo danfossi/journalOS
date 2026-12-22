@@ -44,6 +44,7 @@ use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
+use App\Services\MobileAgent\DailyLifeSynthesizer;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -84,6 +85,8 @@ final class McpController extends Controller
         'delete_report',
         'record_decision',
         'record_media',
+        'submit_day_synthesis',
+        'synthesize_day_with_ai',
     ];
 
     private const array ALL_TOOLS = [
@@ -107,6 +110,7 @@ final class McpController extends Controller
         'search_ai_memory',
         'get_life_insights',
         'run_life_simulation',
+        'get_pending_raw_evidence',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -126,6 +130,8 @@ final class McpController extends Controller
         'delete_report',
         'record_decision',
         'record_media',
+        'submit_day_synthesis',
+        'synthesize_day_with_ai',
     ];
 
     public function handle(Request $request): Response|JsonResponse
@@ -253,6 +259,7 @@ final class McpController extends Controller
                 'search_ai_memory' => $this->callSearchAiMemory($request, $journal, $arguments),
                 'get_life_insights' => $this->callGetLifeInsights($request, $journal, $arguments),
                 'run_life_simulation' => $this->callRunLifeSimulation($request, $journal, $arguments),
+                'get_pending_raw_evidence' => $this->callGetPendingRawEvidence($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -272,6 +279,8 @@ final class McpController extends Controller
                 'delete_report' => $this->callDeleteReport($request, $journal, $arguments),
                 'record_decision' => $this->callRecordDecision($request, $journal, $arguments),
                 'record_media' => $this->callRecordMedia($request, $journal, $arguments),
+                'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
+                'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
             };
         } catch (ValidationException $e) {
             return $this->toolError($id, $this->formatValidationErrors($e), $protocolVersion);
@@ -1788,6 +1797,20 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_pending_raw_evidence',
+                'description' => 'Inspect pending unsynthesized smartphone raw evidence dates, or retrieve the noise-filtered chronological evidence dossier (calls, SMS, WhatsApp, GPS, calendar, health, photos) for a logical date (03:31 -> +1d 03:30) ready for daily synthesis.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'only_unsynthesized' => ['type' => 'boolean'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 120],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2269,9 +2292,129 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'submit_day_synthesis',
+                'description' => 'Submit a rationalized daily synthesis (1st-person narrative notes, deduced modules, fused life events, decisions, media, assertions) from raw smartphone evidence. Routes either to the user Review Inbox or auto-applies non-destructively based on journal mobile_synthesis_mode.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'notes' => ['type' => 'string'],
+                        'modules' => ['type' => 'object'],
+                        'events' => ['type' => 'array', 'items' => ['type' => 'object']],
+                        'decisions' => ['type' => 'array', 'items' => ['type' => 'object']],
+                        'media' => ['type' => 'array', 'items' => ['type' => 'object']],
+                        'assertions' => ['type' => 'array', 'items' => ['type' => 'object']],
+                        'evidence_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                        'confidence' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1],
+                        'auto_apply' => ['type' => 'boolean'],
+                        'agent_label' => ['type' => 'string'],
+                    ],
+                    'required' => ['date'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'synthesize_day_with_ai',
+                'description' => 'Trigger JournalOS internal DailyLifeSynthesizer AI engine to rationalize raw smartphone signals for a given date.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'auto_apply' => ['type' => 'boolean'],
+                    ],
+                    'required' => ['date'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         );
 
         return $tools;
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetPendingRawEvidence(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_pending_raw_evidence', null, null, null, LlmAccessAction::READ)->execute();
+        $synthesizer = new DailyLifeSynthesizer();
+        $date = is_string($arguments['date'] ?? null) && mb_trim($arguments['date']) !== ''
+            ? mb_trim($arguments['date'])
+            : null;
+
+        if ($date !== null) {
+            return (string) json_encode([
+                'mobile_synthesis_mode' => $journal->mobile_synthesis_mode ?? 'review_required',
+                'dossier' => $synthesizer->collectRawDossierForDate(
+                    journal: $journal,
+                    dateStr: $date,
+                    onlyUnsynthesized: (bool) ($arguments['only_unsynthesized'] ?? false),
+                ),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return (string) json_encode([
+            'mobile_synthesis_mode' => $journal->mobile_synthesis_mode ?? 'review_required',
+            'pending_dates' => $synthesizer->pendingDates(
+                journal: $journal,
+                limitDays: min(120, max(1, (int) ($arguments['limit'] ?? 30))),
+            ),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callSubmitDaySynthesis(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['date'] ?? null) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['date']) !== 1) {
+            throw ValidationException::withMessages(['date' => 'date (YYYY-MM-DD) is required.']);
+        }
+
+        $synthesizer = new DailyLifeSynthesizer();
+        $forceAuto = array_key_exists('auto_apply', $arguments) && $arguments['auto_apply'] !== null
+            ? (bool) $arguments['auto_apply']
+            : null;
+
+        $synthesis = $synthesizer->submitExternalSynthesis(
+            journal: $journal,
+            dateStr: $arguments['date'],
+            proposal: $arguments,
+            forceAutoApply: $forceAuto,
+            agentLabel: is_string($arguments['agent_label'] ?? null) ? $arguments['agent_label'] : 'mcp_agent',
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:submit_day_synthesis', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['synthesis' => $synthesis->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callSynthesizeDayWithAi(Request $request, Journal $journal, array $arguments): string
+    {
+        if (!is_string($arguments['date'] ?? null) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['date']) !== 1) {
+            throw ValidationException::withMessages(['date' => 'date (YYYY-MM-DD) is required.']);
+        }
+
+        $synthesizer = new DailyLifeSynthesizer();
+        $forceAuto = array_key_exists('auto_apply', $arguments) && $arguments['auto_apply'] !== null
+            ? (bool) $arguments['auto_apply']
+            : null;
+
+        $synthesis = $synthesizer->synthesizeDate(
+            journal: $journal,
+            dateStr: $arguments['date'],
+            forceAutoApply: $forceAuto,
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:synthesize_day_with_ai', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['synthesis' => $synthesis->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**

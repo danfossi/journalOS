@@ -107,6 +107,7 @@ final class McpControllerTest extends TestCase
             'search_ai_memory',
             'get_life_insights',
             'run_life_simulation',
+            'get_pending_raw_evidence',
         ], $toolNames);
 
         $writeResponse = $this->postJson('/llm/' . $journal->llm_access_key . '/mcp', [
