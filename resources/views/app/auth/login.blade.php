@@ -64,7 +64,7 @@
               </label>
             </div>
 
-            @if (config('app.show_marketing_site'))
+            @if (\App\Helpers\TurnstileHelper::isActive())
               <div class="mt-4 mb-0">
                 <x-turnstile data-size="flexible" />
 

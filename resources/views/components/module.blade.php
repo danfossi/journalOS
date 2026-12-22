@@ -15,15 +15,15 @@
   'action' => null,
 ])
 
-<div {{ $attributes->merge(['class' => 'rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 ']) }}>
-  <div class="flex items-center justify-between border-b border-gray-200 p-2 dark:border-gray-700">
+<div {{ $attributes->merge(['class' => 'min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 ']) }}>
+  <div class="flex items-center justify-between border-b border-gray-200 p-2.5 sm:p-2 dark:border-gray-700">
     @isset($title)
-      <div class="flex items-center">
+      <div class="flex min-w-0 items-center">
         @isset($emoji)
-          <span class="mr-2">{{ $emoji }}</span>
+          <span class="mr-2 shrink-0">{{ $emoji }}</span>
         @endisset
 
-        <h2 class="font-semibold">{{ $title }}</h2>
+        <h2 class="truncate font-semibold">{{ $title }}</h2>
       </div>
     @endisset
 
@@ -32,7 +32,7 @@
     @endisset
   </div>
 
-  <div class="p-2">
+  <div class="p-3 sm:p-2.5">
     {{ $slot }}
   </div>
 </div>

@@ -73,7 +73,7 @@
           @foreach ($module['reading_amounts'] as $option)
             <x-form x-target="reading-container notifications reading-reset days-listing months-listing" :action="$module['reading_url']" method="put">
               <input type="hidden" name="reading_amount" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -87,7 +87,7 @@
           @foreach ($module['mental_states'] as $option)
             <x-form x-target="reading-container notifications reading-reset days-listing months-listing" :action="$module['reading_url']" method="put">
               <input type="hidden" name="mental_state" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -101,7 +101,7 @@
           @foreach ($module['reading_feels'] as $option)
             <x-form x-target="reading-container notifications reading-reset days-listing months-listing" :action="$module['reading_url']" method="put">
               <input type="hidden" name="reading_feel" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -111,11 +111,11 @@
 
       <div class="space-y-2">
         <p>{{ __('Did I want to continue reading?') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['want_continue_options'] as $option)
             <x-form x-target="reading-container notifications reading-reset days-listing months-listing" :action="$module['reading_url']" method="put">
               <input type="hidden" name="want_continue" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -129,7 +129,7 @@
           @foreach ($module['reading_limits'] as $option)
             <x-form x-target="reading-container notifications reading-reset days-listing months-listing" :action="$module['reading_url']" method="put">
               <input type="hidden" name="reading_limit" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>

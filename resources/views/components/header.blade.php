@@ -228,12 +228,17 @@
 
   <!-- mobile header -->
   <nav class="flex w-full items-center justify-between gap-3 pt-2 pb-2 sm:hidden" x-data="{ mobileMenuOpen: false }">
-    <a href="/">
-      <x-image src="{{ asset('logo/30x30.webp') }}" srcset="{{ asset('logo/30x30.webp') }} 1x, {{ asset('logo/30x30@2x.webp') }} 2x" width="20" height="20" alt="JournalOS logo" />
-    </a>
+    <div class="flex min-w-0 items-center gap-2">
+      <a href="/" class="shrink-0">
+        <x-image src="{{ asset('logo/30x30.webp') }}" srcset="{{ asset('logo/30x30.webp') }} 1x, {{ asset('logo/30x30@2x.webp') }} 2x" width="20" height="20" alt="JournalOS logo" />
+      </a>
+      @if (isset($journal))
+        <span class="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $journal->name }}</span>
+      @endif
+    </div>
 
-    <button @click="mobileMenuOpen = true" class="flex items-center gap-2 rounded-md border border-transparent py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
-      <x-phosphor-list class="size-5 text-gray-600 transition-transform duration-150" />
+    <button @click="mobileMenuOpen = true" class="flex shrink-0 items-center gap-2 rounded-md border border-transparent p-1.5 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
+      <x-phosphor-list class="size-5 text-gray-600 transition-transform duration-150 dark:text-gray-300" />
     </button>
 
     <!-- Mobile Menu Overlay -->
@@ -249,7 +254,7 @@
         </div>
 
         <!-- Mobile Menu Content -->
-        <div class="flex-1 space-y-4 p-4">
+        <div class="flex-1 space-y-2 overflow-y-auto p-4">
           <a @click="mobileMenuOpen = false" href="/" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
             {{ __('Dashboard') }}
           </a>
@@ -303,6 +308,31 @@
             <a @click="mobileMenuOpen = false" href="{{ route('journal.media.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-film-slate class="size-5 text-gray-600 dark:text-gray-400" />
               {{ __('Media & Culture') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.syntheses.index', ['slug' => $journal->slug]) }}" class="flex items-center justify-between gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <span class="flex items-center gap-3">
+                <x-phosphor-magic-wand class="size-5 text-amber-500" />
+                {{ __('AI Synthesis & Review Inbox') }}
+              </span>
+              @if ($pendingSynthesesCount > 0)
+                <span class="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">{{ $pendingSynthesesCount }}</span>
+              @endif
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.settings.mobile.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-device-mobile class="size-5 text-indigo-500" />
+              {{ __('Android Mobile Agent') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.settings.backups.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-database class="size-5 text-amber-500" />
+              {{ __('Backups & Export') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.settings.modules.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-gear class="size-5 text-gray-600 dark:text-gray-400" />
+              {{ __('Settings') }}
             </a>
           @endif
 

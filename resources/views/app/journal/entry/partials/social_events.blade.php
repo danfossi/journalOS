@@ -23,11 +23,11 @@
   <div id="social-events-container" class="space-y-4">
     <div class="space-y-2">
       <p>{{ __('What kind of social event did you have?') }}</p>
-      <div class="grid grid-cols-3 gap-2">
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         @foreach ($module['event_type_options'] as $option)
           <x-form x-target="social-events-container notifications social-events-reset days-listing months-listing" :action="$module['social_events_url']" method="put">
             <input type="hidden" name="event_type" value="{{ $option['value'] }}" />
-            <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+            <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
               {{ $option['label'] }}
             </button>
           </x-form>
@@ -38,12 +38,12 @@
     @if ($module['has_event_type'])
       <div class="space-y-2">
         <p>{{ __('How did it feel?') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['tone_options'] as $option)
             <x-form x-target="social-events-container notifications social-events-reset days-listing months-listing" :action="$module['social_events_url']" method="put">
               <input type="hidden" name="event_type" value="{{ $module['event_type'] }}" />
               <input type="hidden" name="tone" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -55,13 +55,13 @@
     @if ($module['has_tone'])
       <div class="space-y-2">
         <p>{{ __('How long did it last?') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['duration_options'] as $option)
             <x-form x-target="social-events-container notifications social-events-reset days-listing months-listing" :action="$module['social_events_url']" method="put">
               <input type="hidden" name="event_type" value="{{ $module['event_type'] }}" />
               <input type="hidden" name="tone" value="{{ $module['tone'] }}" />
               <input type="hidden" name="duration" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>

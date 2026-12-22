@@ -24,7 +24,7 @@
     ['label' => __('Add a note')]
   ]" />
 
-  <div class="mx-auto flex h-[calc(100vh-10rem)] w-6xl flex-col py-8 sm:px-0">
+  <div class="mx-auto flex min-h-[calc(100vh-10rem)] w-full max-w-6xl flex-col px-3 py-4 sm:px-6 sm:py-8">
     <h1 class="mb-8 text-center text-2xl text-gray-900 dark:text-gray-100">
       {{ $entry->getDate() }}
     </h1>

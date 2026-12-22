@@ -24,11 +24,11 @@
     <div class="space-y-2">
       <p>{{ __('What demanded most of your attention today?') }}</p>
       <p class="text-sm text-gray-600 dark:text-gray-400">{{ __('It captures priority, not time spent and not emotion.') }}</p>
-      <div class="grid grid-cols-3 gap-2">
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         @foreach ($module['primary_obligation_options'] as $option)
           <x-form x-target="primary-obligation-container notifications primary-obligation-reset days-listing months-listing" :action="$module['primary_obligation_url']" method="put">
             <input type="hidden" name="primary_obligation" value="{{ $option['value'] }}" />
-            <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+            <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
               {{ $option['label'] }}
             </button>
           </x-form>

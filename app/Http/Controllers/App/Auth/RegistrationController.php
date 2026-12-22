@@ -6,6 +6,7 @@ namespace App\Http\Controllers\App\Auth;
 
 use App\Actions\CreateAccount;
 use App\Helpers\TextSanitizer;
+use App\Helpers\TurnstileHelper;
 use App\Http\Controllers\Controller;
 use App\Jobs\CheckLastLogin;
 use App\Models\User;
@@ -52,7 +53,7 @@ final class RegistrationController extends Controller
             ],
         ]);
 
-        if (config('app.show_marketing_site')) {
+        if (TurnstileHelper::isActive()) {
             $request->validate([
                 'cf-turnstile-response' => ['required', new TurnstileRule],
             ]);

@@ -96,4 +96,64 @@ final class LoginControllerTest extends TestCase
         $this->assertGuest();
         $response->assertRedirect('/');
     }
+
+    #[Test]
+    public function it_authenticates_when_marketing_site_is_enabled_but_turnstile_is_disabled_or_unconfigured(): void
+    {
+        $user = User::factory()->create();
+
+        config([
+            'app.show_marketing_site' => true,
+            'turnstile.enabled' => false,
+            'turnstile.sitekey' => 'site-key',
+            'turnstile.secretkey' => 'secret-key',
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('journal.index', absolute: false));
+
+        $this->post('/logout');
+
+        config([
+            'app.show_marketing_site' => true,
+            'turnstile.enabled' => true,
+            'turnstile.sitekey' => null,
+            'turnstile.secretkey' => null,
+        ]);
+
+        $responseWithoutKeys = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticated();
+        $responseWithoutKeys->assertRedirect(route('journal.index', absolute: false));
+    }
+
+    #[Test]
+    public function it_requires_turnstile_response_when_turnstile_is_enabled_and_configured(): void
+    {
+        config([
+            'app.show_marketing_site' => true,
+            'turnstile.enabled' => true,
+            'turnstile.sitekey' => 'site-key',
+            'turnstile.secretkey' => 'secret-key',
+        ]);
+
+        $user = User::factory()->create();
+
+        $response = $this->from('/login')->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertGuest();
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors(['cf-turnstile-response']);
+    }
 }

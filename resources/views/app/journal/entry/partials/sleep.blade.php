@@ -25,21 +25,21 @@
       <!-- Time you went to sleep -->
       <div class="flex items-center justify-between">
         <p>{{ __('Time you went to sleep') }}</p>
-        <div class="flex gap-1">
-          <a x-target="sleep-container" href="{{ $module['previous_bedtime_url'] }}" class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
-            <x-phosphor-caret-left class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
+        <div class="flex gap-1.5">
+          <a x-target="sleep-container" href="{{ $module['previous_bedtime_url'] }}" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-gray-200 p-1.5 text-gray-500 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+            <x-phosphor-caret-left class="size-4" />
           </a>
-          <a x-target="sleep-container" href="{{ $module['next_bedtime_url'] }}" class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
-            <x-phosphor-caret-right class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
+          <a x-target="sleep-container" href="{{ $module['next_bedtime_url'] }}" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-gray-200 p-1.5 text-gray-500 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+            <x-phosphor-caret-right class="size-4" />
           </a>
         </div>
       </div>
-      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+      <div class="grid grid-cols-3 gap-1.5 sm:flex sm:w-full sm:gap-0 sm:divide-x sm:divide-gray-200 sm:overflow-hidden sm:rounded-lg sm:border sm:border-gray-200 sm:dark:divide-gray-700 sm:dark:border-gray-700">
         @foreach ($module['bedtime'] as $option)
-          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+          <div class="min-w-0 sm:flex-1">
             <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
               <input type="hidden" name="bedtime" value="{{ $option['time'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center hover:bg-green-50 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full min-h-[42px] w-full cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:rounded-none sm:border-0 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ \App\Helpers\TimeHelper::format($option['time']) }}
               </button>
             </x-form>
@@ -52,21 +52,21 @@
     <div class="space-y-2">
       <div class="flex items-center justify-between">
         <p>{{ __('Time you woke up') }}</p>
-        <div class="flex gap-1">
-          <a x-target="sleep-container" href="{{ $module['previous_wake_up_url'] }}" class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
-            <x-phosphor-caret-left class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
+        <div class="flex gap-1.5">
+          <a x-target="sleep-container" href="{{ $module['previous_wake_up_url'] }}" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-gray-200 p-1.5 text-gray-500 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+            <x-phosphor-caret-left class="size-4" />
           </a>
-          <a x-target="sleep-container" href="{{ $module['next_wake_up_url'] }}" class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
-            <x-phosphor-caret-right class="size-4 cursor-pointer text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300" />
+          <a x-target="sleep-container" href="{{ $module['next_wake_up_url'] }}" class="inline-flex cursor-pointer items-center justify-center rounded-md border border-gray-200 p-1.5 text-gray-500 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+            <x-phosphor-caret-right class="size-4" />
           </a>
         </div>
       </div>
-      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+      <div class="grid grid-cols-3 gap-1.5 sm:flex sm:w-full sm:gap-0 sm:divide-x sm:divide-gray-200 sm:overflow-hidden sm:rounded-lg sm:border sm:border-gray-200 sm:dark:divide-gray-700 sm:dark:border-gray-700">
         @foreach ($module['wake_up_time'] as $option)
-          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+          <div class="min-w-0 sm:flex-1">
             <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
               <input type="hidden" name="wake_up_time" value="{{ $option['time'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center hover:bg-green-50 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full min-h-[42px] w-full cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:rounded-none sm:border-0 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ \App\Helpers\TimeHelper::format($option['time']) }}
               </button>
             </x-form>
@@ -78,12 +78,12 @@
     <!-- Sleep quality -->
     <div class="space-y-2">
       <p>{{ __('Sleep quality') }}</p>
-      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+      <div class="grid grid-cols-2 gap-1.5 sm:flex sm:w-full sm:gap-0 sm:divide-x sm:divide-gray-200 sm:overflow-hidden sm:rounded-lg sm:border sm:border-gray-200 sm:dark:divide-gray-700 sm:dark:border-gray-700">
         @foreach ($module['sleep_quality_options'] as $option)
-          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+          <div class="min-w-0 sm:flex-1">
             <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
               <input type="hidden" name="sleep_quality" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center text-xs hover:bg-green-50 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full min-h-[42px] w-full cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:rounded-none sm:border-0 dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -95,12 +95,12 @@
     <!-- Awakenings -->
     <div class="space-y-2">
       <p>{{ __('Awakenings') }}</p>
-      <div class="flex w-full rounded-lg border border-gray-200 dark:border-gray-700">
+      <div class="grid grid-cols-3 gap-1.5 sm:flex sm:w-full sm:gap-0 sm:divide-x sm:divide-gray-200 sm:overflow-hidden sm:rounded-lg sm:border sm:border-gray-200 sm:dark:divide-gray-700 sm:dark:border-gray-700">
         @foreach ($module['awakenings_options'] as $option)
-          <div class="flex-1 border-r border-gray-200 first:overflow-hidden first:rounded-l-lg last:rounded-r-lg last:border-r-0 dark:border-gray-700">
+          <div class="min-w-0 sm:flex-1">
             <x-form x-target="sleep-container notifications reset days-listing months-listing" :action="$module['sleep_url']" method="put" class="h-full">
               <input type="hidden" name="awakenings" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full w-full cursor-pointer items-center justify-center p-2 text-center hover:bg-green-50 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex h-full min-h-[42px] w-full cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:rounded-none sm:border-0 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>

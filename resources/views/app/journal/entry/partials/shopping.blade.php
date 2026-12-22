@@ -38,7 +38,7 @@
         <x-form x-target="shopping-container notifications shopping-reset days-listing months-listing" :action="$module['shopping_url']" method="put" id="shopping-type-form">
           <div class="grid grid-cols-2 gap-2">
             @foreach ($module['shopping_types'] as $option)
-              <label class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex cursor-pointer items-center justify-center rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <label class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex min-h-[40px] cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 <input type="checkbox" name="shopping_types[]" value="{{ $option['value'] }}" {{ $option['is_selected'] ? 'checked' : '' }} onchange="document.getElementById('shopping-type-form').requestSubmit()" class="hidden" />
                 <span>{{ $option['label'] }}</span>
               </label>
@@ -53,7 +53,7 @@
           @foreach ($module['shopping_intents'] as $option)
             <x-form x-target="shopping-container notifications shopping-reset days-listing months-listing" :action="$module['shopping_url']" method="put">
               <input type="hidden" name="shopping_intent" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -63,11 +63,11 @@
 
       <div class="space-y-2">
         <p>{{ __('Shopping context') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['shopping_contexts'] as $option)
             <x-form x-target="shopping-container notifications shopping-reset days-listing months-listing" :action="$module['shopping_url']" method="put">
               <input type="hidden" name="shopping_context" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>
@@ -77,11 +77,11 @@
 
       <div class="space-y-2">
         <p>{{ __('Shopping for') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['shopping_for_options'] as $option)
             <x-form x-target="shopping-container notifications shopping-reset days-listing months-listing" :action="$module['shopping_url']" method="put">
               <input type="hidden" name="shopping_for" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>

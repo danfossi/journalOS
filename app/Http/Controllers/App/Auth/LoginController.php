@@ -8,6 +8,7 @@ use App\Actions\VerifyTwoFactorCode;
 use App\Enums\EmailType;
 use App\Enums\TwoFactorType;
 use App\Helpers\TextSanitizer;
+use App\Helpers\TurnstileHelper;
 use App\Http\Controllers\Controller;
 use App\Jobs\CheckLastLogin;
 use App\Jobs\SendEmail;
@@ -36,7 +37,7 @@ final class LoginController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        if (config('app.show_marketing_site')) {
+        if (TurnstileHelper::isActive()) {
             $request->validate([
                 'cf-turnstile-response' => ['required', new TurnstileRule],
             ]);

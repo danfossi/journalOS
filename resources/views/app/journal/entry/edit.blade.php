@@ -45,7 +45,8 @@
       </div>
     </div>
   @else
-    <div class="flex justify-end border-b border-gray-200 px-4 py-2 dark:border-gray-700 dark:from-amber-900/20 dark:to-orange-900/20">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 sm:px-4 dark:border-gray-700 dark:from-amber-900/20 dark:to-orange-900/20">
+      <span class="text-sm font-medium text-gray-700 dark:text-gray-200">{{ $entry->getDate() }}</span>
       <a href="{{ route('journal.entry.toggle-edit', ['slug' => $journal->slug, 'year' => $entry->year, 'month' => $entry->month, 'day' => $entry->day]) }}" class="inline-block">
         <x-toggle name="edit-mode" :checked="true">
           {{ __('Edit mode') }}
@@ -60,14 +61,14 @@
     $gridColumns = $columnCount + 1;
   @endphp
 
-  <div class="px-4 pt-3 bg-gray-50 dark:bg-gray-950">
+  <div class="bg-gray-50 px-3 pt-3 lg:px-4 dark:bg-gray-950">
     @include('app.journal.entry.partials.mobile_evidence', ['entry' => $entry])
   </div>
 
-  <div class="grid gap-4 rounded-b-lg bg-gray-50 dark:bg-gray-950" style="grid-template-columns: repeat({{ $gridColumns }}, minmax(0, 1fr))">
+  <div class="entry-layout-grid grid grid-cols-1 gap-4 rounded-b-lg bg-gray-50 px-3 py-3 lg:px-0 lg:py-0 dark:bg-gray-950" style="--entry-grid-cols: {{ $gridColumns }}">
     @foreach ($columns as $column)
-      <div class="{{ $loop->first ? 'pl-4' : '' }} py-4">
-        <div class="space-y-2">
+      <div class="{{ $loop->first ? 'lg:pl-4' : '' }} min-w-0 lg:py-4">
+        <div class="space-y-3">
           @foreach ($column as $module)
             @include($module['view'], $module['data'])
           @endforeach
@@ -75,7 +76,7 @@
       </div>
     @endforeach
 
-    <div class="flex h-full border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+    <div class="flex h-full min-h-[260px] min-w-0 rounded-lg border border-gray-200 bg-white lg:rounded-none lg:border-0 lg:border-l dark:border-gray-700 dark:bg-gray-900">
       @include('app.journal.entry.partials.note', ['module' => $notes])
     </div>
   </div>

@@ -36,4 +36,26 @@ final class RegistrationControllerTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect(route('journal.index', absolute: false));
     }
+
+    #[Test]
+    public function it_registers_when_marketing_site_is_enabled_but_turnstile_is_disabled_or_unconfigured(): void
+    {
+        config([
+            'app.show_marketing_site' => true,
+            'turnstile.enabled' => false,
+            'turnstile.sitekey' => null,
+            'turnstile.secretkey' => null,
+        ]);
+
+        $response = $this->post('/register', [
+            'first_name' => 'Pam',
+            'last_name' => 'Beesly',
+            'email' => 'pam.beesly@dundermifflin.com',
+            'password' => '5UTHSmdj',
+            'password_confirmation' => '5UTHSmdj',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('journal.index', absolute: false));
+    }
 }

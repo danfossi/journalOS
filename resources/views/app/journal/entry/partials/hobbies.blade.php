@@ -38,7 +38,7 @@
           <input type="hidden" name="hobby_types_submitted" value="1" />
           <div class="grid grid-cols-2 gap-2">
             @foreach ($module['hobby_types'] as $option)
-              <label class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex cursor-pointer items-center justify-center rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <label class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} flex min-h-[40px] cursor-pointer items-center justify-center rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 <input type="checkbox" name="hobby_types[]" value="{{ $option['value'] }}" {{ $option['is_selected'] ? 'checked' : '' }} onchange="document.getElementById('hobby-types-form').requestSubmit()" class="hidden" />
                 <span>{{ $option['label'] }}</span>
               </label>
@@ -53,7 +53,7 @@
           @foreach ($module['duration_presets'] as $minutes)
             <x-form x-target="hobbies-container notifications hobbies-reset days-listing months-listing" :action="$module['hobbies_url']" method="put">
               <input type="hidden" name="duration_minutes" value="{{ $minutes }}" />
-              <button type="submit" class="{{ $module['duration_minutes'] === $minutes ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full cursor-pointer rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $module['duration_minutes'] === $minutes ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $minutes }}m
               </button>
             </x-form>
@@ -69,11 +69,11 @@
 
       <div class="space-y-2">
         <p>{{ __('Enjoyment') }}</p>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           @foreach ($module['enjoyment_options'] as $option)
             <x-form x-target="hobbies-container notifications hobbies-reset days-listing months-listing" :action="$module['hobbies_url']" method="put">
               <input type="hidden" name="enjoyment" value="{{ $option['value'] }}" />
-              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} w-full cursor-pointer rounded-lg border border-gray-200 p-2 text-center hover:bg-green-50 dark:border-gray-700 dark:hover:bg-green-900/40">
+              <button type="submit" class="{{ $option['is_selected'] ? 'bg-green-50 font-bold dark:bg-green-900/40' : '' }} min-h-[40px] w-full cursor-pointer rounded-lg border border-gray-200 px-2 py-2 text-center text-xs leading-tight hover:bg-green-50 sm:text-sm dark:border-gray-700 dark:hover:bg-green-900/40">
                 {{ $option['label'] }}
               </button>
             </x-form>

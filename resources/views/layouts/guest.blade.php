@@ -11,7 +11,7 @@
   <head>
     @include('components.meta', ['title' => $title ?? null])
 
-    @if (config('app.show_marketing_site'))
+    @if (\App\Helpers\TurnstileHelper::isActive())
       <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     @endif
 
