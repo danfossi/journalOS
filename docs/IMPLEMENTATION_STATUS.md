@@ -1,28 +1,71 @@
 # JournalOS — Personal Life Intelligence System (PLIS) Implementation Status
 
-> **Last updated:** 2026-12-21  
-> **Checkpoint reference:** `docs/EXECUTION_CHECKPOINT.md` & `docs/execution-status.json`
+> **Last updated:** 2026-12-26  
+> **Active initiative:** Personal Predictive Intelligence Evolution (Phases 0–9)  
+> **Baseline commit:** `7f13a0f` (`danfossi/main`)  
+> **Latest checkpoint:** [`docs/CHECKPOINTS/phase-00-audit.md`](CHECKPOINTS/phase-00-audit.md)
 
 ---
 
-## Implementation Status Matrix
+## Evolution Roadmap (Phases 0–9)
 
-| Feature / Subsystem | Existing Status | Implementation Status | Tests | Notes |
+| Phase | Title | Status | Checkpoint | Notes |
 |---|---|---|---|---|
-| **MUST-HAVE: Delete Old Reports & Versions** | Missing | Tested | Passing | `DestroyHistoricalReport`, Web UI + LLM API + MCP `delete_report`, disk PDF/JSON cleanup |
-| **MUST-HAVE: DB Export/Import + Decrypt Key** | Missing | Tested | Passing | Strict-mode-safe chunked Portable JSON, AES-256-GCM `.josenc.json`, Decrypt Key Bundle, SQLite cross-`APP_KEY` re-encryption |
-| **MUST-HAVE: Backup & Restore System** | Missing | Tested | Passing | `JournalBackup`, SHA-256 verification, auto pre-restore safety backup, Web UI + Artisan CLI, includes mobile evidence & provenance |
-| **MUST-HAVE: Android Mobile Agent v1 API** | Missing | Tested | Passing | `/api/mobile-agent/v1/`, device auth & single-device revocation, 11 collectors, idempotent partial-accept batches, chunked resumable media, domain projection, Settings UI |
-| **Personal Knowledge Graph (Zoom + Draggable Dots)** | Partial | Tested | Passing | `KnowledgeGraphService`, interactive zoom/pan/independent node drag SVG UI `/graph`, Mission #11 `encourage` vs `review_or_eliminate` impact scoring |
-| **Decision Intelligence** | Missing | Tested | Passing | `Decision`, `DecisionReview` (30/90/180d), expectation vs outcome alignment, `/decisions` UI, LLM API & MCP |
-| **Media & Cultural Intelligence** | Partial | Tested | Passing | `MediaItem` (11 media types), multi-year interest evolution, `/media` UI, LLM API & MCP |
-| **Personal Finance Intelligence** | Partial | Tested | Passing | `FinancialAccount`, `NetWorthSnapshot`, cash flow, recurring/subscriptions, budgets, CSV import, `/finance` UI, external AI privacy guard |
-| **AI Provider-Agnostic Layer** | Partial | Tested | Passing | `AiProviderManager` (Ollama, OpenAI-compatible, OpenAI, Anthropic, Gemini), task routing, fallback, `AiUsageLog` |
-| **Persistent Personal AI Memory** | Partial | Tested | Passing | `AiMemoryItem` + SQLite FTS5 `ai_memory_items_fts` + sparse TF-IDF cosine hybrid search + evidence tiers |
-| **Modular Data Ingestion Connectors** | Partial | Tested | Passing | `ConnectorManager` (CSV, JSON, XML/Apple Health, PDF, Google Maps Timeline, Calendar ICS, Webhook) + `/settings/integrations` UI |
-| **Life Insights Engine** | Partial | Tested | Passing | Persistent `LifeInsight` records with evidence, sample size, confidence, alternative explanations |
-| **Life Simulation & What-If Analysis** | Missing | Tested | Passing | `LifeSimulationService` (5 historical-baseline scenarios with uncertainty bands) in `/intelligence`, LLM API & MCP |
-| **Global Unified Search** | Partial | Tested | Passing | `GlobalKnowledgeSearchService` across entries, events, entities, decisions, goals, media, documents, insights, memories, mobile evidence |
-| **Historical Reports (12 Types + PLIS Enrichment)** | Existing | Tested | Passing | 12 report types + `plis_domains` enrichment + immutable versions + deletion |
-| **LLM REST & MCP Expansion (39 Tools)** | Partial (28 tools) | Tested | Passing | 20 read tools + 19 write tools + `/llm/{key}` PLIS endpoints |
-| **OpenAPI 3.1, JSON Schemas & 20 Technical Docs** | Partial | Implemented | Verified | `docs/openapi/mobile-agent-v1.yaml`, 2 JSON Schemas, 12 PLIS docs + 8 Mobile Agent docs |
+| **Phase 0** | Repository & Architecture Audit | Complete | [`phase-00-audit.md`](CHECKPOINTS/phase-00-audit.md) | Baseline tests verified (`22 passed / 333 assertions`), gap analysis & ADR-001..004 recorded |
+| **Phase 1** | Knowledge Quality & Validation Foundation | Next | `phase-01-knowledge-quality.md` | Conflict detection, duplicate events, impossible/stale checks, explainable scores, Web/API/LLM/MCP |
+| **Phase 2** | Autonomous Life Patterns Discovery | Pending | `phase-02-life-patterns.md` | Extend `owner_intelligence_patterns` with 10 categories, sequences, lifecycle, novelty & contradictions |
+| **Phase 3** | Personal Evolution Intelligence | Pending | `phase-03-personal-evolution.md` | Longitudinal snapshots, Then vs Now enhancements, values/beliefs temporal tracking |
+| **Phase 4** | Predictive Intelligence | Pending | `phase-04-predictive-intelligence.md` | Immutable prediction history, calibrated uncertainty, post-horizon outcome validation & drift |
+| **Phase 5** | Advanced Behavioral & Decision Intelligence | Pending | `phase-05-behavioral-decision.md` | Behavioral loops, habit models, cognitive bias hypotheses, interventions |
+| **Phase 6** | Life Simulation & What-If Engine | Pending | `phase-06-life-simulation.md` | Persisted scenarios, historical baselines, uncertainty, side-by-side comparison |
+| **Phase 7** | Self-Analysis Integration | Pending | `phase-07-self-analysis.md` | 20-section Self-Analysis report versioning, comparisons, evidence links |
+| **Phase 8** | Frontend, REST API, MCP & Android Sync | Pending | `phase-08-frontend-api-mcp.md` | Unified navigation, full API/MCP parity, localization & docs validation |
+| **Phase 9** | Final Validation & Optimization | Pending | `phase-09-final-validation.md` | Full test suite, performance & security checks, final deployment report |
+
+---
+
+## Pre-Existing PLIS & Owner Intelligence Baseline (Verified at `7f13a0f`)
+
+| Feature / Subsystem | Status | Notes |
+|---|---|---|
+| **23 Daily Journal Modules + 6 PLIS Tracking Domains** | Implemented & Documented | `ModuleCatalog` single source of truth; 22 encrypted Eloquent modules + relational `people_tags`; `/docs/modules` & `/modules` live |
+| **Owner Intelligence (12 Domains)** | Implemented & Tested | 11 `owner_intelligence_*` tables, `OwnerAnalyticsBridge` reusing `GetJournalAnalytics` / `KnowledgeGraphService` / `AutobiographicalAnalyzer` / `PeopleIntelligenceService` / `DecisionIntelligenceService` |
+| **Self-Analysis Reports** (legacy `report_type = the_mirror`) | Implemented & Tested | Versioned, deletable, clickable evidence dates, deterministic + optional local LLM narrative |
+| **Data Foundation & Provenance** | Implemented & Tested | `source_records`, `data_assertions`, `assertion_evidence`, `assertion_revisions`, `life_events`, `journal_entities`, `raw_evidence`, `journal_attachments` (SHA-256) |
+| **Personal Knowledge Graph** | Implemented & Tested | Strict entity-type filtering, zoom/pan/drag SVG, provenance inspector, clean co-participation edges |
+| **People Intelligence (6D Dossiers)** | Implemented & Tested | Biographical + 6D psychological/communication profile, `ContactNoiseFilter`, owner exclusion, multi-year pagination |
+| **Decision / Media / Finance Intelligence** | Implemented & Tested | 30/90/180d decision reviews, 12 media types (`movie`, `tech`), confirmed financial ledger & guardrails |
+| **Life Simulation (`LifeSimulationService`)** | Partial | 5 deterministic baseline scenarios; no persistence/comparison table yet |
+| **AI Provider Layer & Memory** | Implemented & Tested | `AiProviderManager` (Ollama / OpenAI-compatible local fallback), `AiMemoryItem` + FTS5 + TF-IDF hybrid search |
+| **LLM REST & MCP (Streamable HTTP)** | Implemented & Tested | Journal-scoped 64-char key, `read`/`read_write`, `POST /bulk`, `POST /evidence`, idempotent `POST /attachments`, 25+ MCP tools |
+| **Android Mobile Agent v1.1.3** | Implemented & Pushed | `danfossi/journalOS-Agent` (`baf1a6e`), 16 collectors, pedometer, photo upload, custom URL/port |
+| **Multi-Language (EN / IT / FR)** | Partial | EN & IT comprehensive (`lang/it.json` 2,004 keys); FR (`lang/fr.json`) needs parity updates for new PPI features |
+
+---
+
+## Documentation Status (Baseline)
+
+| Documentation surface | Status |
+|---|---|
+| Offline repository documentation | Complete (baseline) — ongoing per phase |
+| In-application documentation (`/docs/modules`, `/docs/llm`, `/modules`) | Complete (baseline) — ongoing per phase |
+| LLM instructions and prompts (`LlmModuleSchema`, `docs/llm-access.md`) | Complete (baseline) — ongoing per phase |
+| REST API documentation | Pending Phase 1–8 updates |
+| MCP tools and schemas | Pending Phase 1–8 updates |
+| Android documentation | Not affected in Phase 0 |
+| English localization | Complete |
+| Italian localization | Complete (baseline) — ongoing per phase |
+| French localization | Pending updates in Phase 1–2 |
+
+---
+
+## Known Issues & Gaps Identified in Phase 0
+
+1. **No dedicated knowledge validation queue or explainable quality snapshots:** `data_assertions` has `conflict_group_key`, `superseded_by_assertion_id`, and `assertion_revisions`, but there is no automated scanner, duplicate-event detector, impossible/stale value checker, or user resolution queue UI/API.
+2. **Pattern discovery lacks full lifecycle, novelty, and statistical significance:** `owner_intelligence_patterns` exists with basic upsert semantics, but lacks `pattern_category` (10 categories), `lifecycle_status` (`discovered`→`dormant`), `statistical_significance`, `contradictory_observations`, `alternative_explanations`, `version`/`history`, and user review endpoints.
+3. **Predictions are upserted in place without immutable outcome tracking:** `owner_intelligence_predictions` currently overwrites rows on `prediction_key` and has no outcome evaluation or drift/calibration metrics (addressed in Phase 4).
+4. **No persisted scenario comparison:** `LifeSimulationService` runs on-demand without persisted scenarios or side-by-side comparison (addressed in Phase 6).
+5. **Legacy `"The Mirror"` docstrings/comments:** User-facing UI already uses **Self-Analysis**, but class name `TheMirrorService` and docstrings still mention "The Mirror" (keep class/route compatibility per ADR-003; clean user-facing labels).
+
+## Next Recommended Action
+Take a live SQLite backup on VM `192.168.33.170` before running new migrations, then execute **Phase 1 — Knowledge Quality & Validation Foundation**.
