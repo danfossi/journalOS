@@ -17,3 +17,4 @@ Schedule::job(
 )->hourly();
 
 Schedule::command('journalos:synthesize-mobile-days --limit=14')->dailyAt('04:00');
+Schedule::command('journalos:run-predictive-intelligence')->dailyAt('04:30')->withoutOverlapping();

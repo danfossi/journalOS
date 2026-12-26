@@ -1,53 +1,23 @@
 # JournalOS Developer Docs
 
-Welcome, fellow journal whisperer. This folder is the front door for contributors who want to ship features without shipping chaos.
+Welcome to the JournalOS documentation index.
 
-Start here: [Coding guidelines](coding-guidelines.md) for how we like to build, [LLM Access Guide (HTTP & MCP)](llm-access.md) for connecting LLMs in read-only or read/write mode, [Owner Intelligence](OWNER_INTELLIGENCE.md) for the 12-domain profile & Self-Analysis Report, [Knowledge Graph](KNOWLEDGE_GRAPH.md), and [Integrations & Imports](INTEGRATIONS.md) (including WhatsApp `.zip` importer).
+Start here:
+- [Architecture Overview](ARCHITECTURE.md) — layered PLIS & Personal Predictive Intelligence architecture
+- [Data Model](DATA_MODEL.md) — relational schema, provenance, encrypted modules, and predictive tables
+- [Intelligence Engine](INTELLIGENCE_ENGINE.md) — analytics, pattern discovery, predictions, behavioral loops, simulations
+- [Owner Intelligence & Self-Analysis](OWNER_INTELLIGENCE.md) — 12-domain profile & 20-section Self-Analysis Reports
+- [Knowledge Graph](KNOWLEDGE_GRAPH.md) — provenance-backed graph & life impacts
+- [AI Architecture](AI_ARCHITECTURE.md) — provider-agnostic LLM layer, memory & anti-diagnosis guardrails
+- [HTTP API Reference](API.md) — Sanctum, LLM Access Key REST & Android Mobile Agent v1 APIs
+- [MCP Reference](MCP.md) — complete 67-tool Streamable HTTP JSON-RPC 2.0 reference (34 Read + 33 Write)
+- [LLM Access Guide](llm-access.md) — live discovery, write contracts & evidence provenance
+- [Integrations & Imports](INTEGRATIONS.md) — WhatsApp `.zip`, CSV, JSON, XML, PDF connectors
+- [Architecture Decisions](ARCHITECTURE_DECISIONS.md) — ADR-001 through ADR-004
+- [Implementation Status](IMPLEMENTATION_STATUS.md) · [Implementation Log](IMPLEMENTATION_LOG.md) · [`CHECKPOINTS/`](CHECKPOINTS/)
+- [Coding Guidelines](coding-guidelines.md)
 
-## Architecture in 60 seconds
+## Stack & Structure
 
-JournalOS is a Laravel 12 monolith with three faces: web app, API, and marketing site. Core behavior lives in **Actions** (one user intent per class), view data is shaped by **Presenters**, and the UI is server-rendered with Blade. AlpineJS sprinkles interactivity; Tailwind handles styling. Background work rides the `low` queue.
-
-## Languages & stack
-
-- **PHP 8.4** with Laravel 12 for the application backbone.
-- **Blade** templates for server-rendered views.
-- **AlpineJS + Alpine Ajax** for light interactivity.
-- **Tailwind CSS v4** for styling.
-
-No heavyweight JS framework by design. The goal: fast pages, simple mental model, fewer moving parts.
-
-## Why this architecture
-
-- **Actions** keep business behavior small, testable, and easy to reuse.
-- **Presenters** keep views clean by preparing data ahead of time.
-- **Laravel-first** patterns mean onboarding is quick for PHP devs.
-- **Monolith** keeps deployment, data, and performance predictable.
-
-## Directory tour
-
-- `app/Actions/` — single-responsibility classes that represent user actions.
-- `app/View/Presenters/` — view-focused data preparation.
-- `app/Http/Controllers/` — request handling and inline validation.
-- `app/Models/` — Eloquent models and relationships.
-- `app/Jobs/` — queued work (mostly `low` priority).
-- `app/Mail/` — mailables.
-- `app/Console/` — Artisan commands.
-- `app/Helpers/` — shared helpers.
-- `bootstrap/` — application bootstrapping and middleware registration.
-- `config/` — configuration files.
-- `database/` — migrations, factories, seeders.
-- `public/` — front controller and public assets.
-- `resources/` — Blade views, CSS, front-end assets.
-- `routes/` — route files for web, API, LLM (HTTP & MCP), auth, marketing, console.
-- `tests/` — PHPUnit tests (controllers in `tests/Feature/Controllers`).
-- `docs/` — you are here. Keep it tidy.
-
-## Where to look first
-
-- For behavior: `app/Actions/`
-- For screens: `resources/views/`
-- For data flow to views: `app/View/Presenters/`
-- For routes: `routes/*.php`
-
-Happy shipping.
+- **PHP 8.4** with Laravel 12, SQLite + FTS5, Sanctum v4, Blade, AlpineJS, Tailwind CSS v4.
+- **Core directories:** `app/Actions/`, `app/Services/Intelligence/`, `app/Services/OwnerIntelligence/`, `app/Http/Controllers/`, `app/Models/`, `app/Console/Commands/`, `routes/`, `resources/views/`, `tests/`.

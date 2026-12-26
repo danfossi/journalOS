@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\OwnerIntelligence;
 
+use App\Models\IntelligenceBehavioralExperiment;
+use App\Models\IntelligencePredictionRecord;
+use App\Models\IntelligenceScenario;
 use App\Models\Journal;
+use App\Models\KnowledgeQualitySnapshot;
+use App\Models\KnowledgeValidationIssue;
 use App\Models\OwnerIntelligenceAnomaly;
 use App\Models\OwnerIntelligenceCorrelation;
 use App\Models\OwnerIntelligenceDomain;
@@ -356,6 +361,12 @@ final readonly class OwnerIntelligenceEngine
             ->where('is_current', true)
             ->where('is_hidden', false);
 
+        $latestQuality = KnowledgeQualitySnapshot::query()
+            ->where('journal_id', $journal->id)
+            ->where('scope_type', 'knowledge_base')
+            ->latest('computed_at')
+            ->first();
+
         return [
             'kpis' => [
                 'overall_coverage_pct' => (float) ($latestDna !== null ? $latestDna->overall_coverage_pct : 0.0),
@@ -366,6 +377,16 @@ final readonly class OwnerIntelligenceEngine
                 'anomalies_count' => OwnerIntelligenceAnomaly::query()->where('journal_id', $journal->id)->count(),
                 'predictions_count' => OwnerIntelligencePrediction::query()->where('journal_id', $journal->id)->count(),
                 'mirror_reports_count' => OwnerIntelligenceReport::query()->where('journal_id', $journal->id)->where('report_type', 'the_mirror')->count(),
+            ],
+            'predictive_summary' => [
+                'quality_overall_score' => $latestQuality?->overall_quality_score,
+                'open_validation_issues_count' => KnowledgeValidationIssue::query()->where('journal_id', $journal->id)->where('status', 'open')->count(),
+                'discovered_patterns_count' => OwnerIntelligencePattern::query()->where('journal_id', $journal->id)->where('lifecycle_status', 'discovered')->count(),
+                'validated_patterns_count' => OwnerIntelligencePattern::query()->where('journal_id', $journal->id)->whereIn('lifecycle_status', ['validated', 'active'])->count(),
+                'active_predictions_count' => IntelligencePredictionRecord::query()->where('journal_id', $journal->id)->where('validation_status', 'pending')->where('is_sufficient_evidence', true)->count(),
+                'evaluated_predictions_count' => IntelligencePredictionRecord::query()->where('journal_id', $journal->id)->where('validation_status', 'evaluated')->count(),
+                'active_experiments_count' => IntelligenceBehavioralExperiment::query()->where('journal_id', $journal->id)->whereIn('status', ['suggested', 'adopted'])->count(),
+                'saved_scenarios_count' => IntelligenceScenario::query()->where('journal_id', $journal->id)->count(),
             ],
             'personal_dna' => $latestDna,
             'last_run' => $latestRun,

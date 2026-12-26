@@ -78,6 +78,11 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_behavioral_intelligence` | Read | *(none)* | *(none)* | Returns explicit TRIGGER → BEHAVIOR → CONSEQUENCE loops, habit lifecycle states, and suggested experiments |
 | `get_decision_analysis` | Read | *(none)* | *(none)* | Returns decision quality metrics and cognitive bias hypotheses (analytical only, never diagnoses) |
 | `update_behavioral_experiment` | Write | `experiment_id`, `status` | `actual_outcome`, `outcome_rating` | Adopts, completes, abandons, or dismisses a user-controlled behavioral experiment |
+| `list_scenarios` | Read | *(none)* | *(none)* | Lists persisted hypothetical life simulation scenarios with assumptions, constraints, and uncertainty bounds |
+| `compare_scenarios` | Read | *(none)* | `ids` | Compares up to 6 persisted scenarios side by side by expected outcomes, uncertainty level, sample size, and trade-offs |
+| `create_life_scenario` | Write | `scenario_type` | `simulation_method`, `title`, `parameters` | Runs and persists a What-If simulation (8 types, deterministic Monte Carlo bootstrap when sample >= 14) |
+| `get_self_analysis` | Read | *(none)* | `version`, `compare_version` | Reads immutable 20-section Self-Analysis Reports with optional version-to-version diff |
+| `generate_self_analysis` | Write | *(none)* | `period_type`, `period_from`, `period_to`, `use_ai` | Generates a new immutable 20-section Self-Analysis Report consuming Phases 1–6 outputs |
 | `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
 | `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
 | `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |

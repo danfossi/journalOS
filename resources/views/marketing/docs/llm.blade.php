@@ -130,6 +130,8 @@
         <li><code>get_owner_intelligence</code> — evidence-based Owner Intelligence overview (Personal DNA, 12 domains, patterns, correlations, predictions) or single domain detail</li>
         <li><code>get_raw_evidence</code> — immutable verbatim raw source evidence (WhatsApp/SMS excerpts, audio transcripts, photo OCR, email, PDF) for fact-checking</li>
         <li><code>get_media</code> — cultural &amp; media history (`media_type` / `type`, `topic`) with unfiltered `by_type` counters (includes `movie` and `tech`)</li>
+        <li><code>get_data_quality</code>, <code>get_life_patterns</code>, <code>get_personal_evolution</code>, <code>get_predictions</code>, <code>get_behavioral_intelligence</code>, <code>get_decision_analysis</code> — Predictive Intelligence Suite (validation scores, discovered patterns, evolution/beliefs, immutable forecasts &amp; drift, behavioral loops, cognitive bias hypotheses)</li>
+        <li><code>list_scenarios</code>, <code>compare_scenarios</code>, <code>get_self_analysis</code> — persisted What-If life simulations &amp; 20-section Self-Analysis Reports with version-to-version diff</li>
       </ul>
 
       <p class="mb-2 text-sm font-semibold">Write tools (exposed only in `read_write` mode)</p>
@@ -143,6 +145,7 @@
         <li><code>bulk_update_entries</code> — batch create or update up to 100 entries in one call (`entries`, optional `atomic`)</li>
         <li><code>upsert_person_dossier</code> — merge biographical facts (spouse/partner, children, parents, pets, job, aliases) and 6-dimension psychological profiles (writing style, behavioral patterns, words vs actions, external influences, values/needs/fears, interaction playbook)</li>
         <li><code>record_raw_evidence</code> — store immutable verbatim excerpts/transcripts deduplicated idempotently by SHA-256</li>
+        <li><code>create_life_scenario</code>, <code>generate_self_analysis</code> — persist hypothetical What-If life simulations (with Monte Carlo bounds) &amp; generate immutable 20-section Self-Analysis Reports</li>
       </ul>
     </div>
 
@@ -167,6 +170,10 @@
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/predictions/generate &amp; POST /predictions/evaluate</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/behavioral &amp; GET /decisions/analysis</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/behavioral/analyze</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/scenarios &amp; GET /scenarios/compare?ids=1,2</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/scenarios (persist What-If simulation with uncertainty bounds)</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/self-analysis?version=2&amp;compare_version=1 (20-section Self-Analysis Reports)</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/self-analysis (generate immutable 20-section Self-Analysis Report)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/media?type=...|media_type=... (unfiltered <code>by_type</code>, supports <code>movie</code> &amp; <code>tech</code>)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evidence?date=YYYY-MM-DD&amp;source_type=...&amp;q=...</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/attachments?date=YYYY-MM-DD&amp;sha256=...&amp;mime_type=... &amp; GET /attachments/{id}</div>

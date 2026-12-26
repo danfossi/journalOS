@@ -104,6 +104,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
     </div>
 
     <!-- KPI Strip -->
+    @php($pulse = $overview['predictive_summary'] ?? null)
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
         <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Data Coverage') }}</p>
@@ -130,6 +131,34 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
         <p class="mt-1 text-xl font-semibold text-rose-600 dark:text-rose-400">{{ $kpis['anomalies_count'] }}</p>
       </div>
     </div>
+
+    @if ($pulse)
+      <!-- Predictive Intelligence & Data Quality Pulse -->
+      <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <a href="{{ route('journal.owner-intelligence.validation', ['slug' => $journal->slug]) }}" class="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5 transition hover:border-amber-400 dark:border-amber-900/60 dark:bg-amber-950/20">
+          <p class="text-[11px] font-medium text-amber-800 dark:text-amber-300">{{ __('Data Quality & Validation') }}</p>
+          <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">
+            {{ $pulse['quality_overall_score'] !== null ? number_format((float) $pulse['quality_overall_score'], 1) . '%' : '—' }}
+          </p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $pulse['open_validation_issues_count'] }} {{ __('open issues') }}</p>
+        </a>
+        <a href="{{ route('journal.owner-intelligence.patterns', ['slug' => $journal->slug]) }}" class="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5 transition hover:border-sky-400 dark:border-sky-900/60 dark:bg-sky-950/20">
+          <p class="text-[11px] font-medium text-sky-800 dark:text-sky-300">{{ __('Life Patterns Discovery') }}</p>
+          <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $pulse['discovered_patterns_count'] }} {{ __('new') }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $pulse['validated_patterns_count'] }} {{ __('validated / active') }}</p>
+        </a>
+        <a href="{{ route('journal.owner-intelligence.predictions', ['slug' => $journal->slug]) }}" class="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 transition hover:border-emerald-400 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+          <p class="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{{ __('Predictive Forecasts') }}</p>
+          <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $pulse['active_predictions_count'] }} {{ __('active') }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $pulse['evaluated_predictions_count'] }} {{ __('evaluated') }}</p>
+        </a>
+        <a href="{{ route('journal.owner-intelligence.simulations', ['slug' => $journal->slug]) }}" class="rounded-xl border border-teal-200/80 bg-teal-50/40 p-3.5 transition hover:border-teal-400 dark:border-teal-900/60 dark:bg-teal-950/20">
+          <p class="text-[11px] font-medium text-teal-800 dark:text-teal-300">{{ __('Experiments & Scenarios') }}</p>
+          <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $pulse['saved_scenarios_count'] }} {{ __('scenarios') }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ $pulse['active_experiments_count'] }} {{ __('experiments') }}</p>
+        </a>
+      </section>
+    @endif
 
     <!-- Personal DNA Snapshot -->
     @if ($dna)
