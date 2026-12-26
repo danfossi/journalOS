@@ -14,6 +14,7 @@ use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
 use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\TimelineHeadlineService;
+use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
@@ -381,5 +382,78 @@ final class JournalOwnerIntelligenceController extends Controller
         return back()->with('status', __('Validation issue updated (:action). Original evidence preserved.', [
             'action' => $validated['action'],
         ]));
+    }
+
+    public function patterns(Request $request): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $category = is_string($request->query('category')) ? $request->query('category') : 'all';
+        $lifecycle = is_string($request->query('lifecycle')) ? $request->query('lifecycle') : 'all';
+
+        $query = OwnerIntelligencePattern::query()->where('journal_id', $journal->id);
+        if ($category !== 'all' && $category !== '') {
+            $query->where('pattern_category', $category);
+        }
+        if ($lifecycle !== 'all' && $lifecycle !== '') {
+            $query->where('lifecycle_status', $lifecycle);
+        }
+
+        $patterns = $query->orderByDesc('novelty_score')->orderByDesc('occurrences_count')->get();
+        $counts = OwnerIntelligencePattern::query()
+            ->where('journal_id', $journal->id)
+            ->selectRaw('lifecycle_status, COUNT(*) as cnt')
+            ->groupBy('lifecycle_status')
+            ->pluck('cnt', 'lifecycle_status');
+
+        return view('app.journal.owner-intelligence.patterns', [
+            'journal' => $journal,
+            'patterns' => $patterns,
+            'counts' => $counts,
+            'filters' => [
+                'category' => $category,
+                'lifecycle' => $lifecycle,
+            ],
+        ]);
+    }
+
+    public function discoverPatterns(Request $request, LifePatternDiscoveryService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $request->user();
+
+        $res = $service->discover($journal, $owner);
+
+        return back()->with('status', __('Pattern discovery finished: :discovered new, :updated updated, :dormant dormant (:days days analyzed).', [
+            'discovered' => $res['discovered_count'],
+            'updated' => $res['updated_count'],
+            'dormant' => $res['dormant_count'],
+            'days' => $res['sample_days'],
+        ]));
+    }
+
+    public function updatePatternStatus(
+        Request $request,
+        string $slug,
+        int $pattern,
+        LifePatternDiscoveryService $service,
+    ): RedirectResponse {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = OwnerIntelligencePattern::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($pattern);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:' . implode(',', OwnerIntelligencePattern::LIFECYCLE_STATUSES)],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $service->transitionLifecycle($record, $validated['status'], $validated['note'] ?? null);
+
+        return back()->with('status', __('Pattern status updated to :status.', ['status' => $validated['status']]));
     }
 }

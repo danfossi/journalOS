@@ -14,6 +14,7 @@ use App\Models\KnowledgeGraphEdge;
 use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
+use App\Models\OwnerIntelligencePattern;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
@@ -24,6 +25,7 @@ use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use Illuminate\Http\JsonResponse;
@@ -611,6 +613,66 @@ final class JournalPlisController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'issue' => $resolved,
+        ]);
+    }
+
+    public function patterns(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $query = OwnerIntelligencePattern::query()->where('journal_id', $journal->id);
+
+        if (is_string($request->query('category')) && $request->query('category') !== '') {
+            $query->where('pattern_category', $request->query('category'));
+        }
+        if (is_string($request->query('lifecycle_status')) && $request->query('lifecycle_status') !== '') {
+            $query->where('lifecycle_status', $request->query('lifecycle_status'));
+        }
+        if (is_numeric($request->query('min_confidence'))) {
+            $query->where('confidence', '>=', (float) $request->query('min_confidence'));
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $query->orderByDesc('novelty_score')->orderByDesc('occurrences_count')->get(),
+        ]);
+    }
+
+    public function discoverPatterns(Request $request, LifePatternDiscoveryService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $service->discover($journal, $journal->user);
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'result' => $res,
+        ]);
+    }
+
+    public function updatePatternStatus(Request $request, string $accessKey, int $pattern, LifePatternDiscoveryService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $record = OwnerIntelligencePattern::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($pattern);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:' . implode(',', OwnerIntelligencePattern::LIFECYCLE_STATUSES)],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $updated = $service->transitionLifecycle($record, $validated['status'], $validated['note'] ?? null);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'pattern' => $updated,
         ]);
     }
 }

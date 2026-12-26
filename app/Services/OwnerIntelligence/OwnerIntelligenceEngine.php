@@ -95,19 +95,30 @@ final readonly class OwnerIntelligenceEngine
                         $this->store->upsertItem($journal, $owner, $itemData, $run);
                     }
 
-                    // 2. Upsert cross-domain patterns
+                    // 2. Upsert cross-domain patterns (preserving user lifecycle decisions)
                     foreach ($analyzed['patterns'] as $pat) {
-                        OwnerIntelligencePattern::query()->updateOrCreate(
-                            [
-                                'journal_id' => $journal->id,
-                                'pattern_key' => $pat['pattern_key'],
-                            ],
-                            array_merge($pat, [
+                        $existingPat = OwnerIntelligencePattern::query()
+                            ->where('journal_id', $journal->id)
+                            ->where('pattern_key', $pat['pattern_key'])
+                            ->first();
+                        if ($existingPat !== null) {
+                            $existingPat->update(array_merge($pat, [
                                 'user_id' => $owner->id,
                                 'model_run_id' => $run->id,
-                            ]),
-                        );
+                                'verification_status' => $existingPat->verification_status,
+                                'lifecycle_status' => $existingPat->lifecycle_status,
+                            ]));
+                        } else {
+                            OwnerIntelligencePattern::query()->create(array_merge($pat, [
+                                'journal_id' => $journal->id,
+                                'user_id' => $owner->id,
+                                'model_run_id' => $run->id,
+                            ]));
+                        }
                     }
+
+                    // 2b. Run autonomous Life Patterns Discovery Engine
+                    app(LifePatternDiscoveryService::class)->discover($journal, $owner, $run);
 
                     // 3. Upsert correlation references from AdvancedAnalyticsEngine
                     foreach ($analyzed['correlations'] as $corr) {

@@ -665,5 +665,21 @@
   "No validation issues found for the current filters. Run a quality scan to check assertions, events, and entries.": "Aucun problème de validation pour les filtres actuels. Lancez une analyse de qualité.",
   "Keep #:id": "Conserver #:id",
   "Validation scan complete: :created new, :updated updated, :open open issues.": "Analyse terminée : :created nouveaux, :updated mis à jour, :open ouverts.",
-  "Validation issue updated (:action). Original evidence preserved.": "Problème mis à jour (:action). Preuves originales conservées."
+  "Validation issue updated (:action). Original evidence preserved.": "Problème mis à jour (:action). Preuves originales conservées.",
+  "Life Patterns": "Schémas de vie",
+  "Life Patterns Discovery": "Découverte des schémas de vie",
+  "Recurring sequences, cross-domain relationships, and habit dynamics discovered from your actual journal data. Every pattern reports sample size, contradictory observations, and alternative explanations.": "Séquences récurrentes, relations inter-domaines et dynamiques d'habitudes découvertes depuis vos données réelles.",
+  "Run Pattern Discovery": "Lancer la découverte",
+  "All categories": "Toutes les catégories",
+  "All lifecycle statuses": "Tous les statuts",
+  "Confidence": "Confiance",
+  "Alternative explanations": "Explications alternatives",
+  "Contradictory observations": "Observations contradictoires",
+  "Count": "Nombre",
+  "Under Review": "En révision",
+  "Validate": "Valider",
+  "Mark Active": "Marquer actif",
+  "No patterns discovered yet. Run Pattern Discovery once at least 14 days of journal entries are recorded.": "Aucun schéma découvert. Lancez l'analyse après au moins 14 jours enregistrés.",
+  "Pattern discovery finished: :discovered new, :updated updated, :dormant dormant (:days days analyzed).": "Découverte terminée : :discovered nouveaux, :updated mis à jour, :dormant dormants (:days jours analysés).",
+  "Pattern status updated to :status.": "Statut du schéma mis à jour : :status."
 }

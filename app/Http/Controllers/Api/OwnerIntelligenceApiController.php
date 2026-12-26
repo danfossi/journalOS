@@ -18,6 +18,7 @@ use App\Models\OwnerIntelligencePrediction;
 use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
 use App\Services\Intelligence\KnowledgeValidationService;
+use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
@@ -179,13 +180,50 @@ final class OwnerIntelligenceApiController extends Controller
         if (is_string($request->query('type')) && $request->query('type') !== '') {
             $query->where('pattern_type', $request->query('type'));
         }
+        if (is_string($request->query('category')) && $request->query('category') !== '') {
+            $query->where('pattern_category', $request->query('category'));
+        }
+        if (is_string($request->query('lifecycle_status')) && $request->query('lifecycle_status') !== '') {
+            $query->where('lifecycle_status', $request->query('lifecycle_status'));
+        }
         if (is_numeric($request->query('min_confidence'))) {
             $query->where('confidence', '>=', (float) $request->query('min_confidence'));
         }
 
         return response()->json([
             'journal_id' => $journal->id,
-            'data' => $query->orderByDesc('occurrences_count')->get(),
+            'data' => $query->orderByDesc('novelty_score')->orderByDesc('occurrences_count')->get(),
+        ]);
+    }
+
+    public function discoverPatterns(Request $request, LifePatternDiscoveryService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'result' => $service->discover($journal, $owner),
+        ]);
+    }
+
+    public function updatePatternStatus(Request $request, LifePatternDiscoveryService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $patternId = (int) $request->route('pattern');
+
+        $record = OwnerIntelligencePattern::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($patternId);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:' . implode(',', OwnerIntelligencePattern::LIFECYCLE_STATUSES)],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'pattern' => $service->transitionLifecycle($record, $validated['status'], $validated['note'] ?? null),
         ]);
     }
 

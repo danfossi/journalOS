@@ -177,6 +177,9 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::get('journals/{slug}/owner-intelligence/validation', [Journals\JournalOwnerIntelligenceController::class, 'validation'])->name('journal.owner-intelligence.validation');
             Route::post('journals/{slug}/owner-intelligence/validation/scan', [Journals\JournalOwnerIntelligenceController::class, 'scanValidation'])->name('journal.owner-intelligence.validation.scan');
             Route::post('journals/{slug}/owner-intelligence/validation/{issue}/resolve', [Journals\JournalOwnerIntelligenceController::class, 'resolveValidation'])->whereNumber('issue')->name('journal.owner-intelligence.validation.resolve');
+            Route::get('journals/{slug}/owner-intelligence/patterns', [Journals\JournalOwnerIntelligenceController::class, 'patterns'])->name('journal.owner-intelligence.patterns');
+            Route::post('journals/{slug}/owner-intelligence/patterns/discover', [Journals\JournalOwnerIntelligenceController::class, 'discoverPatterns'])->name('journal.owner-intelligence.patterns.discover');
+            Route::post('journals/{slug}/owner-intelligence/patterns/{pattern}/status', [Journals\JournalOwnerIntelligenceController::class, 'updatePatternStatus'])->whereNumber('pattern')->name('journal.owner-intelligence.patterns.status');
             Route::post('journals/{slug}/owner-intelligence/analyze', [Journals\JournalOwnerIntelligenceController::class, 'analyze'])->name('journal.owner-intelligence.analyze');
             Route::post('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.mirror.generate');
             Route::delete('journals/{slug}/owner-intelligence/mirror/{report}', [Journals\JournalOwnerIntelligenceController::class, 'destroyMirror'])->whereNumber('report')->name('journal.owner-intelligence.mirror.destroy');

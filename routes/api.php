@@ -66,6 +66,8 @@ Route::name('api.')->group(function (): void {
             Route::get('items', [OwnerIntelligenceApiController::class, 'items'])->name('items');
             Route::get('items/{item}', [OwnerIntelligenceApiController::class, 'itemShow'])->whereNumber('item')->name('items.show');
             Route::get('patterns', [OwnerIntelligenceApiController::class, 'patterns'])->name('patterns');
+            Route::post('patterns/discover', [OwnerIntelligenceApiController::class, 'discoverPatterns'])->name('patterns.discover');
+            Route::post('patterns/{pattern}/status', [OwnerIntelligenceApiController::class, 'updatePatternStatus'])->whereNumber('pattern')->name('patterns.status');
             Route::get('correlations', [OwnerIntelligenceApiController::class, 'correlations'])->name('correlations');
             Route::get('anomalies', [OwnerIntelligenceApiController::class, 'anomalies'])->name('anomalies');
             Route::get('predictions', [OwnerIntelligenceApiController::class, 'predictions'])->name('predictions');
@@ -196,6 +198,8 @@ Route::name('api.')->group(function (): void {
                 Route::get('items', [OwnerIntelligenceApiController::class, 'items'])->name('items');
                 Route::get('items/{item}', [OwnerIntelligenceApiController::class, 'itemShow'])->whereNumber('item')->name('items.show');
                 Route::get('patterns', [OwnerIntelligenceApiController::class, 'patterns'])->name('patterns');
+                Route::post('patterns/discover', [OwnerIntelligenceApiController::class, 'discoverPatterns'])->name('patterns.discover');
+                Route::post('patterns/{pattern}/status', [OwnerIntelligenceApiController::class, 'updatePatternStatus'])->whereNumber('pattern')->name('patterns.status');
                 Route::get('correlations', [OwnerIntelligenceApiController::class, 'correlations'])->name('correlations');
                 Route::get('anomalies', [OwnerIntelligenceApiController::class, 'anomalies'])->name('anomalies');
                 Route::get('predictions', [OwnerIntelligenceApiController::class, 'predictions'])->name('predictions');

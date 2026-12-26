@@ -20,3 +20,8 @@ Every intelligence record preserves:
 
 - `knowledge_validation_issues`: Idempotent validation queue (`issue_key` unique per journal) storing `conflicting_assertions`, `duplicate_event`, `impossible_value`, `temporal_inconsistency`, `low_confidence_inference`, `stale_assertion`, `unverified_assumption`, `missing_critical_data`, `inconsistent_measurement`, and `entity_association`. Preserves both original assertions/events and `resolution_history` inside `evidence_snapshot`. Statuses: `open`, `confirmed`, `resolved`, `rejected`, `deferred`.
 - `knowledge_quality_snapshots`: Explainable quality snapshots at `knowledge_base`, `domain`, and `period` scopes — strictly separating `completeness_score` (data presence), `validation_score` (verified/observed ratio), and `consistency_score` (conflict/impossible penalty).
+
+
+## Personal Predictive Intelligence — Phase 2 (Life Patterns Extension)
+
+- Extended `owner_intelligence_patterns` (non-destructive additive migration `2026_12_27_100002_extend_owner_intelligence_patterns_table.php`) with `pattern_category`, `lifecycle_status`, `involved_metrics`, `trigger_conditions`, `observed_consequences`, `statistical_significance`, `alternative_explanations`, `contradictory_observations`, `supporting_evidence`, `novelty_score`, `version`, `history`, `reviewed_at`, `user_note`.

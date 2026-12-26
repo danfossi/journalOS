@@ -56,6 +56,7 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/attachments/{attachment}', [Llm\JournalAttachmentLlmController::class, 'show'])->whereNumber('attachment')->name('llm.journal.attachments.show');
     Route::get('llm/{accessKey}/owner-intelligence', [Llm\JournalPlisController::class, 'ownerIntelligence'])->name('llm.journal.owner-intelligence');
     Route::get('llm/{accessKey}/quality', [Llm\JournalPlisController::class, 'quality'])->name('llm.journal.quality');
+    Route::get('llm/{accessKey}/patterns', [Llm\JournalPlisController::class, 'patterns'])->name('llm.journal.patterns');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -138,6 +139,11 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
     Route::post('llm/{accessKey}/quality/issues/{issue}/resolve', [Llm\JournalPlisController::class, 'resolveQualityIssue'])
         ->whereNumber('issue')
         ->name('llm.journal.quality.issues.resolve');
+    Route::post('llm/{accessKey}/patterns/discover', [Llm\JournalPlisController::class, 'discoverPatterns'])
+        ->name('llm.journal.patterns.discover');
+    Route::post('llm/{accessKey}/patterns/{pattern}/status', [Llm\JournalPlisController::class, 'updatePatternStatus'])
+        ->whereNumber('pattern')
+        ->name('llm.journal.patterns.status');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

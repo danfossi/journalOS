@@ -38,6 +38,7 @@ use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeEvent;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
+use App\Models\OwnerIntelligencePattern;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
@@ -49,6 +50,7 @@ use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PeopleIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use Illuminate\Support\Facades\Date;
@@ -95,6 +97,8 @@ final class McpController extends Controller
         'record_raw_evidence',
         'upload_attachment',
         'resolve_validation_issue',
+        'discover_life_patterns',
+        'update_pattern_status',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -125,6 +129,7 @@ final class McpController extends Controller
         'get_people_intelligence',
         'get_owner_intelligence',
         'get_data_quality',
+        'get_life_patterns',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -149,6 +154,8 @@ final class McpController extends Controller
         'record_raw_evidence',
         'upload_attachment',
         'resolve_validation_issue',
+        'discover_life_patterns',
+        'update_pattern_status',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -283,6 +290,7 @@ final class McpController extends Controller
                 'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
                 'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
                 'get_data_quality' => $this->callGetDataQuality($request, $journal, $arguments),
+                'get_life_patterns' => $this->callGetLifePatterns($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -307,6 +315,8 @@ final class McpController extends Controller
                 'record_raw_evidence' => $this->callRecordRawEvidence($request, $journal, $arguments),
                 'upload_attachment' => $this->callUploadAttachment($request, $journal, $arguments),
                 'resolve_validation_issue' => $this->callResolveValidationIssue($request, $journal, $arguments),
+                'discover_life_patterns' => $this->callDiscoverLifePatterns($request, $journal),
+                'update_pattern_status' => $this->callUpdatePatternStatus($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -1930,6 +1940,20 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_life_patterns',
+                'description' => 'List discovered cross-domain, lagged sequence, temporal, habit, and financial life patterns with statistical significance, contradictory observations, alternative explanations, and lifecycle status.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'category' => ['type' => 'string', 'enum' => OwnerIntelligencePattern::CATEGORIES],
+                        'lifecycle_status' => ['type' => 'string', 'enum' => OwnerIntelligencePattern::LIFECYCLE_STATUSES],
+                        'min_confidence' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2462,6 +2486,31 @@ final class McpController extends Controller
                         'winning_assertion_id' => ['type' => 'integer'],
                     ],
                     'required' => ['issue_id', 'action'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'discover_life_patterns',
+                'description' => 'Run the autonomous Life Patterns Discovery Engine over historical journal data, enforcing minimum sample/support thresholds and preserving user-validated/rejected statuses.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'update_pattern_status',
+                'description' => 'Transition a discovered life pattern through its lifecycle (discovered, under_review, validated, rejected, active, dormant) while preserving version history.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'pattern_id' => ['type' => 'integer'],
+                        'status' => ['type' => 'string', 'enum' => OwnerIntelligencePattern::LIFECYCLE_STATUSES],
+                        'note' => ['type' => 'string', 'maxLength' => 2000],
+                    ],
+                    'required' => ['pattern_id', 'status'],
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
@@ -3083,6 +3132,65 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:resolve_validation_issue', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['issue' => $resolved], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetLifePatterns(Request $request, Journal $journal, array $arguments): string
+    {
+        $query = OwnerIntelligencePattern::query()->where('journal_id', $journal->id);
+        if (is_string($arguments['category'] ?? null) && $arguments['category'] !== '') {
+            $query->where('pattern_category', $arguments['category']);
+        }
+        if (is_string($arguments['lifecycle_status'] ?? null) && $arguments['lifecycle_status'] !== '') {
+            $query->where('lifecycle_status', $arguments['lifecycle_status']);
+        }
+        if (is_numeric($arguments['min_confidence'] ?? null)) {
+            $query->where('confidence', '>=', (float) $arguments['min_confidence']);
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_life_patterns', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode(
+            ['data' => $query->orderByDesc('novelty_score')->orderByDesc('occurrences_count')->get()],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        );
+    }
+
+    private function callDiscoverLifePatterns(Request $request, Journal $journal): string
+    {
+        $res = app(LifePatternDiscoveryService::class)->discover($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:discover_life_patterns', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode($res, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callUpdatePatternStatus(Request $request, Journal $journal, array $arguments): string
+    {
+        $patternId = (int) ($arguments['pattern_id'] ?? 0);
+        $status = is_string($arguments['status'] ?? null) ? mb_trim($arguments['status']) : '';
+        if (!in_array($status, OwnerIntelligencePattern::LIFECYCLE_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Invalid status. Allowed: ' . implode(', ', OwnerIntelligencePattern::LIFECYCLE_STATUSES),
+            ]);
+        }
+
+        $record = OwnerIntelligencePattern::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($patternId);
+
+        $updated = app(LifePatternDiscoveryService::class)->transitionLifecycle(
+            $record,
+            $status,
+            is_string($arguments['note'] ?? null) ? $arguments['note'] : null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:update_pattern_status', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['pattern' => $updated], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

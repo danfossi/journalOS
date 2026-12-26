@@ -2030,5 +2030,20 @@
   "No validation issues found for the current filters. Run a quality scan to check assertions, events, and entries.": "Nessun problema di validazione per i filtri correnti. Avvia una scansione qualità per verificare asserzioni, eventi e voci.",
   "Keep #:id": "Mantieni #:id",
   "Validation scan complete: :created new, :updated updated, :open open issues.": "Scansione qualità completata: :created nuovi, :updated aggiornati, :open aperti.",
-  "Validation issue updated (:action). Original evidence preserved.": "Anomalia aggiornata (:action). Evidenze originali preservate."
+  "Validation issue updated (:action). Original evidence preserved.": "Anomalia aggiornata (:action). Evidenze originali preservate.",
+  "Life Patterns": "Pattern di Vita",
+  "Life Patterns Discovery": "Scoperta Pattern di Vita",
+  "Recurring sequences, cross-domain relationships, and habit dynamics discovered from your actual journal data. Every pattern reports sample size, contradictory observations, and alternative explanations.": "Sequenze ricorrenti, relazioni cross-dominio e dinamiche delle abitudini scoperte dai tuoi dati reali. Ogni pattern riporta campione, osservazioni contraddittorie e spiegazioni alternative.",
+  "Run Pattern Discovery": "Avvia Scoperta Pattern",
+  "All lifecycle statuses": "Tutti gli stati del ciclo di vita",
+  "Confidence": "Confidenza",
+  "Alternative explanations": "Spiegazioni alternative",
+  "Contradictory observations": "Osservazioni contraddittorie",
+  "Count": "Conteggio",
+  "Under Review": "In Revisione",
+  "Validate": "Valida",
+  "Mark Active": "Segna Attivo",
+  "No patterns discovered yet. Run Pattern Discovery once at least 14 days of journal entries are recorded.": "Nessun pattern ancora scoperto. Avvia la scoperta dopo aver registrato almeno 14 giorni di diario.",
+  "Pattern discovery finished: :discovered new, :updated updated, :dormant dormant (:days days analyzed).": "Scoperta pattern completata: :discovered nuovi, :updated aggiornati, :dormant inattivi (:days giorni analizzati).",
+  "Pattern status updated to :status.": "Stato pattern aggiornato a :status."
 }

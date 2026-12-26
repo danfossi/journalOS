@@ -67,6 +67,9 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_owner_intelligence` | Read | *(none)* | `domain` | Reads Owner Intelligence overview (Personal DNA, 12 domains, patterns, correlations, anomalies, predictions, latest Self-Analysis Report) |
 | `get_data_quality` | Read | *(none)* | `status`, `type`, `severity`, `scan` | Reads Knowledge Validation snapshots (Completeness / Validation / Consistency) and open issues |
 | `resolve_validation_issue` | Write | `issue_id`, `action` | `note`, `winning_assertion_id` | Confirms, resolves, rejects, or defers a validation issue without destroying original evidence |
+| `get_life_patterns` | Read | *(none)* | `category`, `lifecycle_status`, `min_confidence` | Lists discovered cross-domain, temporal, habit, and financial life patterns with statistical significance and contradictions |
+| `discover_life_patterns` | Write | *(none)* | *(none)* | Runs the autonomous Life Patterns Discovery Engine (enforces minimum sample/support and preserves validated/rejected statuses) |
+| `update_pattern_status` | Write | `pattern_id`, `status` | `note` | Transitions a pattern lifecycle (`discovered`, `under_review`, `validated`, `rejected`, `active`, `dormant`) with version history |
 | `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
 | `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
 | `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |

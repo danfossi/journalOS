@@ -28,3 +28,11 @@ Chronological record of phases, technical decisions, tests, and verified checkpo
 - **Implemented:** `knowledge_validation_issues` & `knowledge_quality_snapshots` migration, `KnowledgeValidationIssue`, `KnowledgeQualitySnapshot`, `KnowledgeValidationService`, Web UI (`/owner-intelligence/validation`), Sanctum API (`/api/owner-intelligence/quality*`), LLM REST (`/llm/{key}/quality*`), MCP tools (`get_data_quality`, `resolve_validation_issue`), IT/FR translations, docs updates.
 - **Verified on VM:** Migration `87.34ms DONE`, Pint fixed 1 style issue (synced back), PHPStan `0 errors`, PHPUnit `9 passed (129 assertions)` in `8.29s`.
 - **Checkpoint:** [`docs/CHECKPOINTS/phase-01-knowledge-quality.md`](CHECKPOINTS/phase-01-knowledge-quality.md)
+
+
+## 2026-12-26 — Phase 2: Autonomous Life Patterns Discovery Engine
+
+- **Implemented:** Extended `owner_intelligence_patterns` (`2026_12_27_100002_extend_owner_intelligence_patterns_table.php`), `LifePatternDiscoveryService`, `OwnerIntelligenceEngine` integration, Web UI (`/owner-intelligence/patterns`), Sanctum API, LLM REST, MCP (`get_life_patterns`, `discover_life_patterns`, `update_pattern_status`), IT/FR translations, docs.
+- **Fixes during verification:** Corrected `FinancialTransaction` columns (`status`/`occurred_at` → `transaction_status`/`transacted_at`) caught by PHPStan.
+- **Verified on VM:** Migration `140.30ms DONE`, Pint `PASS`, PHPStan `0 errors`, PHPUnit `25 passed (345 assertions)` in `10.76s`, Vite `app-C_xH9V5r.css`, `journalos.service` active.
+- **Checkpoint:** [`docs/CHECKPOINTS/phase-02-life-patterns.md`](CHECKPOINTS/phase-02-life-patterns.md)
