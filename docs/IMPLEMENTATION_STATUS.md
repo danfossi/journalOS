@@ -1,9 +1,21 @@
 # JournalOS — Personal Life Intelligence System (PLIS) Implementation Status
 
 > **Last updated:** 2026-12-26  
-> **Active initiative:** Personal Predictive Intelligence Evolution (Phases 0–9 — Complete)  
-> **Baseline commit:** `7f13a0f` (`danfossi/main`)  
-> **Latest checkpoint:** [`docs/CHECKPOINTS/phase-09-final-validation.md`](CHECKPOINTS/phase-09-final-validation.md)
+> **Active initiative:** Unified Machine Learning & Adaptive Intelligence Platform (Phases 0–10 — Complete)  
+> **Baseline commit:** `1f1960d` (`danfossi/main`)  
+> **Latest checkpoint:** [`docs/CHECKPOINTS/PHASE_10_ML_FINAL_VALIDATION.md`](CHECKPOINTS/PHASE_10_ML_FINAL_VALIDATION.md)
+
+---
+
+## Unified ML Platform Roadmap (Phases 0–10)
+
+| Phase | Title | Status | Checkpoint | Notes |
+|---|---|---|---|---|
+| **ML Phase 0** | Audit & Planning | Complete | [`PHASE_00_ML_AUDIT.md`](CHECKPOINTS/PHASE_00_ML_AUDIT.md) | `dbb4845` — ADR-005, live VM/DB readiness audit (`2,909` entries, CPU-only) |
+| **ML Phases 1–2** | Foundation & Classical Algorithms | Complete | [`PHASE_01_ML_FOUNDATION.md`](CHECKPOINTS/PHASE_01_ML_FOUNDATION.md), [`PHASE_02_CLASSICAL_ML.md`](CHECKPOINTS/PHASE_02_CLASSICAL_ML.md) | `c41e892` — `ml_*` migration (7 tables), HMAC-SHA256 JSON artifacts, 7 pure PHP algorithms, `MlEngine` |
+| **ML Phases 3–8** | Domain Integrations & Continuous Learning | Complete | [`PHASE_03_08_ML_INTEGRATIONS.md`](CHECKPOINTS/PHASE_03_08_ML_INTEGRATIONS.md) | `957ccb2` — Knowledge, Analytics, Owner/Self-Analysis, Domain gates, Simulations, Drift/Retrain |
+| **ML Phase 9** | API, Web Dashboard, MCP & Docs Sync | Complete | [`PHASE_09_ML_API_UI_MCP.md`](CHECKPOINTS/PHASE_09_ML_API_UI_MCP.md) | Sanctum `/api/ml/*`, Web `/owner-intelligence/ml`, LLM `/ml/*`, **75 MCP tools** (`38 Read + 37 Write`) |
+| **ML Phase 10** | Final Validation & Reports | Complete | [`PHASE_10_ML_FINAL_VALIDATION.md`](CHECKPOINTS/PHASE_10_ML_FINAL_VALIDATION.md) | **`127 passed (1405 assertions)`**, live VM HTTP `200`, 5 final ML reports, pushed to `danfossi/main` |
 
 ---
 
