@@ -27,7 +27,7 @@ $statusMeta = [
       <div>
         <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('People Intelligence') }}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          {{ __('Unified relationship dossiers consolidating diary notes, calls, chats, life events, emotional impact, and interaction playbooks.') }}
+          {{ __('Multi-year relationship dossiers: biographical facts, family & pets, writing style, behavioral patterns, words vs actions, external influences, and full paginated history.') }}
         </p>
       </div>
       <a href="{{ route('journal.graph.index', ['slug' => $journal->slug, 'type' => 'person']) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
@@ -83,6 +83,7 @@ $statusMeta = [
         @php
           $sm = $statusMeta[$p['status']] ?? $statusMeta['dormant'];
           $mDelta = $p['mood_delta'];
+          $pct = (int) ($p['completeness_pct'] ?? 0);
         @endphp
         <a href="{{ $p['url'] }}" class="group flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-xs transition hover:border-indigo-400 hover:shadow-md dark:border-gray-700 dark:bg-gray-900 dark:hover:border-indigo-500">
           <div class="space-y-2.5">
@@ -96,18 +97,28 @@ $statusMeta = [
 
             <div class="grid grid-cols-3 gap-2 rounded-lg bg-gray-50 p-2 text-center text-[11px] dark:bg-gray-950/70">
               <div>
-                <div class="font-semibold text-gray-900 dark:text-gray-100">{{ $p['entries_count'] }}</div>
+                <div class="font-semibold text-gray-900 dark:text-gray-100">{{ number_format($p['documented_days_count'], 0, ',', '.') }}</div>
                 <div class="text-[10px] text-gray-500">{{ __('Days') }}</div>
               </div>
               <div>
-                <div class="font-semibold text-gray-900 dark:text-gray-100">{{ $p['interactions_count'] }}</div>
-                <div class="text-[10px] text-gray-500">{{ __('Signals') }}</div>
+                <div class="font-semibold text-gray-900 dark:text-gray-100">{{ number_format($p['total_interactions'], 0, ',', '.') }}</div>
+                <div class="text-[10px] text-gray-500">{{ __('Total Traces') }}</div>
               </div>
               <div>
                 <div class="font-semibold {{ $mDelta !== null && $mDelta >= 0.25 ? 'text-emerald-600 dark:text-emerald-400' : ($mDelta !== null && $mDelta <= -0.25 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-700 dark:text-gray-300') }}">
                   {{ $mDelta !== null ? sprintf('%+.2f', $mDelta) : '—' }}
                 </div>
                 <div class="text-[10px] text-gray-500">{{ __('Mood Δ') }}</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[10px] text-gray-500">
+                <span>{{ __('Profile completeness') }}</span>
+                <span class="font-mono font-semibold">{{ $pct }}%</span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                <div class="h-full rounded-full {{ $pct >= 65 ? 'bg-emerald-500' : ($pct >= 30 ? 'bg-amber-500' : 'bg-gray-400') }}" style="width: {{ max(3, $pct) }}%"></div>
               </div>
             </div>
 
@@ -121,9 +132,11 @@ $statusMeta = [
           </div>
 
           <div class="mt-3 flex items-center justify-between border-t border-gray-100 pt-2.5 text-[11px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
-            <span>
-              @if ($p['last_seen'])
-                {{ __('Last: :date', ['date' => $p['last_seen']]) }}
+            <span class="font-mono text-[10px]">
+              @if ($p['first_seen'] && $p['last_seen'])
+                {{ substr($p['first_seen'], 0, 4) }} &rarr; {{ substr($p['last_seen'], 0, 4) }}
+              @elseif ($p['last_seen'])
+                {{ $p['last_seen'] }}
               @else
                 {{ __('No dated trace') }}
               @endif

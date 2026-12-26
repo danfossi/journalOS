@@ -919,6 +919,8 @@ final class LlmModuleSchema
             'read_year' => 'GET ' . $baseLlmUrl . '/{year}',
             'search' => 'GET ' . $baseLlmUrl . '/search?q=...&from=YYYY-MM-DD&to=YYYY-MM-DD&mood=...&people=...&tags=...',
             'stats' => 'GET ' . $baseLlmUrl . '/stats?from=YYYY-MM-DD&to=YYYY-MM-DD',
+            'people_directory' => 'GET ' . $baseLlmUrl . '/people',
+            'person_dossier' => 'GET ' . $baseLlmUrl . '/people/{id_or_name}?year=YYYY&month=M&page=1',
             'mcp' => 'POST ' . $baseLlmUrl . '/mcp',
         ];
 
@@ -929,6 +931,7 @@ final class LlmModuleSchema
             $endpoints['write_module'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
             $endpoints['reset_module'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
             $endpoints['bulk_write'] = 'POST ' . $baseLlmUrl . '/bulk';
+            $endpoints['upsert_people_dossiers'] = 'POST|PUT ' . $baseLlmUrl . '/people (or /people/{id_or_name})';
         }
 
         return [
@@ -1030,12 +1033,53 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `upsert_person_dossier`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }
+
+        $lines[] = '';
+        $lines[] = '## People Intelligence & Psychological Profiling Instructions';
+        $lines[] = 'Whenever you analyze chats (WhatsApp/SMS/Telegram/email), audio transcripts, photos, or diary notes involving a person, enrich their structured People Intelligence dossier via `POST ' . $baseLlmUrl . '/people` (or MCP `upsert_person_dossier`, or `people_profiles` inside `POST /bulk`). Always use `merge: true` so existing facts are preserved.';
+        $lines[] = '';
+        $lines[] = '**Strict anti-hallucination rule:** only record biographical facts (spouse, children, parents, siblings, pets, job, city) explicitly supported by source text; cite concrete `YYYY-MM-DD` dates; distinguish observed facts from psychological hypotheses.';
+        $lines[] = '';
+        $lines[] = 'Extract and populate ALL relevant dimensions:';
+        $lines[] = '1. **Canonical Identity & Aliases:** canonical full name + all chat nicknames/phone labels in `aliases` (prevents duplicates).';
+        $lines[] = '2. **Biographical & Family Network (`biographical`):** `relationship_role`, `relationship_status` (`partner|ex_partner|spouse|family|close_friend|friend|colleague|professional|acquaintance|estranged|other`), `relationship_duration_summary`, `birth_date_or_age`, `city_or_residence`, `occupation`, `spouse_or_partner`, `children`, `parents`, `siblings_and_relatives`, `pets` (species + name), `important_dates_and_preferences`.';
+        $lines[] = '3. **Writing & Communication Style (`psychological.writing_and_communication_style`):** register, message length, voice notes vs text, reply latency, irony/humor, passive-aggressiveness, blocking/silence patterns, tone shifts under stress.';
+        $lines[] = '4. **Behavioral Patterns & Cycles (`psychological.behavioral_patterns`):** recurring emotional reactions, conflict escalation vs repair, avoidance/defense mechanisms, coping patterns under pressure.';
+        $lines[] = '5. **Words vs Actions (`psychological.words_vs_actions`):** dated entries `{date, stated, action, alignment, note}` comparing promises/claims against actual behavior.';
+        $lines[] = '6. **External Influences (`psychological.external_influences`):** `{person, relation, effect, dates}` documenting how family members, ex-partners, or close friends influence their mood, decisions, or attitude.';
+        $lines[] = '7. **Values, Needs & Fears (`psychological.values_needs_fears`):** declared values vs revealed priorities, emotional needs, recurring insecurities.';
+        $lines[] = '8. **Interaction Playbook (`psychological.interaction_playbook`):** `optimal_approach`, `what_works`, `what_to_avoid`, `healthy_boundaries`.';
+        $lines[] = '';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "name": "Full Name",';
+        $lines[] = '  "aliases": ["Nickname", "Chat Label"],';
+        $lines[] = '  "merge": true,';
+        $lines[] = '  "biographical": {';
+        $lines[] = '    "relationship_role": "Ex-Partner",';
+        $lines[] = '    "relationship_status": "ex_partner",';
+        $lines[] = '    "relationship_duration_summary": "Partner 2022-2026 (4 years)",';
+        $lines[] = '    "spouse_or_partner": "",';
+        $lines[] = '    "children": [],';
+        $lines[] = '    "parents": ["Mother Name", "Father Name"],';
+        $lines[] = '    "pets": ["Dog Name (dog)"]';
+        $lines[] = '  },';
+        $lines[] = '  "psychological": {';
+        $lines[] = '    "writing_and_communication_style": ["Uses short voice notes when upset; irony in relaxed chats (2026-11-18)."],';
+        $lines[] = '    "behavioral_patterns": ["Withdraws or blocks contacts after direct confrontation (2026-12-18)."],';
+        $lines[] = '    "words_vs_actions": [{ "date": "2026-11-13", "stated": "Claimed calm closure", "action": "Initiated polemical messages later that evening", "alignment": "mismatch" }],';
+        $lines[] = '    "external_influences": [{ "person": "Family Member", "relation": "mother", "effect": "Amplifies stress during holidays", "dates": ["2026-12-24"] }],';
+        $lines[] = '    "values_needs_fears": ["High sensitivity to control and perceived judgment"],';
+        $lines[] = '    "interaction_playbook": { "optimal_approach": ["Keep messages calm, factual, and brief"], "what_to_avoid": ["Reacting immediately to provocative texts"], "healthy_boundaries": ["Maintain clear distance when tone escalates"] }';
+        $lines[] = '  }';
+        $lines[] = '}';
+        $lines[] = '```';
 
         if ($journalInfo['can_write']) {
             $lines[] = '';

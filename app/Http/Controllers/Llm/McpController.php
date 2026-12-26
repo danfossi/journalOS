@@ -43,6 +43,7 @@ use App\Services\Intelligence\KnowledgeGraphService;
 use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
+use App\Services\Intelligence\PeopleIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
 use Illuminate\Support\Facades\Date;
@@ -87,6 +88,7 @@ final class McpController extends Controller
         'record_media',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
+        'upsert_person_dossier',
     ];
 
     private const array ALL_TOOLS = [
@@ -111,6 +113,7 @@ final class McpController extends Controller
         'get_life_insights',
         'run_life_simulation',
         'get_pending_raw_evidence',
+        'get_people_intelligence',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -132,6 +135,7 @@ final class McpController extends Controller
         'record_media',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
+        'upsert_person_dossier',
     ];
 
     public function handle(Request $request): Response|JsonResponse
@@ -260,6 +264,7 @@ final class McpController extends Controller
                 'get_life_insights' => $this->callGetLifeInsights($request, $journal, $arguments),
                 'run_life_simulation' => $this->callRunLifeSimulation($request, $journal, $arguments),
                 'get_pending_raw_evidence' => $this->callGetPendingRawEvidence($request, $journal, $arguments),
+                'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -281,6 +286,7 @@ final class McpController extends Controller
                 'record_media' => $this->callRecordMedia($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
+                'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
             };
         } catch (ValidationException $e) {
             return $this->toolError($id, $this->formatValidationErrors($e), $protocolVersion);
@@ -1811,6 +1817,27 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_people_intelligence',
+                'description' => 'Retrieve the People Intelligence directory (with accurate multi-year day/event/interaction counts and profile completeness %) or a specific person full biographical & 6-dimension psychological dossier with paginated multi-year history.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'person' => ['type' => 'string', 'description' => 'Optional person ID, canonical name, or alias to fetch full dossier.'],
+                        'q' => ['type' => 'string'],
+                        'year' => ['type' => 'integer'],
+                        'month' => ['type' => 'integer'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'kind' => ['type' => 'string', 'enum' => ['all', 'entry', 'event', 'interaction', 'positive', 'friction']],
+                        'sort' => ['type' => 'string'],
+                        'page' => ['type' => 'integer', 'minimum' => 1],
+                        'per_page' => ['type' => 'integer', 'minimum' => 10, 'maximum' => 100],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2329,6 +2356,24 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'upsert_person_dossier',
+                'description' => 'Create or merge a structured biographical (spouse/partner, children, parents, siblings, pets, occupation, residence, aliases) and 6-dimension psychological dossier (writing_and_communication_style, behavioral_patterns, words_vs_actions, external_influences, values_needs_fears, interaction_playbook) for one person or a batch of people.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'name' => ['type' => 'string'],
+                        'person_id' => ['type' => 'integer'],
+                        'aliases' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'merge' => ['type' => 'boolean'],
+                        'biographical' => ['type' => 'object'],
+                        'psychological' => ['type' => 'object'],
+                        'people' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         );
 
         return $tools;
@@ -2415,6 +2460,68 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:synthesize_day_with_ai', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['synthesis' => $synthesis->toArray()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetPeopleIntelligence(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_people_intelligence', null, null, null, LlmAccessAction::READ)->execute();
+        $service = new PeopleIntelligenceService();
+
+        $personRef = $arguments['person'] ?? null;
+        if (is_string($personRef) && mb_trim($personRef) !== '') {
+            $personModel = $service->resolvePerson($journal, mb_trim($personRef));
+            if ($personModel === null) {
+                throw new ModelNotFoundException('Person not found.');
+            }
+            $filters = [
+                'year' => isset($arguments['year']) && is_numeric($arguments['year']) ? (int) $arguments['year'] : null,
+                'month' => isset($arguments['month']) && is_numeric($arguments['month']) ? (int) $arguments['month'] : null,
+                'from' => is_string($arguments['from'] ?? null) ? $arguments['from'] : null,
+                'to' => is_string($arguments['to'] ?? null) ? $arguments['to'] : null,
+                'q' => is_string($arguments['q'] ?? null) ? $arguments['q'] : null,
+                'kind' => is_string($arguments['kind'] ?? null) ? $arguments['kind'] : 'all',
+                'sort' => is_string($arguments['sort'] ?? null) ? $arguments['sort'] : 'newest',
+                'page' => max(1, (int) ($arguments['page'] ?? 1)),
+                'per_page' => max(10, min(100, (int) ($arguments['per_page'] ?? 30))),
+            ];
+
+            return (string) json_encode($service->getPersonDossier($journal, $personModel, $filters), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return (string) json_encode($service->getDirectory(
+            $journal,
+            is_string($arguments['q'] ?? null) ? $arguments['q'] : null,
+            is_string($arguments['sort'] ?? null) ? $arguments['sort'] : 'interactions',
+        ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callUpsertPersonDossier(Request $request, Journal $journal, array $arguments): string
+    {
+        $service = new PeopleIntelligenceService();
+        $merge = array_key_exists('merge', $arguments) ? (bool) $arguments['merge'] : true;
+
+        if (is_array($arguments['people'] ?? null)) {
+            $saved = [];
+            foreach ($arguments['people'] as $item) {
+                if (is_array($item)) {
+                    $saved[] = $service->upsertPersonDossierFromPayload($journal, $item, $merge);
+                }
+            }
+            new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:upsert_person_dossier', null, null, null, LlmAccessAction::WRITE)->execute();
+
+            return (string) json_encode(['updated' => count($saved), 'results' => $saved], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        $res = $service->upsertPersonDossierFromPayload($journal, $arguments, $merge);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:upsert_person_dossier', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['result' => $res], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**

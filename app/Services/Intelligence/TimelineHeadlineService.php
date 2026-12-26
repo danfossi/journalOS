@@ -59,9 +59,10 @@ final class TimelineHeadlineService
     /**
      * Resolve normalized self-names for a journal owner so outgoing chat messages do not pollute contacts.
      *
+     * @param  array<int, string>  $extraAliases
      * @return array<int, string>
      */
-    public function ownerSelfNames(Journal $journal): array
+    public function ownerSelfNames(Journal $journal, array $extraAliases = []): array
     {
         $names = ['self', 'io', 'tu', 'me', 'you'];
         $user = $journal->relationLoaded('user')
@@ -76,6 +77,12 @@ final class TimelineHeadlineService
             }
             if ($full !== '') {
                 $names[] = JournalPerson::normalizeName($full);
+            }
+        }
+        foreach ($extraAliases as $alias) {
+            $norm = JournalPerson::normalizeName($alias);
+            if ($norm !== '') {
+                $names[] = $norm;
             }
         }
 

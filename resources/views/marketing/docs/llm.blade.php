@@ -125,6 +125,7 @@
         <li><code>get_entries</code> — read a full year (`year`) or month (`year`, `month`) as Markdown</li>
         <li><code>search_entries</code> — full-text search in notes + combinable filters (`query`, `from`, `to`, `mood`, `energy`, `health`, `day_type`, `work_*`, `physical_activity`, `sexual_activity`, `hobbies`, `weather`, `people`, `tags`)</li>
         <li><code>get_stats</code> — multi-horizon analytics, averages, streaks, distributions, multi-year comparison, and automatic correlations</li>
+        <li><code>get_people_intelligence</code> — People Intelligence directory (multi-year day/event/interaction counts &amp; completeness) or full person dossier with paginated history</li>
       </ul>
 
       <p class="mb-2 text-sm font-semibold">Write tools (exposed only in `read_write` mode)</p>
@@ -136,6 +137,7 @@
         <li><code>reset_module</code> — clear one module (`year`, `month`, `day`, `module`)</li>
         <li><code>manage_reading_books</code> — add (`add_books`) or remove (`remove_books`) books on a date</li>
         <li><code>bulk_update_entries</code> — batch create or update up to 100 entries in one call (`entries`, optional `atomic`)</li>
+        <li><code>upsert_person_dossier</code> — merge biographical facts (spouse/partner, children, parents, pets, job, aliases) and 6-dimension psychological profiles (writing style, behavioral patterns, words vs actions, external influences, values/needs/fears, interaction playbook)</li>
       </ul>
     </div>
 
@@ -148,7 +150,9 @@
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/{year}</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/search?q=...&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;mood=...&amp;people=...&amp;tags=...</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/stats?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</div>
-        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/bulk (up to 100 entries)</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/people &amp; GET /people/{id_or_name}?year=YYYY&amp;page=1</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST|PUT {{ $llmBaseUrl }}/{accessKey}/people (upsert biographical &amp; psychological dossier)</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/bulk (up to 100 entries + optional people_profiles)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/notes</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST|DELETE {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}/modules/{module}</div>

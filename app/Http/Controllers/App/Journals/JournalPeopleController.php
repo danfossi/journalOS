@@ -48,7 +48,19 @@ final class JournalPeopleController extends Controller
             ->whereKey($person)
             ->firstOrFail();
 
-        $dossier = $service->getPersonDossier($journal, $personModel);
+        $historyFilters = [
+            'year' => $request->query('year') !== null && $request->query('year') !== '' ? (int) $request->query('year') : null,
+            'month' => $request->query('month') !== null && $request->query('month') !== '' ? (int) $request->query('month') : null,
+            'from' => is_string($request->query('from')) ? $request->query('from') : null,
+            'to' => is_string($request->query('to')) ? $request->query('to') : null,
+            'q' => is_string($request->query('q')) ? $request->query('q') : null,
+            'kind' => is_string($request->query('kind')) ? $request->query('kind') : 'all',
+            'sort' => is_string($request->query('sort')) ? $request->query('sort') : 'newest',
+            'page' => max(1, (int) $request->query('page', 1)),
+            'per_page' => max(10, min(100, (int) $request->query('per_page', 30))),
+        ];
+
+        $dossier = $service->getPersonDossier($journal, $personModel, $historyFilters);
 
         return view('app.journal.people.show', [
             'journal' => $journal,
@@ -94,13 +106,33 @@ final class JournalPeopleController extends Controller
             ->firstOrFail();
 
         $validated = $request->validate([
-            'relationship_role' => ['nullable', 'string', 'max:80'],
+            'relationship_role' => ['nullable', 'string', 'max:100'],
+            'relationship_status' => ['nullable', 'string', 'max:40'],
+            'relationship_duration_summary' => ['nullable', 'string', 'max:160'],
+            'aliases_csv' => ['nullable', 'string', 'max:500'],
+            'birth_date_or_age' => ['nullable', 'string', 'max:80'],
+            'city_or_residence' => ['nullable', 'string', 'max:120'],
+            'occupation' => ['nullable', 'string', 'max:160'],
+            'spouse_or_partner' => ['nullable', 'string', 'max:200'],
+            'children_csv' => ['nullable', 'string', 'max:500'],
+            'parents_csv' => ['nullable', 'string', 'max:500'],
+            'siblings_csv' => ['nullable', 'string', 'max:500'],
+            'pets_csv' => ['nullable', 'string', 'max:500'],
+            'writing_style_text' => ['nullable', 'string', 'max:5000'],
+            'behavioral_patterns_text' => ['nullable', 'string', 'max:5000'],
+            'words_vs_actions_text' => ['nullable', 'string', 'max:6000'],
+            'external_influences_text' => ['nullable', 'string', 'max:5000'],
+            'values_needs_fears_text' => ['nullable', 'string', 'max:5000'],
+            'playbook_optimal_text' => ['nullable', 'string', 'max:4000'],
+            'playbook_works_text' => ['nullable', 'string', 'max:4000'],
+            'playbook_avoid_text' => ['nullable', 'string', 'max:4000'],
+            'playbook_boundaries_text' => ['nullable', 'string', 'max:4000'],
             'psychological_notes' => ['nullable', 'string', 'max:5000'],
             'interaction_playbook_notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
         $service->saveManualProfileNotes($journal, $personModel, $validated);
 
-        return back()->with('status', __('Person dossier notes saved.'));
+        return back()->with('status', __('Person dossier saved.'));
     }
 }

@@ -41,6 +41,8 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
 
     // PLIS endpoints (Knowledge Graph, Life Impacts, Decisions, Media, Finance, AI Memory, Insights, Simulation)
     Route::get('llm/{accessKey}/graph', [Llm\JournalPlisController::class, 'graph'])->name('llm.journal.graph');
+    Route::get('llm/{accessKey}/people', [Llm\JournalPeopleLlmController::class, 'index'])->name('llm.journal.people.index');
+    Route::get('llm/{accessKey}/people/{person}', [Llm\JournalPeopleLlmController::class, 'show'])->name('llm.journal.people.show');
     Route::get('llm/{accessKey}/impacts', [Llm\JournalPlisController::class, 'impacts'])->name('llm.journal.impacts');
     Route::get('llm/{accessKey}/decisions', [Llm\JournalPlisController::class, 'decisions'])->name('llm.journal.decisions.index');
     Route::get('llm/{accessKey}/media', [Llm\JournalPlisController::class, 'media'])->name('llm.journal.media.index');
@@ -107,6 +109,10 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
 
     Route::post('llm/{accessKey}/graph/edges', [Llm\JournalPlisController::class, 'storeGraphEdge'])
         ->name('llm.journal.graph.edges.store');
+    Route::match(['post', 'put'], 'llm/{accessKey}/people', [Llm\JournalPeopleLlmController::class, 'upsert'])
+        ->name('llm.journal.people.upsert');
+    Route::match(['put', 'post'], 'llm/{accessKey}/people/{person}', [Llm\JournalPeopleLlmController::class, 'upsert'])
+        ->name('llm.journal.people.update');
     Route::post('llm/{accessKey}/decisions', [Llm\JournalPlisController::class, 'storeDecision'])
         ->name('llm.journal.decisions.store');
     Route::post('llm/{accessKey}/decisions/{decision}/review', [Llm\JournalPlisController::class, 'reviewDecision'])

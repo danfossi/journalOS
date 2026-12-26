@@ -308,3 +308,24 @@ JournalOS is a personal diary. Users can have journals. A journal is made of jou
 - If code is very confusing or hard to understand:
   1. Try to simplify it.
   1. Add an ASCII art diagram in a code comment if it would help.
+
+## Antigravity Fast-Map (Token-Saving Index)
+
+Jump straight to mapped files instead of broad codebase scans. Load on-demand skills under `.agents/skills/` only when working in that area:
+- `.agents/skills/journalos-architecture/SKILL.md` — PLIS architecture, encrypted columns, People Intelligence schema, Knowledge Graph provenance, Timeline rules, LLM REST & MCP.
+- `.agents/skills/journalos-vm-and-android/SKILL.md` — VM `192.168.33.170` safe `rsync` deploy, DB backup, Pint/PHPStan/PHPUnit/Vite commands, Android APK build & publish.
+
+### Core File Map
+- **People Intelligence:** `app/Services/Intelligence/PeopleIntelligenceService.php`, `app/Http/Controllers/App/Journals/JournalPeopleController.php`, `app/Http/Controllers/Llm/JournalPeopleLlmController.php`, `resources/views/app/journal/people/{index,show}.blade.php`.
+- **Knowledge Graph:** `app/Services/Intelligence/KnowledgeGraphService.php`, `app/Http/Controllers/App/Journals/JournalKnowledgeGraphController.php`, `resources/js/components/knowledge-graph.js`, `resources/views/app/journal/graph/index.blade.php`.
+- **Timeline & Headlines:** `app/Services/Intelligence/TimelineHeadlineService.php`, `app/Actions/Intelligence/GetUnifiedLifeTimeline.php`, `app/Http/Controllers/App/Journals/JournalTimelineController.php`.
+- **Mobile Agent Synthesis (Server):** `app/Services/MobileAgent/{CrossSourceDayAnalyzer,DailyLifeSynthesizer,MobileEvidenceProcessor,EvidenceNoiseFilter,WeatherEnrichmentService}.php`, `app/Http/Controllers/Api/MobileAgent/V1/MobileDeviceController.php`.
+- **LLM & MCP:** `routes/llm.php`, `app/Helpers/LlmModuleSchema.php`, `app/Http/Controllers/Llm/{McpController,JournalBulkController,JournalPeopleLlmController,JournalSchemaController,JournalPlisController}.php`, `resources/views/marketing/docs/llm.blade.php`.
+- **Routes & Nav:** `routes/web.php`, `resources/views/components/header.blade.php`, `lang/it.json`.
+- **Companion Android Repo:** `/home/sub-zero/Progetti/journalos-android` (`CredentialStore.kt`, `SyncEngine.kt`, `AgentViewModel.kt`, `AgentScreens.kt`, `app/build.gradle.kts`).
+
+### Critical Gotchas
+- **Encrypted Eloquent Columns:** `ModuleMood`, `ModuleEnergy`, `ModuleSleep`, `ModulePhysicalActivity`, `ModuleWork`, `ModuleHobbies`, `ModuleSocialEvents`, `ModuleCognitiveLoad`, `ModuleSubstancesHabits` encrypt attributes (`'encrypted'`). NEVER run SQL `WHERE` on them; eager-load and filter/aggregate in PHP.
+- **No Local PHP/Composer:** Local machine has no `php`/`vendor/`; run `pint`, `phpstan`, `php artisan test`, `npm run build`, and Gradle on VM `root@192.168.33.170`.
+- **Lazy Loading Strictness:** Always eager-load relations or check `$model->relationLoaded(...)` (`LazyLoadingViolationException` enabled).
+- **VM `rsync --delete` Exclusions:** Always exclude `.git`, `.env`, `vendor`, `node_modules`, `public/build`, `public/journalos-agent.apk`, `database/database.sqlite*`, `storage/app/*`, `storage/logs/*`, `storage/framework/cache/*`.
