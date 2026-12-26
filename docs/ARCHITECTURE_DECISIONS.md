@@ -55,3 +55,17 @@
   - Prediction services (Phase 4) must persist immutable prediction rows and withhold probabilities when historical observations are insufficient.
 - **Rationale:** Prioritizes historical accuracy, reproducibility, and user trust over speculative AI output.
 - **Related files:** `app/Models/DataAssertion.php`, `app/Models/AssertionRevision.php`, `app/Models/OwnerIntelligencePattern.php`.
+
+---
+
+## ADR-005 — Unified Native PHP 8.4 ML Engine & HMAC-SHA256 Signed JSON Artifacts
+- **Date:** 2026-12-26
+- **Context:** The live JournalOS VM (`srv-deb13-ccc`, `192.168.33.170`) runs Debian 13, 4 vCPUs, 7.8 GiB RAM, **no GPU**, PHP 8.4 / Laravel 12 / SQLite FTS5, and Python 3.13.5 with **no ML libraries installed** (`sklearn`, `numpy`, `scipy` absent). Project guidelines forbid adding external dependencies without approval.
+- **Problem:** JournalOS needs a unified, local-first, CPU-only, reproducible, explainable ML Engine spanning classification, regression, clustering, anomaly detection, temporal forecasting, and semantic similarity without requiring cloud APIs, GPUs, or a fragile Python microservice.
+- **Alternatives considered:**
+  1. Introduce a separate Python/FastAPI microservice with `scikit-learn`/`XGBoost`/`PyTorch` (requires new runtime daemon, IPC, pip dependency tree, backup complexity).
+  2. Implement a **native pure PHP 8.4 Unified ML Engine** under `app/Services/Ml/` behind clean runtime/registry/feature interfaces, persisting **HMAC-SHA256 signed JSON model artifacts** under `storage/app/private/ml_artifacts/{journal_id}/` (never PHP `unserialize()`, never `pickle`).
+- **Chosen solution:** Option 2.
+- **Rationale:** Zero new dependencies, single deployment & backup footprint, deterministic CPU execution on modest hardware, strict immunity against unsafe deserialization, and clean abstraction allowing optional external/GPU adapters later.
+- **Consequences:** Models operate on decrypted PHP feature matrices (`FeatureStore`) with strict null-preserving missing-data semantics, temporal validation splits, naive baseline comparisons, and explicit abstention when data falls below minimum thresholds.
+- **Related files:** `config/ml.php`, `app/Services/Ml/*`, `database/migrations/2026_12_27_200001_create_ml_engine_tables.php`.
