@@ -1,5 +1,6 @@
 export default () => ({
   storageKey: 'journalos_kg_pos',
+  deleteEdgeBaseUrl: '',
   nodes: [],
   edges: [],
   inspectorEdges: [],
@@ -26,6 +27,7 @@ export default () => ({
       try {
         const parsed = JSON.parse(payloadEl.textContent);
         this.storageKey = parsed.storageKey || this.storageKey;
+        this.deleteEdgeBaseUrl = parsed.deleteEdgeBaseUrl || '';
         this.nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
         this.edges = Array.isArray(parsed.edges) ? parsed.edges : [];
         this.inspectorEdges = Array.isArray(parsed.inspectorEdges) ? parsed.inspectorEdges : this.edges;
@@ -139,6 +141,19 @@ export default () => ({
     this.selectedIdx = idx;
     this.selectedNode = this.nodes[idx];
     this.selectedEdge = null;
+  },
+
+  selectNodeByKey(key) {
+    const idx = this.nodes.findIndex((n) => n.key === key);
+    if (idx !== -1) {
+      this.selectNode(idx);
+      this.$refs.graphSvg?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+  },
+
+  deleteEdgeUrl(edgeId) {
+    if (!this.deleteEdgeBaseUrl || !edgeId) return '#';
+    return `${this.deleteEdgeBaseUrl}/${edgeId}`;
   },
 
   focusNode(idx) {

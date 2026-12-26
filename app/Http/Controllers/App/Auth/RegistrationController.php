@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Auth;
 
@@ -10,7 +10,6 @@ use App\Helpers\TurnstileHelper;
 use App\Http\Controllers\Controller;
 use App\Jobs\CheckLastLogin;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -49,7 +48,7 @@ final class RegistrationController extends Controller
                 'string',
                 'max:255',
                 'confirmed',
-                Password::min(8)->uncompromised(),
+                Password::min(8),
             ],
         ]);
 
@@ -65,8 +64,6 @@ final class RegistrationController extends Controller
             firstName: TextSanitizer::plainText((string) $validated['first_name']),
             lastName: TextSanitizer::plainText((string) $validated['last_name']),
         )->execute();
-
-        event(new Registered($user));
 
         Auth::login($user);
 

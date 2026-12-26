@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
@@ -8,7 +8,6 @@ use App\Actions\ClaimAccount;
 use App\Helpers\TextSanitizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,7 +44,7 @@ final class ClaimAccountController extends Controller
                 'string',
                 'max:255',
                 'confirmed',
-                Password::min(8)->uncompromised(),
+                Password::min(8),
             ],
         ]);
 
@@ -56,8 +55,6 @@ final class ClaimAccountController extends Controller
             firstName: TextSanitizer::plainText((string) $request->input('first_name')),
             lastName: TextSanitizer::plainText((string) $request->input('last_name')),
         )->execute();
-
-        event(new Registered($user));
 
         Auth::login($user);
 

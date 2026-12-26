@@ -39,7 +39,7 @@ final class JournalIntelligenceController extends Controller
         $activeMode = match (true) {
             $requestedMode === 'local_llm' => 'local_llm',
             $requestedMode === 'deterministic' => 'deterministic',
-            $question === '' && $hasLocalLlm => 'local_llm',
+            $hasLocalLlm => 'local_llm',
             default => 'deterministic',
         };
 

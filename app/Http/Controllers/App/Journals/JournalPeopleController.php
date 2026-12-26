@@ -6,7 +6,9 @@ namespace App\Http\Controllers\App\Journals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
+use App\Models\JournalEntity;
 use App\Models\JournalPerson;
+use App\Models\KnowledgeGraphEdge;
 use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\PeopleIntelligenceService;
 use Illuminate\Http\RedirectResponse;
@@ -134,5 +136,50 @@ final class JournalPeopleController extends Controller
         $service->saveManualProfileNotes($journal, $personModel, $validated);
 
         return back()->with('status', __('Person dossier saved.'));
+    }
+
+    public function destroy(Request $request, string $slug, int $person): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $personModel = JournalPerson::query()
+            ->where('journal_id', $journal->id)
+            ->whereKey($person)
+            ->firstOrFail();
+
+        $entityIds = JournalEntity::query()
+            ->where('journal_id', $journal->id)
+            ->where('journal_person_id', $personModel->id)
+            ->pluck('id')
+            ->all();
+
+        $allPersonIds = array_values(array_unique(array_merge([$personModel->id], $entityIds)));
+
+        KnowledgeGraphEdge::query()
+            ->where('journal_id', $journal->id)
+            ->where(static function ($q) use ($allPersonIds, $personModel): void {
+                $q->where(static function ($s) use ($allPersonIds): void {
+                    $s->where('source_node_type', 'person')->whereIn('source_node_id', $allPersonIds);
+                })->orWhere(static function ($t) use ($allPersonIds): void {
+                    $t->where('target_node_type', 'person')->whereIn('target_node_id', $allPersonIds);
+                })->orWhere('source_label', $personModel->name)
+                    ->orWhere('target_label', $personModel->name);
+            })
+            ->delete();
+
+        if ($entityIds !== []) {
+            JournalEntity::query()
+                ->where('journal_id', $journal->id)
+                ->whereIn('id', $entityIds)
+                ->delete();
+        }
+
+        $personModel->entries()->detach();
+        $personModel->delete();
+
+        return redirect()
+            ->route('journal.people.index', ['slug' => $journal->slug])
+            ->with('status', __('Contact removed.'));
     }
 }

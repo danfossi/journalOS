@@ -20,13 +20,24 @@ final class JournalKnowledgeGraphController extends Controller
         $journal = $request->attributes->get('journal');
 
         $nodeType = is_string($request->query('type')) ? $request->query('type') : 'all';
+        $relationType = is_string($request->query('relation')) && $request->query('relation') !== '' ? $request->query('relation') : 'all';
         $asOfDate = is_string($request->query('as_of')) && $request->query('as_of') !== '' ? $request->query('as_of') : null;
         $search = is_string($request->query('q')) && mb_trim($request->query('q')) !== '' ? mb_trim($request->query('q')) : null;
         $focusNode = is_string($request->query('focus')) && $request->query('focus') !== '' ? $request->query('focus') : null;
 
-        $snapshot = $service->getGraphSnapshot($journal, $nodeType, $asOfDate, $search, 140);
+        $snapshot = $service->getGraphSnapshot($journal, $nodeType, $asOfDate, $search, 140, $relationType);
         $impacts = $service->analyzeLifeImpacts($journal);
         $traversal = $focusNode !== null ? $service->traverse($journal, $focusNode, 2) : null;
+
+        $relationTypes = KnowledgeGraphEdge::query()
+            ->where('journal_id', $journal->id)
+            ->distinct()
+            ->orderBy('relation_type')
+            ->pluck('relation_type')
+            ->all();
+
+        $totalAllEdges = KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->count();
+        $totalConfirmedEdges = KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->where('verification_status', 'verified')->count();
 
         return view('app.journal.graph.index', [
             'journal' => $journal,
@@ -35,11 +46,15 @@ final class JournalKnowledgeGraphController extends Controller
             'traversal' => $traversal,
             'filters' => [
                 'type' => $nodeType,
+                'relation' => $relationType,
                 'as_of' => $asOfDate ?? '',
                 'q' => $search ?? '',
                 'focus' => $focusNode ?? '',
             ],
             'nodeTypes' => KnowledgeGraphEdge::NODE_TYPES,
+            'relationTypes' => $relationTypes,
+            'totalAllEdges' => $totalAllEdges,
+            'totalConfirmedEdges' => $totalConfirmedEdges,
         ]);
     }
 

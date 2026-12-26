@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -39,6 +39,7 @@ final class CreateAccount
             'first_name' => $this->firstName,
             'last_name' => $this->lastName,
             'email' => $this->email,
+            'email_verified_at' => now(),
             'password' => Hash::make($this->password),
             'trial_ends_at' => now()->addDays(30),
         ]);

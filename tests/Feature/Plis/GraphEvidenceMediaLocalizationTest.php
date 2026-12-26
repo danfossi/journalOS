@@ -625,4 +625,102 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
             ->assertDontSee('Next review:')
             ->assertDontSee('Reasoning:');
     }
+
+    #[Test]
+    public function contact_noise_filter_blocks_brands_delete_contact_works_and_registration_skips_email_verification(): void
+    {
+        $filter = \App\Services\Intelligence\ContactNoiseFilter::class;
+        foreach (['Uber', 'TINDER', 'Meetic', 'PayPal', 'UniCredit', 'SinchVerify', 'Just Eat', 'Alfa Motori S. r. l', 'Apriporta', 'Pizzeria IL CHIACCHIERONE', 'VittoriaSpA'] as $bad) {
+            $this->assertTrue($filter::isNonHumanContact($bad), "Expected non-human contact blocked: {$bad}");
+        }
+        foreach (['Daniela Di Lauro', 'Nuria Candian', 'Alessandro Gaza', 'Maurizio Anfossi'] as $good) {
+            $this->assertFalse($filter::isNonHumanContact($good), "Expected real human contact allowed: {$good}");
+        }
+
+        // Registration works immediately without email verification (offline-ready)
+        $resp = $this->post('/register', [
+            'first_name' => 'Offline',
+            'last_name' => 'Tester',
+            'email' => 'offline-tester@example.com',
+            'password' => 'SecretPass123!',
+            'password_confirmation' => 'SecretPass123!',
+        ]);
+        $resp->assertRedirect(route('journal.index', absolute: false));
+        $newUser = User::query()->where('email', 'offline-tester@example.com')->firstOrFail();
+        $this->assertNotNull($newUser->email_verified_at);
+        $this->actingAs($newUser)->get(route('journal.index'))->assertOk();
+
+        // Delete contact cleans JournalPerson, JournalEntity, and edges
+        $journal = $newUser->journals()->firstOrFail();
+        $badPerson = JournalPerson::query()->create(['journal_id' => $journal->id, 'name' => 'TINDER', 'normalized_name' => 'tinder']);
+        $badEntity = JournalEntity::query()->create(['journal_id' => $journal->id, 'entity_type' => 'person', 'canonical_name' => 'TINDER', 'normalized_name' => 'tinder', 'journal_person_id' => $badPerson->id]);
+        KnowledgeGraphEdge::query()->create([
+            'journal_id' => $journal->id,
+            'source_node_type' => 'person',
+            'source_node_id' => $badEntity->id,
+            'source_label' => 'TINDER',
+            'relation_type' => 'shared_experiences_with',
+            'target_node_type' => 'person',
+            'target_node_id' => 99999,
+            'target_label' => 'Someone',
+            'weight' => 1.0,
+            'inference_level' => 'observed',
+            'verification_status' => 'unverified',
+            'confidence' => 0.5,
+        ]);
+
+        $this->actingAs($newUser)
+            ->delete(route('journal.people.destroy', ['slug' => $journal->slug, 'person' => $badPerson->id]))
+            ->assertRedirect(route('journal.people.index', ['slug' => $journal->slug]));
+
+        $this->assertDatabaseMissing('journal_people', ['id' => $badPerson->id]);
+        $this->assertDatabaseMissing('journal_entities', ['id' => $badEntity->id]);
+        $this->assertSame(0, KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->where('source_label', 'TINDER')->count());
+    }
+
+    #[Test]
+    public function knowledge_graph_excludes_unmentioned_bystanders_from_events_and_filters_by_relation(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Dennis', 'locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        $mom = JournalEntity::query()->create([
+            'journal_id' => $journal->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Daniela Di Lauro',
+            'normalized_name' => 'daniela di lauro',
+            'metadata' => ['relationship_role' => 'Madre'],
+        ]);
+        $friend = JournalEntity::query()->create([
+            'journal_id' => $journal->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Alessandro Gaza',
+            'normalized_name' => 'alessandro gaza',
+        ]);
+
+        $ev = LifeEvent::query()->create([
+            'journal_id' => $journal->id,
+            'event_type' => 'hobby',
+            'name' => 'Sessione di chitarra da Alessandro Gaza',
+            'description' => 'Pomeriggio a suonare con Alessandro.',
+            'event_date' => '2026-12-10',
+            'temporal_precision' => TemporalPrecision::Day,
+            'status' => EventStatus::Actual,
+            'inference_level' => InferenceLevel::Observed,
+            'verification_status' => VerificationStatus::Verified,
+            'confidence' => 0.9,
+        ]);
+        $ev->entities()->sync([$mom->id, $friend->id]);
+
+        $svc = new KnowledgeGraphService();
+        $svc->syncGraphFromJournal($journal);
+
+        // Mom was NOT mentioned in the guitar event while Alessandro WAS — so NO edge for Daniela!
+        $this->assertSame(0, KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->where('source_label', 'Daniela Di Lauro')->count());
+        $this->assertSame(1, KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->where('source_label', 'Alessandro Gaza')->where('relation_type', 'participated_in')->count());
+
+        $snap = $svc->getGraphSnapshot($journal, null, null, null, 100, 'participated_in');
+        $this->assertCount(1, $snap['edges']);
+        $this->assertSame('participated_in', $snap['edges'][0]['relation_type']);
+    }
 }

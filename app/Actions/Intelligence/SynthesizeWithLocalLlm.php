@@ -9,6 +9,8 @@ use App\Actions\SearchJournalEntries;
 use App\Models\AiUsageLog;
 use App\Models\Journal;
 use App\Models\LifeEvent;
+use App\Models\OwnerIntelligenceDomain;
+use App\Models\RawEvidence;
 use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\AutobiographicalAnalyzer;
 use Illuminate\Http\Client\ConnectionException;
@@ -498,6 +500,48 @@ final readonly class SynthesizeWithLocalLlm
                 );
             }
             $sections[] = implode("\n", $evLines);
+        }
+
+        // 5. Compact Owner Intelligence Domain Summaries (12 domains)
+        $oiDomains = OwnerIntelligenceDomain::query()
+            ->where('journal_id', $this->journal->id)
+            ->get();
+        if ($oiDomains->isNotEmpty()) {
+            $oiLines = ['## Owner Intelligence Domain Summaries'];
+            foreach ($oiDomains as $dom) {
+                if ($dom->summary_text !== null && mb_trim($dom->summary_text) !== '') {
+                    $oiLines[] = sprintf('- **%s** (coverage %.0f%%): %s', $dom->label, $dom->data_coverage_pct, Str::limit($dom->summary_text, 220));
+                }
+            }
+            $sections[] = implode("\n", $oiLines);
+        }
+
+        // 6. Primary Verbatim Raw Evidence excerpts (WhatsApp, SMS, audio transcripts, etc.)
+        $rawEvQuery = RawEvidence::query()
+            ->where('journal_id', $this->journal->id)
+            ->orderByDesc('entry_date');
+        if ($this->from !== null) {
+            $rawEvQuery->where('entry_date', '>=', $this->from);
+        }
+        if ($this->to !== null) {
+            $rawEvQuery->where('entry_date', '<=', $this->to);
+        }
+        if ($keywords !== []) {
+            $firstKw = $keywords[0];
+            $rawEvQuery->where('raw_excerpt_or_transcript', 'like', '%' . $firstKw . '%');
+        }
+        $rawEvRows = $rawEvQuery->limit(6)->get();
+        if ($rawEvRows->isNotEmpty()) {
+            $reLines = ['## Primary Raw Evidence Excerpts'];
+            foreach ($rawEvRows as $re) {
+                $reLines[] = sprintf(
+                    '- [%s] (%s) %s',
+                    $re->entry_date->format('Y-m-d'),
+                    $re->source_type,
+                    Str::limit(preg_replace('/\s+/', ' ', mb_trim($re->raw_excerpt_or_transcript)) ?? '', 260),
+                );
+            }
+            $sections[] = implode("\n", $reLines);
         }
 
         return [

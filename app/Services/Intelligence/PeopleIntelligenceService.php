@@ -152,6 +152,9 @@ final class PeopleIntelligenceService
                 if (in_array($p->normalized_name, $ownerSelfNames, true)) {
                     return false;
                 }
+                if (ContactNoiseFilter::isNonHumanContact($p->name)) {
+                    return false;
+                }
                 $ent = $entitiesByPersonId->get($p->id);
                 $meta = is_array($ent?->metadata) ? $ent->metadata : [];
 

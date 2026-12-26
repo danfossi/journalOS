@@ -20,7 +20,7 @@ Route::middleware(['throttle:30,1'])->group(function (): void {
         ->name('mobile.sso.consume');
 });
 
-Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(function (): void {
+Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): void {
     // upgrade
     Route::get('upgrade', [App\UpgradeAccountController::class, 'index'])->name('upgrade.index');
 
@@ -186,6 +186,7 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::get('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'show'])->whereNumber('person')->name('journal.people.show');
             Route::post('journals/{slug}/people/{person}/analyze', [Journals\JournalPeopleController::class, 'analyze'])->whereNumber('person')->name('journal.people.analyze');
             Route::put('journals/{slug}/people/{person}/profile', [Journals\JournalPeopleController::class, 'updateProfile'])->whereNumber('person')->name('journal.people.profile.update');
+            Route::delete('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'destroy'])->whereNumber('person')->name('journal.people.destroy');
 
             Route::get('journals/{slug}/graph', [Journals\JournalKnowledgeGraphController::class, 'index'])->name('journal.graph.index');
             Route::post('journals/{slug}/graph/sync', [Journals\JournalKnowledgeGraphController::class, 'sync'])->name('journal.graph.sync');

@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -8,7 +8,6 @@ use App\Helpers\TextSanitizer;
 use App\Jobs\LogUserAction;
 use App\Jobs\UpdateUserLastActivityDate;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Validation\ValidationException;
 
 final class UpdateUserInformation
@@ -31,7 +30,6 @@ final class UpdateUserInformation
     public function execute(): User
     {
         $this->validate();
-        $this->triggerEmailVerification();
         $this->update();
         $this->updateUserLastActivityDate();
         $this->log();
@@ -62,15 +60,6 @@ final class UpdateUserInformation
 
         if ($messages !== []) {
             throw ValidationException::withMessages($messages);
-        }
-    }
-
-    private function triggerEmailVerification(): void
-    {
-        if ($this->user->email !== $this->email) {
-            $this->user->email_verified_at = null;
-            $this->user->save();
-            event(new Registered($this->user));
         }
     }
 

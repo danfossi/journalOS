@@ -97,10 +97,11 @@ foreach ($snapshot['edges'] as $edge) {
 
 $graphPayloadJson = json_encode([
     'storageKey' => 'journalos_kg_pos_'.$journal->id,
+    'deleteEdgeBaseUrl' => url('/journals/' . $journal->slug . '/graph/edges'),
     'nodes' => $preparedNodes,
     'edges' => $preparedEdges,
     'inspectorEdges' => $inspectorEdges,
-], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
 
 <x-app-layout :journal="$journal">
@@ -131,8 +132,28 @@ $graphPayloadJson = json_encode([
       </div>
     @endif
 
+    <!-- KPI Strip -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+        <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Visible Nodes') }}</p>
+        <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">{{ count($preparedNodes) }}</p>
+      </div>
+      <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+        <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Total Relationships') }}</p>
+        <p class="mt-1 text-xl font-semibold text-indigo-600 dark:text-indigo-400">{{ $totalAllEdges ?? count($inspectorEdges) }}</p>
+      </div>
+      <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+        <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Confirmed Edges') }}</p>
+        <p class="mt-1 text-xl font-semibold text-emerald-600 dark:text-emerald-400">{{ $totalConfirmedEdges ?? ($snapshot['stats']['confirmed_edges'] ?? 0) }}</p>
+      </div>
+      <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+        <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Relation Types') }}</p>
+        <p class="mt-1 text-xl font-semibold text-sky-600 dark:text-sky-400">{{ count($relationTypes ?? []) }}</p>
+      </div>
+    </div>
+
     <!-- Filters -->
-    <form method="GET" action="{{ route('journal.graph.index', ['slug' => $journal->slug]) }}" class="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:grid-cols-4 dark:border-gray-700 dark:bg-gray-900">
+    <form method="GET" action="{{ route('journal.graph.index', ['slug' => $journal->slug]) }}" class="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:grid-cols-5 dark:border-gray-700 dark:bg-gray-900">
       <div>
         <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Search entity or relation') }}</label>
         <input type="text" name="q" value="{{ $filters['q'] }}" placeholder="{{ __('Person, place, project...') }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
@@ -143,6 +164,15 @@ $graphPayloadJson = json_encode([
           <option value="all">{{ __('All node types') }}</option>
           @foreach ($nodeTypes as $nt)
             <option value="{{ $nt }}" @selected($filters['type'] === $nt)>{{ __(ucfirst($nt)) }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Relation Type') }}</label>
+        <select name="relation" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+          <option value="all">{{ __('All relations') }}</option>
+          @foreach (($relationTypes ?? []) as $rt)
+            <option value="{{ $rt }}" @selected(($filters['relation'] ?? 'all') === $rt)>{{ __(str_replace('_', ' ', $rt)) }}</option>
           @endforeach
         </select>
       </div>
@@ -334,7 +364,14 @@ $graphPayloadJson = json_encode([
                   </template>
                 </div>
               </div>
-              <button type="button" @click="selectedEdge = null" class="cursor-pointer rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700">&times;</button>
+              <div class="flex items-center gap-1.5">
+                <form method="POST" :action="deleteEdgeUrl(selectedEdge?.id)" onsubmit="return confirm('{{ __('Delete this relationship?') }}');">
+                  @csrf
+                  @method('DELETE')
+                  <button type="submit" class="cursor-pointer rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{{ __('Delete Relationship') }}</button>
+                </form>
+                <button type="button" @click="selectedEdge = null" class="cursor-pointer rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700">&times;</button>
+              </div>
             </div>
 
             <template x-if="(selectedEdge?.occurrences || []).length > 0">
@@ -364,6 +401,28 @@ $graphPayloadJson = json_encode([
         </div>
       @else
         <p class="py-8 text-center text-sm text-gray-500">{{ __('No graph relationships yet. Add journal entries, people, events, or manual relationships below.') }}</p>
+      @endif
+
+      @if (!empty($snapshot['stats']['top_hubs']))
+        <div class="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-gray-700 dark:text-gray-200">{{ __('Most Connected Entities (Hubs)') }}</h3>
+            <span class="text-[10px] text-gray-400">{{ __('Click any hub to inspect its relationships and provenance') }}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            @foreach ($snapshot['stats']['top_hubs'] as $hub)
+              <button
+                type="button"
+                @click="selectNodeByKey('{{ $hub['key'] }}')"
+                class="flex cursor-pointer flex-col items-start rounded-lg border border-gray-200 bg-gray-50/70 px-2.5 py-2 text-left text-[11px] transition hover:border-indigo-400 hover:bg-indigo-50/60 dark:border-gray-700 dark:bg-gray-950/60 dark:hover:border-indigo-600"
+              >
+                <span class="text-[9px] font-semibold uppercase tracking-wide text-gray-500">{{ __(ucfirst($hub['type'])) }}</span>
+                <span class="mt-0.5 line-clamp-1 font-semibold text-gray-900 dark:text-gray-100">{{ $hub['label'] }}</span>
+                <span class="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">{{ $hub['degree'] }} {{ __('links') }}</span>
+              </button>
+            @endforeach
+          </div>
+        </div>
       @endif
 
       @if ($traversal !== null)

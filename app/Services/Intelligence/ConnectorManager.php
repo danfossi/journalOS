@@ -627,7 +627,7 @@ final class ConnectorManager
 
                 foreach (array_keys($senders) as $senderName) {
                     $norm = JournalPerson::normalizeName($senderName);
-                    if ($norm === '' || in_array($norm, $ownerSelfNames, true) || preg_match('/^\+?\d[\d\s\-]{6,}$/', $senderName) === 1) {
+                    if ($norm === '' || in_array($norm, $ownerSelfNames, true) || ContactNoiseFilter::isNonHumanContact($senderName)) {
                         continue;
                     }
                     JournalPerson::query()->firstOrCreate([

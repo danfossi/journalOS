@@ -1042,7 +1042,7 @@ final class MobileEvidenceProcessor
 
         $personIds = [];
         foreach ($participants as $personName) {
-            if (EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($personName)) {
+            if (EvidenceNoiseFilter::isUnresolvedPhoneOrGenericName($personName) || \App\Services\Intelligence\ContactNoiseFilter::isNonHumanContact($personName)) {
                 continue;
             }
             $entity = new ResolveEntity($journal, 'person', $personName, $item->collector_id)->execute();

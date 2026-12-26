@@ -1,6 +1,6 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace App\Actions;
 
@@ -38,7 +38,7 @@ final readonly class ClaimAccount
             'last_name' => $this->lastName,
             'email' => $this->email,
             'password' => Hash::make($this->password),
-            'email_verified_at' => null,
+            'email_verified_at' => now(),
             'trial_ends_at' => now()->addDays(30),
             'is_guest' => false,
             'guest_token' => null,

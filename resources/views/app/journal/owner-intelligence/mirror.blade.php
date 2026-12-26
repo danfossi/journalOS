@@ -6,7 +6,6 @@
  * @var array<string, array{date: string, url: string, has_entry: bool, headline: string|null, excerpt: string|null, mood: string|null, patterns: array<int, string>}> $evidenceDetails
  */
 $evidenceDetails = $evidenceDetails ?? [];
-$evidenceDetailsJson = json_encode($evidenceDetails, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
 
 <x-app-layout :journal="$journal">
@@ -124,8 +123,7 @@ $evidenceDetailsJson = json_encode($evidenceDetails, JSON_HEX_TAG | JSON_HEX_AMP
         </div>
 
         @if (!empty($activeReport->evidence_references))
-          <div class="mt-5 border-t border-gray-100 pt-3 dark:border-gray-800" x-data="{ selectedDate: null, details: {} }" x-init="try { details = JSON.parse($refs.evidenceDetails.textContent || '{}'); } catch (e) { details = {}; }">
-            <script type="application/json" x-ref="evidenceDetails">{!! $evidenceDetailsJson !!}</script>
+          <div class="mt-5 border-t border-gray-100 pt-3 dark:border-gray-800" x-data="{ selectedDate: null }">
             <p class="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
               {{ __('Referenced Evidence Dates') }}
               <span class="ml-1 font-normal text-gray-400">({{ __('click a date to inspect what happened') }})</span>
@@ -143,30 +141,36 @@ $evidenceDetailsJson = json_encode($evidenceDetails, JSON_HEX_TAG | JSON_HEX_AMP
               @endforeach
             </div>
 
-            <div x-cloak x-show="selectedDate !== null && details[selectedDate]" class="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs dark:border-indigo-800/70 dark:bg-indigo-950/40">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300" x-text="selectedDate"></span>
-                    <span x-show="details[selectedDate]?.mood" class="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-gray-900 dark:text-gray-300" x-text="details[selectedDate]?.mood"></span>
+            @foreach ($evidenceDetails as $dt => $info)
+              <div x-cloak x-show="selectedDate === '{{ $dt }}'" class="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs dark:border-indigo-800/70 dark:bg-indigo-950/40">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300">{{ $dt }}</span>
+                      @if (!empty($info['mood']))
+                        <span class="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-gray-900 dark:text-gray-300">{{ __($info['mood']) }}</span>
+                      @endif
+                    </div>
+                    <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $info['headline'] ?: __('No diary entry text recorded for this day.') }}</p>
+                    @if (!empty($info['excerpt']))
+                      <p class="text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">{{ $info['excerpt'] }}</p>
+                    @endif
+                    @if (!empty($info['patterns']))
+                      <p class="text-[11px] text-amber-800 dark:text-amber-300">
+                        <strong>{{ __('Cited by:') }}</strong>
+                        {{ implode(' · ', $info['patterns']) }}
+                      </p>
+                    @endif
                   </div>
-                  <p class="font-semibold text-gray-900 dark:text-gray-100" x-text="details[selectedDate]?.headline || '{{ __('No diary entry text recorded for this day.') }}'"></p>
-                  <p x-show="details[selectedDate]?.excerpt" class="text-[11px] leading-relaxed text-gray-600 dark:text-gray-300" x-text="details[selectedDate]?.excerpt"></p>
-                  <template x-if="(details[selectedDate]?.patterns || []).length > 0">
-                    <p class="text-[11px] text-amber-800 dark:text-amber-300">
-                      <strong>{{ __('Cited by:') }}</strong>
-                      <span x-text="details[selectedDate].patterns.join(' · ')"></span>
-                    </p>
-                  </template>
-                </div>
-                <div class="flex shrink-0 items-center gap-2">
-                  <a x-show="details[selectedDate]?.url" :href="details[selectedDate]?.url || '#'" class="rounded-md bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500">
-                    {{ __('Open journal day →') }}
-                  </a>
-                  <button type="button" @click="selectedDate = null" class="cursor-pointer rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-white dark:border-gray-700 dark:text-gray-300">&times;</button>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <a href="{{ $info['url'] }}" class="rounded-md bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500">
+                      {{ __('Open journal day →') }}
+                    </a>
+                    <button type="button" @click="selectedDate = null" class="cursor-pointer rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-white dark:border-gray-700 dark:text-gray-300">&times;</button>
+                  </div>
                 </div>
               </div>
-            </div>
+            @endforeach
           </div>
         @endif
       </section>

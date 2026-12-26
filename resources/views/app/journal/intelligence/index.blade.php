@@ -21,7 +21,24 @@
     {{ __('AI Assistant & Insights') }} — {{ $journal->name }}
   </x-slot>
 
-  <div class="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+  <div
+    class="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6"
+    x-data="{
+      activeSection: '{{ !empty($simulationResult) ? 'whatif' : (!empty($memoryQuery) ? 'memory' : 'ask') }}',
+      recentQuestions: [],
+      init() {
+        try {
+          this.recentQuestions = JSON.parse(localStorage.getItem('jos_ai_recent_{{ $journal->id }}') || '[]');
+        } catch (e) { this.recentQuestions = []; }
+        const curQ = @js($question);
+        if (curQ && !this.recentQuestions.includes(curQ)) {
+          this.recentQuestions.unshift(curQ);
+          this.recentQuestions = this.recentQuestions.slice(0, 6);
+          try { localStorage.setItem('jos_ai_recent_{{ $journal->id }}', JSON.stringify(this.recentQuestions)); } catch (e) {}
+        }
+      }
+    }"
+  >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('AI Assistant & Insights') }}</h1>
@@ -40,6 +57,23 @@
       </a>
     </div>
 
+    <!-- Workspace Tabs -->
+    <div class="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2 text-xs dark:border-gray-800">
+      <button type="button" @click="activeSection = 'ask'" :class="activeSection === 'ask' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'" class="cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold transition">
+        {{ __('Ask AI') }}
+      </button>
+      <button type="button" @click="activeSection = 'insights'" :class="activeSection === 'insights' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'" class="cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold transition">
+        {{ __('Persistent Insights') }} ({{ count($insights ?? []) }})
+      </button>
+      <button type="button" @click="activeSection = 'whatif'" :class="activeSection === 'whatif' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'" class="cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold transition">
+        {{ __('What-If Simulator') }}
+      </button>
+      <button type="button" @click="activeSection = 'memory'" :class="activeSection === 'memory' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'" class="cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold transition">
+        {{ __('AI Memory') }}
+      </button>
+    </div>
+
+    <div x-show="activeSection === 'ask'" class="space-y-6">
     <div
       class="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900"
       x-data="{ promptTab: 'autobiographical' }"
@@ -92,6 +126,13 @@
               />
             @endif
           </div>
+        </div>
+        <!-- Recent Questions (browser history) -->
+        <div x-cloak x-show="recentQuestions.length > 0" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span class="text-gray-400">{{ __('Recent:') }}</span>
+          <template x-for="rq in recentQuestions" :key="rq">
+            <a :href="'{{ route('journal.intelligence.index', ['slug' => $journal->slug]) }}?q=' + encodeURIComponent(rq) + '&mode={{ $mode }}'" class="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-gray-700 hover:border-indigo-400 hover:bg-indigo-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300" x-text="rq"></a>
+          </template>
         </div>
       </form>
 
@@ -306,10 +347,10 @@
       </section>
     @endif
 
-    <!-- Persistent Life Insights, What-If Simulator & Hybrid AI Memory -->
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <!-- Persistent Life Insights -->
-      <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+    </div><!-- /activeSection === 'ask' -->
+
+    <!-- Tab: Persistent Life Insights -->
+    <section x-cloak x-show="activeSection === 'insights'" class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Persistent Life Insights') }}</h2>
@@ -323,7 +364,7 @@
           </form>
         </div>
 
-        <div class="space-y-2">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           @forelse ($insights ?? [] as $ins)
             <div class="rounded-lg border border-gray-100 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
               <div class="flex items-center justify-between gap-2">
@@ -337,11 +378,10 @@
             <p class="text-xs text-gray-500">{{ __('Click "Refresh Insights" to compute persistent traceable insights from your historical data.') }}</p>
           @endforelse
         </div>
-      </section>
+    </section>
 
-      <!-- What-If Scenario Simulator & Persistent AI Memory -->
-      <div class="space-y-6">
-        <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+    <!-- Tab: What-If Scenario Simulator -->
+    <section x-cloak x-show="activeSection === 'whatif'" class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
           <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Life Simulation & What-If Analysis') }}</h2>
           <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Explore hypothetical changes grounded in your historical baselines and explicit uncertainty.') }}</p>
 
@@ -357,16 +397,34 @@
           </form>
 
           @if (!empty($simulationResult))
-            <div class="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 text-xs dark:border-indigo-900 dark:bg-indigo-950/30">
-              <p class="font-semibold text-indigo-950 dark:text-indigo-200">{{ $simulationResult['title'] }}</p>
+            <div class="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/50 p-4 text-xs dark:border-indigo-900 dark:bg-indigo-950/30">
+              <p class="text-sm font-semibold text-indigo-950 dark:text-indigo-200">{{ $simulationResult['title'] }}</p>
               <p class="text-gray-600 dark:text-gray-300">{{ $simulationResult['methodology'] }}</p>
-              <pre class="overflow-x-auto rounded bg-white p-2 font-mono text-[11px] text-gray-800 dark:bg-gray-900 dark:text-gray-200">{{ json_encode($simulationResult['estimated_outcomes'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ((array) ($simulationResult['estimated_outcomes'] ?? []) as $oKey => $oVal)
+                  <div class="rounded-lg border border-indigo-100 bg-white p-3 dark:border-indigo-900/50 dark:bg-gray-900">
+                    <p class="text-[10px] font-medium uppercase tracking-wide text-gray-500">{{ __(ucfirst(str_replace('_', ' ', (string) $oKey))) }}</p>
+                    <p class="mt-1 font-mono text-sm font-semibold text-gray-900 dark:text-gray-100">
+                      @if (is_array($oVal))
+                        {{ implode(', ', array_map(static fn(mixed $v): string => is_scalar($v) ? (string) $v : (string) json_encode($v), $oVal)) }}
+                      @elseif (is_bool($oVal))
+                        {{ $oVal ? __('Yes') : __('No') }}
+                      @elseif ($oVal === null)
+                        —
+                      @else
+                        {{ $oVal }}
+                      @endif
+                    </p>
+                  </div>
+                @endforeach
+              </div>
               <p class="text-[11px] text-amber-700 dark:text-amber-300">{{ $simulationResult['uncertainty']['disclaimer'] }} (n={{ $simulationResult['uncertainty']['sample_size'] }})</p>
             </div>
           @endif
-        </section>
+    </section>
 
-        <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+    <!-- Tab: Persistent Personal AI Memory -->
+    <section x-cloak x-show="activeSection === 'memory'" class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Persistent Personal AI Memory') }}</h2>
             <form method="POST" action="{{ route('journal.intelligence.memories.sync', ['slug' => $journal->slug]) }}">
@@ -385,15 +443,13 @@
                 <div class="rounded border border-gray-100 bg-gray-50 p-2.5 dark:border-gray-800 dark:bg-gray-950">
                   <div class="flex justify-between gap-2">
                     <strong>{{ $mem['title'] }}</strong>
-                    <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{{ $mem['evidence_tier'] }}</span>
+                    <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{{ __(str_replace('_', ' ', (string) $mem['evidence_tier'])) }}</span>
                   </div>
                   <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ \Illuminate\Support\Str::limit($mem['content'], 180) }}</p>
                 </div>
               @endforeach
             </div>
           @endif
-        </section>
-      </div>
-    </div>
+    </section>
   </div>
 </x-app-layout>

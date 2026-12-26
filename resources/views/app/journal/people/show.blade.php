@@ -106,6 +106,14 @@ $infTextarea = implode("\n", array_map(static fn (array $item): string => ($item
             {{ $aiProfile !== null ? __('Refresh AI Psychological Profile') : __('Generate AI Psychological Profile') }}
           </button>
         </form>
+
+        <form method="POST" action="{{ route('journal.people.destroy', ['slug' => $journal->slug, 'person' => $person->id]) }}" onsubmit="return confirm('{{ __('Delete this contact and all its graph links?') }}');">
+          @csrf
+          @method('DELETE')
+          <button type="submit" class="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50">
+            {{ __('Delete Contact') }}
+          </button>
+        </form>
       </div>
     </div>
 

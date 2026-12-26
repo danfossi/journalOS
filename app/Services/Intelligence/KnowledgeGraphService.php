@@ -49,13 +49,72 @@ final class KnowledgeGraphService
         $ownerSelfNames = $headlineService->ownerSelfNames($journal);
 
         DB::transaction(function () use ($journal, $headlineService, $ownerSelfNames, &$upserted): void {
-            // Remove stale unverified auto-generated person <-> person edges; confirmed/verified edges are always preserved.
+            // Remove ALL stale unverified auto-generated edges; manually confirmed/verified edges are always preserved.
             KnowledgeGraphEdge::query()
                 ->where('journal_id', $journal->id)
-                ->where('source_node_type', 'person')
-                ->where('target_node_type', 'person')
                 ->where('verification_status', '!=', 'verified')
                 ->delete();
+
+            $allPersonEntities = JournalEntity::query()
+                ->where('journal_id', $journal->id)
+                ->where('entity_type', 'person')
+                ->whereNull('merged_into_entity_id')
+                ->with('aliases')
+                ->get();
+
+            /** @var array<int, array<int, string>> $entityAliases */
+            $entityAliases = [];
+            /** @var array<int, string> $entityRoles */
+            $entityRoles = [];
+            $isSelfEntityIds = [];
+            foreach ($allPersonEntities as $pe) {
+                $meta = is_array($pe->metadata) ? $pe->metadata : [];
+                $aliasList = [];
+                foreach ($pe->aliases as $al) {
+                    $aliasList[] = mb_strtolower(mb_trim($al->alias));
+                }
+                $entityAliases[$pe->id] = $aliasList;
+                $role = (string) ($meta['dossier']['biographical']['relationship_role'] ?? $meta['relationship_role'] ?? '');
+                $entityRoles[$pe->id] = mb_strtolower(mb_trim($role));
+
+                if (($meta['is_self'] ?? false) === true) {
+                    $isSelfEntityIds[$pe->id] = true;
+                    $ownerSelfNames[] = JournalPerson::normalizeName($pe->canonical_name);
+                    foreach ($aliasList as $alStr) {
+                        $ownerSelfNames[] = JournalPerson::normalizeName($alStr);
+                    }
+                }
+            }
+            $ownerSelfNames = array_values(array_unique(array_filter($ownerSelfNames)));
+
+            $verifiedFamilyEdges = KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('verification_status', 'verified')
+                ->whereIn('relation_type', ['mother_of', 'father_of', 'spouse_of'])
+                ->get(['source_node_id', 'target_node_id', 'relation_type']);
+            $hasVerifiedParent = [];
+            $hasVerifiedSpouse = [];
+            foreach ($verifiedFamilyEdges as $ve) {
+                $pairKey = min($ve->source_node_id, $ve->target_node_id) . ':' . max($ve->source_node_id, $ve->target_node_id);
+                if (in_array($ve->relation_type, ['mother_of', 'father_of'], true)) {
+                    $hasVerifiedParent[$pairKey] = true;
+                } elseif ($ve->relation_type === 'spouse_of') {
+                    $hasVerifiedSpouse[$pairKey] = true;
+                }
+            }
+
+            /** @var array<int, int> $personEntryCountsByEntity */
+            $personEntryCountsByEntity = [];
+            $rawPersonCounts = DB::table('journal_entry_person')
+                ->selectRaw('journal_person_id, COUNT(*) as cnt')
+                ->groupBy('journal_person_id')
+                ->pluck('cnt', 'journal_person_id')
+                ->all();
+            foreach ($allPersonEntities as $pe) {
+                if ($pe->journal_person_id !== null && isset($rawPersonCounts[$pe->journal_person_id])) {
+                    $personEntryCountsByEntity[$pe->id] = (int) $rawPersonCounts[$pe->journal_person_id];
+                }
+            }
 
             $events = LifeEvent::query()
                 ->where('journal_id', $journal->id)
@@ -83,6 +142,24 @@ final class KnowledgeGraphService
                 ] : null;
                 /** @var array<int, JournalEntity> $eventPeople */
                 $eventPeople = [];
+                $evText = mb_strtolower($ev->name . ' ' . ($ev->description ?? ''));
+                $candidatePeople = [];
+                $mentionedPersonIds = [];
+                foreach ($ev->entities as $cand) {
+                    if ($cand->entity_type->value !== 'person') {
+                        continue;
+                    }
+                    $normCand = JournalPerson::normalizeName($cand->canonical_name);
+                    if (isset($isSelfEntityIds[$cand->id]) || in_array($normCand, $ownerSelfNames, true) || ContactNoiseFilter::isNonHumanContact($cand->canonical_name)) {
+                        continue;
+                    }
+                    $candidatePeople[$cand->id] = $cand;
+                    if ($this->isPersonReferencedInEvent($cand, $evText, $entityAliases[$cand->id] ?? [], $entityRoles[$cand->id] ?? '')) {
+                        $mentionedPersonIds[$cand->id] = true;
+                    }
+                }
+                $hasExplicitMentionInEvent = ($mentionedPersonIds !== []);
+
                 foreach ($ev->entities as $entity) {
                     /** @var JournalEntity $entity */
                     $entTypeVal = $entity->entity_type->value;
@@ -101,10 +178,15 @@ final class KnowledgeGraphService
                     };
 
                     if ($nodeType === 'person') {
-                        $normPerson = JournalPerson::normalizeName($entity->canonical_name);
-                        if (!in_array($normPerson, $ownerSelfNames, true)) {
-                            $eventPeople[$entity->id] = $entity;
+                        if (!isset($candidatePeople[$entity->id])) {
+                            continue;
                         }
+                        $isMentioned = isset($mentionedPersonIds[$entity->id]);
+                        $isHighFreq = ($personEntryCountsByEntity[$entity->id] ?? 0) >= 30;
+                        if (!$isMentioned && ($hasExplicitMentionInEvent || $isHighFreq)) {
+                            continue;
+                        }
+                        $eventPeople[$entity->id] = $entity;
                         $this->upsertAutoEdge(
                             journalId: $journal->id,
                             sourceType: 'person',
@@ -199,29 +281,24 @@ final class KnowledgeGraphService
             }
 
             // Structural person <-> person edges declared in People Intelligence dossiers.
-            $personEntities = JournalEntity::query()
-                ->where('journal_id', $journal->id)
-                ->where('entity_type', 'person')
-                ->whereNull('merged_into_entity_id')
-                ->with('aliases')
-                ->get();
+            $personEntities = $allPersonEntities;
 
             /** @var array<string, array{id: int, label: string}> $personLookup */
             $personLookup = [];
             foreach ($personEntities as $pe) {
                 $norm = JournalPerson::normalizeName($pe->canonical_name);
-                if ($norm !== '' && !in_array($norm, $ownerSelfNames, true)) {
+                if ($norm !== '' && !isset($isSelfEntityIds[$pe->id]) && !in_array($norm, $ownerSelfNames, true) && !ContactNoiseFilter::isNonHumanContact($pe->canonical_name)) {
                     $personLookup[$norm] = ['id' => $pe->id, 'label' => $pe->canonical_name];
                 }
                 foreach ($pe->aliases as $al) {
                     $alNorm = JournalPerson::normalizeName($al->alias);
-                    if ($alNorm !== '' && !in_array($alNorm, $ownerSelfNames, true)) {
+                    if ($alNorm !== '' && !isset($isSelfEntityIds[$pe->id]) && !in_array($alNorm, $ownerSelfNames, true) && !ContactNoiseFilter::isNonHumanContact($pe->canonical_name)) {
                         $personLookup[$alNorm] = ['id' => $pe->id, 'label' => $pe->canonical_name];
                     }
                 }
             }
             foreach (JournalPerson::query()->where('journal_id', $journal->id)->get() as $jp) {
-                if (!isset($personLookup[$jp->normalized_name]) && !in_array($jp->normalized_name, $ownerSelfNames, true)) {
+                if (!isset($personLookup[$jp->normalized_name]) && !in_array($jp->normalized_name, $ownerSelfNames, true) && !ContactNoiseFilter::isNonHumanContact($jp->name)) {
                     $personLookup[$jp->normalized_name] = ['id' => $jp->id, 'label' => $jp->name];
                 }
             }
@@ -267,8 +344,15 @@ final class KnowledgeGraphService
 
                 $dossierDate = $pe->updated_at?->toDateString() ?? now()->toDateString();
 
-                $declareLink = function (int $srcId, string $srcLabel, string $relation, int $tgtId, string $tgtLabel) use ($journal, $dossierDate, &$upserted): void {
+                $declareLink = function (int $srcId, string $srcLabel, string $relation, int $tgtId, string $tgtLabel) use ($journal, $dossierDate, $hasVerifiedParent, $hasVerifiedSpouse, &$upserted): void {
                     if ($srcId === $tgtId) {
+                        return;
+                    }
+                    $pairKey = min($srcId, $tgtId) . ':' . max($srcId, $tgtId);
+                    if ($relation === 'parent_of' && isset($hasVerifiedParent[$pairKey])) {
+                        return;
+                    }
+                    if ($relation === 'partner_of' && isset($hasVerifiedSpouse[$pairKey])) {
                         return;
                     }
                     $this->upsertAutoEdge(
@@ -352,7 +436,19 @@ final class KnowledgeGraphService
             /** @var array<string, array{p_id: int, p_name: string, t_id: int, t_name: string, weight: float, first: string, last: string, occurrences: array<int, array<string, mixed>>}> $personTagMap */
             $personTagMap = [];
 
+            /** @var array<int, int> $tagTotalCount */
+            $tagTotalCount = [];
+            /** @var array<int, int> $personTotalEntries */
+            $personTotalEntries = [];
+            $totalTaggedEntries = 0;
+
             foreach ($entries as $entry) {
+                if ($entry->tags->isNotEmpty()) {
+                    $totalTaggedEntries++;
+                    foreach ($entry->tags as $tg) {
+                        $tagTotalCount[$tg->id] = ($tagTotalCount[$tg->id] ?? 0) + 1;
+                    }
+                }
                 $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
                 $plainNote = $entry->richTextNotes !== null
                     ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
@@ -368,11 +464,12 @@ final class KnowledgeGraphService
                 ];
 
                 $people = $entry->people
-                    ->filter(static fn(JournalPerson $p): bool => !in_array($p->normalized_name, $ownerSelfNames, true))
+                    ->filter(static fn(JournalPerson $p): bool => !in_array($p->normalized_name, $ownerSelfNames, true) && !ContactNoiseFilter::isNonHumanContact($p->name))
                     ->values()
                     ->all();
                 $count = count($people);
                 for ($i = 0; $i < $count; $i++) {
+                    $personTotalEntries[$people[$i]->id] = ($personTotalEntries[$people[$i]->id] ?? 0) + 1;
                     foreach ($entry->tags as $tag) {
                         $tk = $people[$i]->id . ':' . $tag->id;
                         if (!isset($personTagMap[$tk])) {
@@ -402,8 +499,18 @@ final class KnowledgeGraphService
             }
 
             arsort($personTagMap);
-            foreach (array_slice($personTagMap, 0, 80) as $pt) {
-                if ($pt['weight'] < 2.0 && count($personTagMap) > 25) {
+            $ctxAdded = 0;
+            foreach ($personTagMap as $pt) {
+                if ($ctxAdded >= 80) {
+                    break;
+                }
+                if ($pt['weight'] < 3.0) {
+                    continue;
+                }
+                $pRate = $pt['weight'] / max(1, $personTotalEntries[$pt['p_id']] ?? 1);
+                $gRate = ($tagTotalCount[$pt['t_id']] ?? 1) / max(1, $totalTaggedEntries);
+                $lift = $gRate > 0.0 ? ($pRate / $gRate) : 1.0;
+                if ($lift < 1.4 && $totalTaggedEntries >= 20) {
                     continue;
                 }
                 $this->upsertAutoEdge(
@@ -421,10 +528,12 @@ final class KnowledgeGraphService
                     confidence: 0.85,
                     metadata: [
                         'total_occurrences' => (int) $pt['weight'],
+                        'lift' => round($lift, 2),
                         'occurrences' => $pt['occurrences'],
                     ],
                 );
                 $upserted++;
+                $ctxAdded++;
             }
 
             foreach (Goal::query()->where('journal_id', $journal->id)->get() as $goal) {
@@ -535,6 +644,7 @@ final class KnowledgeGraphService
         ?string $asOfDate = null,
         ?string $search = null,
         int $limit = 140,
+        ?string $relationType = null,
     ): array {
         if (KnowledgeGraphEdge::query()->where('journal_id', $journal->id)->count() === 0) {
             $this->syncGraphFromJournal($journal);
@@ -549,6 +659,10 @@ final class KnowledgeGraphService
             $query->where(static function ($q) use ($nodeType): void {
                 $q->where('source_node_type', $nodeType)->orWhere('target_node_type', $nodeType);
             });
+        }
+
+        if ($relationType !== null && $relationType !== '' && $relationType !== 'all') {
+            $query->where('relation_type', $relationType);
         }
 
         if ($asOfDate !== null && $asOfDate !== '') {
@@ -688,6 +802,22 @@ final class KnowledgeGraphService
         foreach ($nodesList as $n) {
             $typeBreakdown[$n['type']] = ($typeBreakdown[$n['type']] ?? 0) + 1;
         }
+        arsort($typeBreakdown);
+
+        $relationBreakdown = [];
+        foreach ($edgesOut as $ed) {
+            $rt = (string) $ed['relation_type'];
+            $relationBreakdown[$rt] = ($relationBreakdown[$rt] ?? 0) + 1;
+        }
+        arsort($relationBreakdown);
+
+        $topHubs = array_slice(array_map(static fn(array $n): array => [
+            'key' => $n['key'],
+            'type' => $n['type'],
+            'label' => $n['label'],
+            'degree' => $n['degree'],
+            'person_id' => $n['person_id'] ?? null,
+        ], $nodesList), 0, 10);
 
         return [
             'nodes' => $nodesList,
@@ -698,6 +828,8 @@ final class KnowledgeGraphService
                 'drawn_edges_count' => $drawnEdgesCount,
                 'confirmed_edges' => count(array_filter($edgesOut, static fn(array $e): bool => $e['is_confirmed'])),
                 'node_types' => $typeBreakdown,
+                'relation_types' => $relationBreakdown,
+                'top_hubs' => $topHubs,
             ],
         ];
     }
@@ -1189,5 +1321,58 @@ final class KnowledgeGraphService
             'source_record_id' => $sourceRecordId,
             'metadata' => $metadata,
         ]);
+    }
+
+    /**
+     * Check whether a person entity is explicitly referenced by name, alias, or family role in an event's text.
+     *
+     * @param  array<int, string>  $aliases
+     */
+    private function isPersonReferencedInEvent(
+        JournalEntity $entity,
+        string $evTextLower,
+        array $aliases,
+        string $roleLower,
+    ): bool {
+        if ($evTextLower === '') {
+            return false;
+        }
+
+        $candidates = array_merge([mb_strtolower(mb_trim($entity->canonical_name))], $aliases);
+        $parts = preg_split('/\s+/u', mb_strtolower(mb_trim($entity->canonical_name))) ?: [];
+        foreach ($parts as $idx => $tok) {
+            $cleanTok = mb_trim($tok, ".,;:()'\"");
+            if (($idx === 0 && mb_strlen($cleanTok) >= 4) || ($idx > 0 && mb_strlen($cleanTok) >= 5)) {
+                $candidates[] = $cleanTok;
+            }
+        }
+
+        foreach (array_unique(array_filter($candidates)) as $needle) {
+            if (mb_strlen($needle) < 3) {
+                continue;
+            }
+            if (preg_match('/(?<![\p{L}\p{N}])' . preg_quote($needle, '/') . '(?![\p{L}\p{N}])/u', $evTextLower) === 1) {
+                return true;
+            }
+        }
+
+        if ($roleLower !== '') {
+            $roleKeywords = match (true) {
+                str_contains($roleLower, 'madre') || str_contains($roleLower, 'mamma') => ['mamma', 'madre'],
+                str_contains($roleLower, 'padre') || str_contains($roleLower, 'papà') || str_contains($roleLower, 'papa') => ['papà', 'papa', 'padre'],
+                str_contains($roleLower, 'fratello') => ['fratello'],
+                str_contains($roleLower, 'sorella') => ['sorella'],
+                str_contains($roleLower, 'nonna') => ['nonna'],
+                str_contains($roleLower, 'nonno') => ['nonno'],
+                default => [],
+            };
+            foreach ($roleKeywords as $rk) {
+                if (preg_match('/(?<![\p{L}\p{N}])' . preg_quote($rk, '/') . '(?![\p{L}\p{N}])/u', $evTextLower) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
