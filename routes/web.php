@@ -170,6 +170,16 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/intelligence/insights/generate', [Journals\JournalIntelligenceController::class, 'generateInsights'])->name('journal.intelligence.insights.generate');
             Route::post('journals/{slug}/intelligence/memories/sync', [Journals\JournalIntelligenceController::class, 'syncMemories'])->name('journal.intelligence.memories.sync');
 
+            // owner intelligence (separate from analytics)
+            Route::get('journals/{slug}/owner-intelligence', [Journals\JournalOwnerIntelligenceController::class, 'index'])->name('journal.owner-intelligence.index');
+            Route::get('journals/{slug}/owner-intelligence/domains/{domain}', [Journals\JournalOwnerIntelligenceController::class, 'domain'])->name('journal.owner-intelligence.domain');
+            Route::get('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'mirror'])->name('journal.owner-intelligence.mirror');
+            Route::post('journals/{slug}/owner-intelligence/analyze', [Journals\JournalOwnerIntelligenceController::class, 'analyze'])->name('journal.owner-intelligence.analyze');
+            Route::post('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.mirror.generate');
+            Route::post('journals/{slug}/owner-intelligence/identity', [Journals\JournalOwnerIntelligenceController::class, 'storeIdentity'])->name('journal.owner-intelligence.identity.store');
+            Route::post('journals/{slug}/owner-intelligence/items/{item}/feedback', [Journals\JournalOwnerIntelligenceController::class, 'feedback'])->whereNumber('item')->name('journal.owner-intelligence.items.feedback');
+            Route::delete('journals/{slug}/owner-intelligence/items/{item}', [Journals\JournalOwnerIntelligenceController::class, 'destroyItem'])->whereNumber('item')->name('journal.owner-intelligence.items.destroy');
+
             // knowledge graph, people intelligence, decisions, finance & media
             Route::get('journals/{slug}/people', [Journals\JournalPeopleController::class, 'index'])->name('journal.people.index');
             Route::get('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'show'])->whereNumber('person')->name('journal.people.show');

@@ -90,6 +90,10 @@
           <x-phosphor-chart-line-up class="size-4 text-gray-600 dark:text-gray-400" />
           {{ __('Analytics') }}
         </a>
+        <a href="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
+          <x-phosphor-fingerprint class="size-4 text-indigo-600 dark:text-indigo-400" />
+          {{ __('Owner Intelligence') }}
+        </a>
         <a href="{{ route('journal.goals.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 font-medium hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-700 dark:hover:bg-gray-800">
           <x-phosphor-target class="size-4 text-gray-600 dark:text-gray-400" />
           {{ __('Goals') }}
@@ -277,6 +281,11 @@
             <a @click="mobileMenuOpen = false" href="{{ route('journal.analytics.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-chart-line-up class="size-5 text-gray-600 dark:text-gray-400" />
               {{ __('Analytics') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-fingerprint class="size-5 text-indigo-600 dark:text-indigo-400" />
+              {{ __('Owner Intelligence') }}
             </a>
 
             <a @click="mobileMenuOpen = false" href="{{ route('journal.goals.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">

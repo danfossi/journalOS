@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\Journals;
+use App\Http\Controllers\Api\OwnerIntelligenceApiController;
 use App\Http\Controllers\Api\Journals\JournalEntryController;
 use App\Http\Controllers\Api\Journals\Modules\DayType\DayTypeController;
 use App\Http\Controllers\Api\Journals\Modules\CognitiveLoad\CognitiveLoadController as CognitiveLoadModuleController;
@@ -55,6 +56,28 @@ Route::name('api.')->group(function (): void {
         // logged user
         Route::get('me', [Settings\Profile\ProfileController::class, 'show'])->name('me');
         Route::put('me', [Settings\Profile\ProfileController::class, 'update'])->name('me.update');
+
+        // Owner Intelligence (user's primary or ?journal_id=X)
+        Route::prefix('owner-intelligence')->name('owner-intelligence.')->group(function (): void {
+            Route::get('overview', [OwnerIntelligenceApiController::class, 'overview'])->name('overview');
+            Route::get('profile', [OwnerIntelligenceApiController::class, 'profile'])->name('profile');
+            Route::get('domains', [OwnerIntelligenceApiController::class, 'domains'])->name('domains');
+            Route::get('domains/{domain}', [OwnerIntelligenceApiController::class, 'domainShow'])->name('domains.show');
+            Route::get('items', [OwnerIntelligenceApiController::class, 'items'])->name('items');
+            Route::get('items/{item}', [OwnerIntelligenceApiController::class, 'itemShow'])->whereNumber('item')->name('items.show');
+            Route::get('patterns', [OwnerIntelligenceApiController::class, 'patterns'])->name('patterns');
+            Route::get('correlations', [OwnerIntelligenceApiController::class, 'correlations'])->name('correlations');
+            Route::get('anomalies', [OwnerIntelligenceApiController::class, 'anomalies'])->name('anomalies');
+            Route::get('predictions', [OwnerIntelligenceApiController::class, 'predictions'])->name('predictions');
+            Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
+            Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
+            Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+            Route::post('analyze', [OwnerIntelligenceApiController::class, 'analyze'])->name('analyze');
+            Route::post('recalculate', [OwnerIntelligenceApiController::class, 'recalculate'])->name('recalculate');
+            Route::post('feedback', [OwnerIntelligenceApiController::class, 'feedback'])->name('feedback');
+            Route::patch('items/{item}', [OwnerIntelligenceApiController::class, 'updateItem'])->whereNumber('item')->name('items.update');
+            Route::delete('items/{item}', [OwnerIntelligenceApiController::class, 'destroyItem'])->whereNumber('item')->name('items.destroy');
+        });
 
         // journals
         Route::post('journals', [Journals\JournalController::class, 'create'])->name('journal.create');
@@ -160,6 +183,28 @@ Route::name('api.')->group(function (): void {
             // settings
             Route::put('journals/{id}', [Journals\JournalController::class, 'update'])->name('journal.update');
             Route::delete('journals/{id}', [Journals\JournalController::class, 'destroy'])->name('journal.destroy');
+
+            // Owner Intelligence scoped to specific journal
+            Route::prefix('journals/{id}/owner-intelligence')->name('journal.owner-intelligence.')->group(function (): void {
+                Route::get('overview', [OwnerIntelligenceApiController::class, 'overview'])->name('overview');
+                Route::get('profile', [OwnerIntelligenceApiController::class, 'profile'])->name('profile');
+                Route::get('domains', [OwnerIntelligenceApiController::class, 'domains'])->name('domains');
+                Route::get('domains/{domain}', [OwnerIntelligenceApiController::class, 'domainShow'])->name('domains.show');
+                Route::get('items', [OwnerIntelligenceApiController::class, 'items'])->name('items');
+                Route::get('items/{item}', [OwnerIntelligenceApiController::class, 'itemShow'])->whereNumber('item')->name('items.show');
+                Route::get('patterns', [OwnerIntelligenceApiController::class, 'patterns'])->name('patterns');
+                Route::get('correlations', [OwnerIntelligenceApiController::class, 'correlations'])->name('correlations');
+                Route::get('anomalies', [OwnerIntelligenceApiController::class, 'anomalies'])->name('anomalies');
+                Route::get('predictions', [OwnerIntelligenceApiController::class, 'predictions'])->name('predictions');
+                Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
+                Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
+                Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+                Route::post('analyze', [OwnerIntelligenceApiController::class, 'analyze'])->name('analyze');
+                Route::post('recalculate', [OwnerIntelligenceApiController::class, 'recalculate'])->name('recalculate');
+                Route::post('feedback', [OwnerIntelligenceApiController::class, 'feedback'])->name('feedback');
+                Route::patch('items/{item}', [OwnerIntelligenceApiController::class, 'updateItem'])->whereNumber('item')->name('items.update');
+                Route::delete('items/{item}', [OwnerIntelligenceApiController::class, 'destroyItem'])->whereNumber('item')->name('items.destroy');
+            });
         });
 
         // settings

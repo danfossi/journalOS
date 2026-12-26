@@ -46,6 +46,8 @@ use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PeopleIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\OwnerDomainRegistry;
+use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -114,6 +116,7 @@ final class McpController extends Controller
         'run_life_simulation',
         'get_pending_raw_evidence',
         'get_people_intelligence',
+        'get_owner_intelligence',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -265,6 +268,7 @@ final class McpController extends Controller
                 'run_life_simulation' => $this->callRunLifeSimulation($request, $journal, $arguments),
                 'get_pending_raw_evidence' => $this->callGetPendingRawEvidence($request, $journal, $arguments),
                 'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
+                'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -1838,6 +1842,18 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_owner_intelligence',
+                'description' => 'Retrieve the evidence-based Owner Intelligence overview (Personal DNA snapshot, 12 domain summaries, cross-domain patterns, correlations, anomalies, predictions, latest The Mirror report) or a specific domain detail with provenance and supporting evidence.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'domain' => ['type' => 'string', 'description' => 'Optional domain key (identity, psychological, behavioral, emotional, social, cognitive, physical_health, productivity, goals_aspirations, personal_evolution, strengths_vulnerabilities, predictive).'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2522,6 +2538,31 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:upsert_person_dossier', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['result' => $res], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetOwnerIntelligence(Request $request, Journal $journal, array $arguments): string
+    {
+        $engine = app(OwnerIntelligenceEngine::class);
+        $domain = is_string($arguments['domain'] ?? null) && mb_trim($arguments['domain']) !== ''
+            ? mb_trim($arguments['domain'])
+            : null;
+
+        if ($domain !== null && !OwnerDomainRegistry::isValid($domain)) {
+            throw ValidationException::withMessages([
+                'domain' => sprintf('Unknown domain "%s". Allowed: %s', $domain, implode(', ', OwnerDomainRegistry::keys())),
+            ]);
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_owner_intelligence', null, null, null, LlmAccessAction::READ)->execute();
+
+        $payload = $domain !== null
+            ? ['domain' => $engine->getDomainDetail($journal, $domain)]
+            : ['owner_intelligence' => $engine->getOverview($journal)];
+
+        return (string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**

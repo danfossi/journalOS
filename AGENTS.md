@@ -316,6 +316,7 @@ Jump straight to mapped files instead of broad codebase scans. Load on-demand sk
 - `.agents/skills/journalos-vm-and-android/SKILL.md` — VM `192.168.33.170` safe `rsync` deploy, DB backup, Pint/PHPStan/PHPUnit/Vite commands, Android APK build & publish.
 
 ### Core File Map
+- **Owner Intelligence:** `app/Services/OwnerIntelligence/{OwnerDomainRegistry,OwnerKnowledgeStore,OwnerAnalyticsBridge,OwnerDomainAnalyzers,OwnerIntelligenceEngine,TheMirrorService}.php`, `app/Jobs/RecalculateOwnerIntelligenceJob.php`, `app/Http/Controllers/App/Journals/JournalOwnerIntelligenceController.php`, `app/Http/Controllers/Api/OwnerIntelligenceApiController.php`, `resources/views/app/journal/owner-intelligence/{index,domain,mirror}.blade.php`, `docs/OWNER_INTELLIGENCE.md`.
 - **People Intelligence:** `app/Services/Intelligence/PeopleIntelligenceService.php`, `app/Http/Controllers/App/Journals/JournalPeopleController.php`, `app/Http/Controllers/Llm/JournalPeopleLlmController.php`, `resources/views/app/journal/people/{index,show}.blade.php`.
 - **Knowledge Graph:** `app/Services/Intelligence/KnowledgeGraphService.php`, `app/Http/Controllers/App/Journals/JournalKnowledgeGraphController.php`, `resources/js/components/knowledge-graph.js`, `resources/views/app/journal/graph/index.blade.php`.
 - **Timeline & Headlines:** `app/Services/Intelligence/TimelineHeadlineService.php`, `app/Actions/Intelligence/GetUnifiedLifeTimeline.php`, `app/Http/Controllers/App/Journals/JournalTimelineController.php`.

@@ -1,0 +1,468 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Jobs\RecalculateOwnerIntelligenceJob;
+use App\Models\Journal;
+use App\Models\OwnerIntelligenceAnomaly;
+use App\Models\OwnerIntelligenceCorrelation;
+use App\Models\OwnerIntelligenceDomain;
+use App\Models\OwnerIntelligenceFeedback;
+use App\Models\OwnerIntelligenceItem;
+use App\Models\OwnerIntelligencePattern;
+use App\Models\OwnerIntelligencePrediction;
+use App\Models\OwnerIntelligenceReport;
+use App\Models\OwnerIntelligenceSnapshot;
+use App\Services\OwnerIntelligence\OwnerDomainRegistry;
+use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
+use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
+use App\Services\OwnerIntelligence\TheMirrorService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+
+final class OwnerIntelligenceApiController extends Controller
+{
+    public function overview(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $engine->getOverview($journal),
+        ]);
+    }
+
+    public function profile(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $dna = OwnerIntelligenceSnapshot::query()
+            ->where('journal_id', $journal->id)
+            ->where('snapshot_type', 'personal_dna')
+            ->latest('version')
+            ->first();
+
+        $identityItems = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->where('domain_key', 'identity')
+            ->where('is_current', true)
+            ->where('is_hidden', false)
+            ->with('evidence')
+            ->orderBy('category')
+            ->get();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'personal_dna' => $dna,
+            'identity_items' => $identityItems,
+        ]);
+    }
+
+    public function domains(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $rows = OwnerIntelligenceDomain::query()
+            ->where('journal_id', $journal->id)
+            ->get()
+            ->keyBy('domain_key');
+
+        $domains = [];
+        foreach (OwnerDomainRegistry::all() as $key => $def) {
+            $row = $rows->get($key);
+            $domains[] = array_merge($def, [
+                'domain_key' => $key,
+                'item_count' => (int) ($row ? $row->item_count : 0),
+                'pending_review_count' => (int) ($row ? $row->pending_review_count : 0),
+                'data_coverage_pct' => (float) ($row ? $row->data_coverage_pct : 0.0),
+                'summary_text' => $row?->summary_text,
+                'last_analyzed_at' => $row?->last_analyzed_at?->toIso8601String(),
+            ]);
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'domains' => $domains,
+        ]);
+    }
+
+    public function domainShow(Request $request, OwnerIntelligenceEngine $engine, ?string $domain = null): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $domainKey = $domain ?? (string) $request->route('domain');
+
+        try {
+            $detail = $engine->getDomainDetail($journal, $domainKey);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['error' => $e->getMessage()], 404);
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $detail,
+        ]);
+    }
+
+    public function items(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $query = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->where('is_current', true)
+            ->with('evidence');
+
+        if (!$request->boolean('include_hidden', false)) {
+            $query->where('is_hidden', false);
+        }
+        if (is_string($request->query('domain')) && $request->query('domain') !== '') {
+            $query->where('domain_key', $request->query('domain'));
+        }
+        if (is_string($request->query('classification')) && $request->query('classification') !== '') {
+            $query->where('classification', $request->query('classification'));
+        }
+        if (is_string($request->query('verification_status')) && $request->query('verification_status') !== '') {
+            $query->where('verification_status', $request->query('verification_status'));
+        }
+        if (is_numeric($request->query('min_confidence'))) {
+            $query->where('confidence', '>=', (float) $request->query('min_confidence'));
+        }
+        if (is_string($request->query('from')) && $request->query('from') !== '') {
+            $query->whereDate('last_observed_at', '>=', $request->query('from'));
+        }
+        if (is_string($request->query('to')) && $request->query('to') !== '') {
+            $query->whereDate('last_observed_at', '<=', $request->query('to'));
+        }
+
+        $perPage = max(1, min(100, (int) $request->query('per_page', 25)));
+        $paginator = $query->orderByDesc('updated_at')->paginate($perPage);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function itemShow(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $itemId = (int) $request->route('item');
+
+        $item = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->with(['evidence', 'feedback', 'previousVersions', 'supersededBy'])
+            ->findOrFail($itemId);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $item,
+        ]);
+    }
+
+    public function patterns(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $query = OwnerIntelligencePattern::query()->where('journal_id', $journal->id);
+        if (is_string($request->query('type')) && $request->query('type') !== '') {
+            $query->where('pattern_type', $request->query('type'));
+        }
+        if (is_numeric($request->query('min_confidence'))) {
+            $query->where('confidence', '>=', (float) $request->query('min_confidence'));
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $query->orderByDesc('occurrences_count')->get(),
+        ]);
+    }
+
+    public function correlations(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $query = OwnerIntelligenceCorrelation::query()->where('journal_id', $journal->id);
+        if (is_numeric($request->query('min_sample'))) {
+            $query->where('sample_size', '>=', (int) $request->query('min_sample'));
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $query->orderByDesc('sample_size')->get(),
+        ]);
+    }
+
+    public function anomalies(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $query = OwnerIntelligenceAnomaly::query()->where('journal_id', $journal->id);
+        if (is_string($request->query('from')) && $request->query('from') !== '') {
+            $query->whereDate('detected_date', '>=', $request->query('from'));
+        }
+        if (is_string($request->query('to')) && $request->query('to') !== '') {
+            $query->whereDate('detected_date', '<=', $request->query('to'));
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $query->orderByDesc('detected_date')->get(),
+        ]);
+    }
+
+    public function predictions(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $query = OwnerIntelligencePrediction::query()->where('journal_id', $journal->id);
+        if ($request->boolean('only_sufficient', false)) {
+            $query->where('is_sufficient_evidence', true);
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $query->orderByDesc('is_sufficient_evidence')->get(),
+        ]);
+    }
+
+    public function evolution(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $snapshots = OwnerIntelligenceSnapshot::query()
+            ->where('journal_id', $journal->id)
+            ->where('snapshot_type', 'personal_dna')
+            ->orderByDesc('version')
+            ->limit(20)
+            ->get();
+
+        $items = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->where('domain_key', 'personal_evolution')
+            ->where('is_current', true)
+            ->with('evidence')
+            ->get();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'snapshots' => $snapshots,
+            'items' => $items,
+        ]);
+    }
+
+    public function comparisons(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $validated = $request->validate([
+            'from_a' => ['required', 'date_format:Y-m-d'],
+            'to_a' => ['required', 'date_format:Y-m-d', 'after_or_equal:from_a'],
+            'from_b' => ['required', 'date_format:Y-m-d'],
+            'to_b' => ['required', 'date_format:Y-m-d', 'after_or_equal:from_b'],
+        ]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $engine->comparePeriods(
+                $journal,
+                $validated['from_a'],
+                $validated['to_a'],
+                $validated['from_b'],
+                $validated['to_b'],
+            ),
+        ]);
+    }
+
+    public function mirror(Request $request, TheMirrorService $mirrorService): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        $reports = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->orderByDesc('version')
+            ->get();
+
+        if ($request->boolean('generate', false)) {
+            $owner = $request->user();
+            $generated = $mirrorService->generate($journal, $owner, $request->boolean('use_ai', false));
+            $reports->prepend($generated);
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'latest' => $reports->first(),
+            'reports' => $reports->values(),
+        ]);
+    }
+
+    public function analyze(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+
+        $validated = $request->validate([
+            'run_type' => ['nullable', 'string', 'in:incremental,full'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'force' => ['nullable', 'boolean'],
+            'async' => ['nullable', 'boolean'],
+        ]);
+
+        if (!empty($validated['async'])) {
+            RecalculateOwnerIntelligenceJob::dispatch(
+                $journal->id,
+                $validated['run_type'] ?? 'incremental',
+                (bool) ($validated['force'] ?? false),
+                $validated['from'] ?? null,
+                $validated['to'] ?? null,
+            );
+
+            return response()->json([
+                'journal_id' => $journal->id,
+                'status' => 'queued',
+            ], 202);
+        }
+
+        $run = $engine->runAnalysis(
+            journal: $journal,
+            owner: $owner,
+            runType: $validated['run_type'] ?? 'incremental',
+            from: $validated['from'] ?? null,
+            to: $validated['to'] ?? null,
+            force: (bool) ($validated['force'] ?? false),
+        );
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'run' => $run,
+        ]);
+    }
+
+    public function recalculate(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    {
+        $request->merge(['run_type' => 'full', 'force' => true]);
+
+        return $this->analyze($request, $engine);
+    }
+
+    public function feedback(Request $request, OwnerKnowledgeStore $store): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+
+        $validated = $request->validate([
+            'item_id' => ['required', 'integer'],
+            'action' => ['required', 'string', 'in:' . implode(',', OwnerIntelligenceFeedback::ACTIONS)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'corrected_value' => ['nullable', 'array'],
+        ]);
+
+        $item = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail((int) $validated['item_id']);
+
+        $fb = $store->recordFeedback(
+            journal: $journal,
+            owner: $owner,
+            item: $item,
+            action: $validated['action'],
+            note: $validated['note'] ?? null,
+            correctedValue: $validated['corrected_value'] ?? null,
+        );
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'feedback' => $fb,
+            'item' => OwnerIntelligenceItem::query()->withTrashed()->find($fb->item_id),
+        ]);
+    }
+
+    public function updateItem(Request $request, OwnerKnowledgeStore $store): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+        $itemId = (int) $request->route('item');
+
+        $item = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($itemId);
+
+        $validated = $request->validate([
+            'title' => ['nullable', 'string', 'max:255'],
+            'summary' => ['nullable', 'string', 'max:5000'],
+            'structured_value' => ['nullable', 'array'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $fb = $store->recordFeedback(
+            journal: $journal,
+            owner: $owner,
+            item: $item,
+            action: 'correct',
+            note: $validated['note'] ?? null,
+            correctedValue: array_filter([
+                'title' => $validated['title'] ?? null,
+                'summary' => $validated['summary'] ?? null,
+                'structured_value' => $validated['structured_value'] ?? null,
+            ], static fn(mixed $v): bool => $v !== null),
+        );
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'item' => OwnerIntelligenceItem::query()->with(['evidence', 'previousVersions'])->find($fb->item_id),
+        ]);
+    }
+
+    public function destroyItem(Request $request, OwnerKnowledgeStore $store): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+        $itemId = (int) $request->route('item');
+
+        $item = OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($itemId);
+
+        $store->recordFeedback($journal, $owner, $item, 'delete', 'Deleted via API');
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'deleted' => true,
+            'item_id' => $itemId,
+        ]);
+    }
+
+    private function resolveJournal(Request $request): Journal
+    {
+        $bound = $request->attributes->get('journal');
+        if ($bound instanceof Journal) {
+            return $bound;
+        }
+
+        $user = $request->user();
+        $requestedId = $request->query('journal_id', $request->input('journal_id'));
+
+        if ($requestedId !== null && $requestedId !== '') {
+            return Journal::query()
+                ->where('user_id', $user->id)
+                ->whereKey((int) $requestedId)
+                ->firstOrFail();
+        }
+
+        return Journal::query()
+            ->where('user_id', $user->id)
+            ->orderBy('id')
+            ->firstOrFail();
+    }
+}

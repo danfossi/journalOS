@@ -45,3 +45,9 @@ description: >-
 - Encrypted module models: `ModuleMood`, `ModuleEnergy`, `ModuleSleep`, `ModulePhysicalActivity`, `ModuleWork`, `ModuleHobbies`, `ModuleSocialEvents`, `ModuleCognitiveLoad`, `ModuleSubstancesHabits`. Always decrypt/filter in PHP.
 - Inline `$request->validate([...])` in controllers (no FormRequests).
 - Tests use PHPUnit `#[Test]` attribute; never use factory `->for()`.
+
+## 5. Owner Intelligence (`App\Services\OwnerIntelligence\*`)
+- Strictly separated from `Analytics` (`/journals/{slug}/analytics`). Consumes `GetJournalAnalytics`, `AdvancedAnalyticsEngine`, `KnowledgeGraphService::analyzeLifeImpacts()`, `AutobiographicalAnalyzer`, `PeopleIntelligenceService`, and `DecisionIntelligenceService` via `OwnerAnalyticsBridge` (zero duplicated formulas).
+- 11 SQLite-compatible tables (`owner_intelligence_*`), versioned knowledge items (`superseded_by_item_id`, `SoftDeletes`), `confirm` preserves original `classification`, `MIN_PSYCH_SAMPLE = 20`, `MIN_PREDICTION_SAMPLE = 14`.
+- Sanctum REST: `/api/owner-intelligence/*` and `/api/journals/{id}/owner-intelligence/*`. LLM read: `GET /llm/{accessKey}/owner-intelligence`. MCP read: `get_owner_intelligence`.
+- Docs: `docs/OWNER_INTELLIGENCE.md`.

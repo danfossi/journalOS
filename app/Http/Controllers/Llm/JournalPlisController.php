@@ -20,8 +20,11 @@ use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\OwnerDomainRegistry;
+use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 final class JournalPlisController extends Controller
 {
@@ -357,5 +360,37 @@ final class JournalPlisController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
 
         return response()->json(['synthesis' => $synthesis], 201);
+    }
+
+    public function ownerIntelligence(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $domain = is_string($request->query('domain')) && mb_trim($request->query('domain')) !== ''
+            ? mb_trim($request->query('domain'))
+            : null;
+
+        if ($domain !== null) {
+            if (!OwnerDomainRegistry::isValid($domain)) {
+                return response()->json([
+                    'error' => sprintf('Unknown Owner Intelligence domain: %s', $domain),
+                    'allowed_domains' => OwnerDomainRegistry::keys(),
+                ], 404);
+            }
+
+            try {
+                return response()->json([
+                    'domain' => $engine->getDomainDetail($journal, $domain),
+                ]);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['error' => $e->getMessage()], 404);
+            }
+        }
+
+        return response()->json([
+            'owner_intelligence' => $engine->getOverview($journal),
+        ]);
     }
 }

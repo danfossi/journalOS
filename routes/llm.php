@@ -51,6 +51,7 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/insights', [Llm\JournalPlisController::class, 'insights'])->name('llm.journal.insights');
     Route::post('llm/{accessKey}/simulate', [Llm\JournalPlisController::class, 'simulate'])->name('llm.journal.simulate');
     Route::get('llm/{accessKey}/mobile/raw-evidence', [Llm\JournalPlisController::class, 'rawMobileEvidence'])->name('llm.journal.mobile.raw-evidence');
+    Route::get('llm/{accessKey}/owner-intelligence', [Llm\JournalPlisController::class, 'ownerIntelligence'])->name('llm.journal.owner-intelligence');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
