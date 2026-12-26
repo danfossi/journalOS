@@ -3,12 +3,15 @@
  * @var \App\Models\Journal $journal
  * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\OwnerIntelligenceReport> $reports
  * @var \App\Models\OwnerIntelligenceReport|null $activeReport
+ * @var array<string, array{date: string, url: string, has_entry: bool, headline: string|null, excerpt: string|null, mood: string|null, patterns: array<int, string>}> $evidenceDetails
  */
+$evidenceDetails = $evidenceDetails ?? [];
+$evidenceDetailsJson = json_encode($evidenceDetails, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
 
 <x-app-layout :journal="$journal">
   <x-slot:title>
-    {{ __('The Mirror — Unfiltered Self') }} — {{ $journal->name }}
+    {{ __('Self-Analysis Report') }} — {{ $journal->name }}
   </x-slot>
 
   <div class="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6">
@@ -23,7 +26,7 @@
         <a href="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400">
           ← {{ __('Back to Owner Intelligence') }}
         </a>
-        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('The Mirror — Unfiltered Self') }}</h1>
+        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('Self-Analysis Report') }}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
           {{ __('Immutable, honest, non-judgmental reports answering 10 core questions. Observations, Interpretations, Hypotheses, and Recommendations are kept strictly separate.') }}
         </p>
@@ -33,7 +36,7 @@
         <form method="POST" action="{{ route('journal.owner-intelligence.mirror.generate', ['slug' => $journal->slug]) }}">
           @csrf
           <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
-            {{ __('Generate Mirror Report') }}
+            {{ __('Generate Report') }}
           </button>
         </form>
         @if ($journal->local_llm_enabled)
@@ -69,9 +72,18 @@
               {{ $activeReport->generated_at?->toDayDateTimeString() }} · {{ __('mode') }}: <span class="font-mono">{{ __($activeReport->generation_mode) }}</span> · {{ __('model') }}: <span class="font-mono">{{ $activeReport->model_identifier }}</span>
             </p>
           </div>
-          <span class="rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
-            {{ __('Coverage') }}: {{ number_format((float) ($activeReport->metadata['overall_coverage_pct'] ?? 0), 1) }}%
-          </span>
+          <div class="flex items-center gap-2">
+            <span class="rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
+              {{ __('Coverage') }}: {{ number_format((float) ($activeReport->metadata['overall_coverage_pct'] ?? 0), 1) }}%
+            </span>
+            <form method="POST" action="{{ route('journal.owner-intelligence.mirror.destroy', ['slug' => $journal->slug, 'report' => $activeReport->id]) }}" onsubmit="return confirm('{{ __('Delete this Self-Analysis Report version?') }}');">
+              @csrf
+              @method('DELETE')
+              <button type="submit" class="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50">
+                {{ __('Delete Report') }}
+              </button>
+            </form>
+          </div>
         </div>
 
         @if ($activeReport->narrative_summary)
@@ -112,20 +124,56 @@
         </div>
 
         @if (!empty($activeReport->evidence_references))
-          <div class="mt-5 border-t border-gray-100 pt-3 dark:border-gray-800">
-            <p class="text-[11px] font-semibold text-gray-600 dark:text-gray-300">{{ __('Referenced Evidence Dates') }}</p>
-            <div class="mt-1.5 flex flex-wrap gap-1">
+          <div class="mt-5 border-t border-gray-100 pt-3 dark:border-gray-800" x-data="{ selectedDate: null, details: {} }" x-init="try { details = JSON.parse($refs.evidenceDetails.textContent || '{}'); } catch (e) { details = {}; }">
+            <script type="application/json" x-ref="evidenceDetails">{!! $evidenceDetailsJson !!}</script>
+            <p class="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+              {{ __('Referenced Evidence Dates') }}
+              <span class="ml-1 font-normal text-gray-400">({{ __('click a date to inspect what happened') }})</span>
+            </p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
               @foreach ((array) $activeReport->evidence_references as $dt)
-                <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $dt }}</span>
+                <button
+                  type="button"
+                  @click="selectedDate = (selectedDate === '{{ $dt }}' ? null : '{{ $dt }}')"
+                  :class="selectedDate === '{{ $dt }}' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-100 text-gray-700 border-gray-200 hover:border-indigo-400 hover:bg-indigo-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700'"
+                  class="cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] font-medium transition"
+                >
+                  {{ $dt }}
+                </button>
               @endforeach
+            </div>
+
+            <div x-cloak x-show="selectedDate !== null && details[selectedDate]" class="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs dark:border-indigo-800/70 dark:bg-indigo-950/40">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300" x-text="selectedDate"></span>
+                    <span x-show="details[selectedDate]?.mood" class="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 dark:bg-gray-900 dark:text-gray-300" x-text="details[selectedDate]?.mood"></span>
+                  </div>
+                  <p class="font-semibold text-gray-900 dark:text-gray-100" x-text="details[selectedDate]?.headline || '{{ __('No diary entry text recorded for this day.') }}'"></p>
+                  <p x-show="details[selectedDate]?.excerpt" class="text-[11px] leading-relaxed text-gray-600 dark:text-gray-300" x-text="details[selectedDate]?.excerpt"></p>
+                  <template x-if="(details[selectedDate]?.patterns || []).length > 0">
+                    <p class="text-[11px] text-amber-800 dark:text-amber-300">
+                      <strong>{{ __('Cited by:') }}</strong>
+                      <span x-text="details[selectedDate].patterns.join(' · ')"></span>
+                    </p>
+                  </template>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <a x-show="details[selectedDate]?.url" :href="details[selectedDate]?.url || '#'" class="rounded-md bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500">
+                    {{ __('Open journal day →') }}
+                  </a>
+                  <button type="button" @click="selectedDate = null" class="cursor-pointer rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-white dark:border-gray-700 dark:text-gray-300">&times;</button>
+                </div>
+              </div>
             </div>
           </div>
         @endif
       </section>
     @else
       <div class="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center dark:border-gray-700 dark:bg-gray-900">
-        <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ __('No The Mirror report generated yet.') }}</p>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ __('Run an Owner Intelligence analysis first, then click "Generate Mirror Report" to create an immutable version v1.') }}</p>
+        <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ __('No Self-Analysis Report generated yet.') }}</p>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ __('Run an Owner Intelligence analysis first, then click "Generate Report" to create an immutable version v1.') }}</p>
       </div>
     @endif
   </div>

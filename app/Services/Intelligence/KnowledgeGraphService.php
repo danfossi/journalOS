@@ -637,7 +637,10 @@ final class KnowledgeGraphService
         }
 
         // Compute deterministic concentric layout coordinates (SVG 900 x 560)
-        $nodesList = array_values($nodesMap);
+        $isStrictNodeFilter = ($nodeType !== null && $nodeType !== '' && $nodeType !== 'all');
+        $nodesList = array_values($isStrictNodeFilter
+            ? array_filter($nodesMap, static fn(array $n): bool => $n['type'] === $nodeType)
+            : $nodesMap);
         usort($nodesList, static fn(array $a, array $b): int => $b['degree'] <=> $a['degree']);
         $totalNodes = count($nodesList);
         $cx = 450.0;
@@ -667,11 +670,17 @@ final class KnowledgeGraphService
         foreach ($nodesList as $n) {
             $coordLookup[$n['key']] = ['x' => $n['x'], 'y' => $n['y']];
         }
+        $drawnEdgesCount = 0;
         foreach ($edgesOut as &$edge) {
-            $edge['x1'] = $coordLookup[$edge['source']]['x'] ?? $cx;
-            $edge['y1'] = $coordLookup[$edge['source']]['y'] ?? $cy;
-            $edge['x2'] = $coordLookup[$edge['target']]['x'] ?? $cx;
-            $edge['y2'] = $coordLookup[$edge['target']]['y'] ?? $cy;
+            $hasSrc = isset($coordLookup[$edge['source']]);
+            $hasTgt = isset($coordLookup[$edge['target']]);
+            $edge['x1'] = $hasSrc ? $coordLookup[$edge['source']]['x'] : $cx;
+            $edge['y1'] = $hasSrc ? $coordLookup[$edge['source']]['y'] : $cy;
+            $edge['x2'] = $hasTgt ? $coordLookup[$edge['target']]['x'] : $cx;
+            $edge['y2'] = $hasTgt ? $coordLookup[$edge['target']]['y'] : $cy;
+            if ($hasSrc && $hasTgt) {
+                $drawnEdgesCount++;
+            }
         }
         unset($edge);
 
@@ -686,6 +695,7 @@ final class KnowledgeGraphService
             'stats' => [
                 'nodes_count' => $totalNodes,
                 'edges_count' => count($edgesOut),
+                'drawn_edges_count' => $drawnEdgesCount,
                 'confirmed_edges' => count(array_filter($edgesOut, static fn(array $e): bool => $e['is_confirmed'])),
                 'node_types' => $typeBreakdown,
             ],

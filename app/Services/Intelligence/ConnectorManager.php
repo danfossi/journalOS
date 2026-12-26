@@ -14,10 +14,15 @@ use App\Models\HealthMetric;
 use App\Models\Journal;
 use App\Models\JournalConnector;
 use App\Models\JournalEntry;
+use App\Models\JournalPerson;
+use App\Models\MobileEvidenceItem;
+use App\Models\RawEvidence;
+use App\Services\MobileAgent\DailyLifeSynthesizer;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Throwable;
+use ZipArchive;
 
 /**
  * Modular Data Ingestion & External Connector Framework supporting CSV, JSON, XML,
@@ -68,6 +73,12 @@ final class ConnectorManager
                 'mode' => 'file_upload',
                 'description' => 'Import VEVENT appointments and meetings with attendees and locations.',
             ],
+            'whatsapp_zip' => [
+                'key' => 'whatsapp_zip',
+                'name' => 'WhatsApp Chat Export (.zip / .txt)',
+                'mode' => 'file_upload',
+                'description' => 'Import exported WhatsApp chats (.zip or .txt) into immutable Raw Evidence with SHA-256 deduplication and optional AI diary synthesis.',
+            ],
             'incoming_webhook' => [
                 'key' => 'incoming_webhook',
                 'name' => 'Authenticated Incoming Webhook',
@@ -79,6 +90,8 @@ final class ConnectorManager
 
     /**
      * Process an uploaded file or webhook payload through a configured connector with full provenance & sync logging.
+     *
+     * @param  array<string, mixed>  $options
      */
     public function ingestPayload(
         Journal $journal,
@@ -86,6 +99,7 @@ final class ConnectorManager
         string $rawContent,
         string $triggerType = 'manual',
         ?string $filename = null,
+        array $options = [],
     ): ConnectorSyncLog {
         $startedAt = now();
         $processed = 0;
@@ -93,6 +107,7 @@ final class ConnectorManager
         $duplicates = 0;
         $failed = 0;
         $errors = [];
+        $extraNote = '';
 
         try {
             match ($connector->provider_key) {
@@ -101,14 +116,23 @@ final class ConnectorManager
                 'pdf_document_import' => $this->ingestPdf($journal, $rawContent, $filename ?? 'document.pdf', $processed, $created, $duplicates),
                 'google_maps_timeline' => $this->ingestGoogleMapsTimeline($journal, $rawContent, $processed, $created, $duplicates, $failed),
                 'calendar_ics' => $this->ingestCalendarIcs($journal, $rawContent, $processed, $created, $duplicates, $failed),
+                'whatsapp_zip' => $extraNote = $this->ingestWhatsAppExport($journal, $rawContent, $filename ?? 'whatsapp-export.zip', $options, $processed, $created, $duplicates, $failed),
                 default => $this->ingestJson($journal, $rawContent, $processed, $created, $duplicates, $failed),
             };
             $status = $failed > 0 && $created === 0 ? 'failed' : 'completed';
-            $summary = sprintf('Processed %d items (%d created, %d duplicates, %d failed).', $processed, $created, $duplicates, $failed);
+            $summary = (string) __('Processed :processed items (:created created, :duplicates duplicates, :failed failed).', [
+                'processed' => $processed,
+                'created' => $created,
+                'duplicates' => $duplicates,
+                'failed' => $failed,
+            ]);
+            if ($extraNote !== '') {
+                $summary .= ' ' . $extraNote;
+            }
         } catch (Throwable $e) {
             $status = 'failed';
             $failed++;
-            $summary = 'Ingestion error: ' . Str::limit($e->getMessage(), 240);
+            $summary = (string) __('Ingestion error: :message', ['message' => Str::limit($e->getMessage(), 240)]);
             $errors[] = $e->getMessage();
         }
 
@@ -459,6 +483,324 @@ final class ConnectorManager
             )->execute();
             $created++;
         }
+    }
+
+    /**
+     * Import WhatsApp exported .zip archives (or plain .txt chats) into immutable RawEvidence
+     * grouped per (chat, YYYY-MM-DD), resolving contacts into JournalPerson and optionally
+     * queueing MobileEvidenceItem + synthesizing up to 7 recent dates into Review Inbox drafts.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    private function ingestWhatsAppExport(
+        Journal $journal,
+        string $rawBytes,
+        string $filename,
+        array $options,
+        int &$processed,
+        int &$created,
+        int &$duplicates,
+        int &$failed,
+    ): string {
+        $queueAi = !empty($options['queue_ai_synthesis']);
+        $chatFiles = [];
+        $mediaFiles = [];
+
+        $isZip = str_starts_with($rawBytes, "PK\x03\x04") || str_ends_with(mb_strtolower($filename), '.zip');
+        if ($isZip) {
+            if (!class_exists(ZipArchive::class)) {
+                $failed++;
+
+                return (string) __('ZipArchive PHP extension is not available.');
+            }
+
+            $tmpPath = tempnam(sys_get_temp_dir(), 'jos_wa_');
+            if ($tmpPath === false) {
+                $failed++;
+
+                return (string) __('Could not create temporary file to extract ZIP archive.');
+            }
+
+            try {
+                file_put_contents($tmpPath, $rawBytes);
+                $zip = new ZipArchive();
+                if ($zip->open($tmpPath) !== true) {
+                    $failed++;
+
+                    return (string) __('Invalid or corrupted WhatsApp ZIP archive.');
+                }
+
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $entryName = (string) $zip->getNameIndex($i);
+                    if ($entryName === '' || str_ends_with($entryName, '/') || str_contains($entryName, '__MACOSX/')) {
+                        continue;
+                    }
+                    $baseName = basename($entryName);
+                    if (str_ends_with(mb_strtolower($baseName), '.txt')) {
+                        $content = $zip->getFromIndex($i);
+                        if (is_string($content) && mb_trim($content) !== '') {
+                            $chatName = preg_replace('/^WhatsApp Chat (?:with|con)\s+/iu', '', pathinfo($baseName, PATHINFO_FILENAME)) ?? pathinfo($baseName, PATHINFO_FILENAME);
+                            if (in_array(mb_strtolower(mb_trim($chatName)), ['_chat', 'chat'], true)) {
+                                $chatName = preg_replace('/^WhatsApp Chat (?:with|con)\s+/iu', '', pathinfo($filename, PATHINFO_FILENAME)) ?? 'WhatsApp Chat';
+                            }
+                            $chatFiles[] = ['name' => mb_trim($chatName) ?: 'WhatsApp Chat', 'content' => $content];
+                        }
+                    } else {
+                        $mediaFiles[] = $baseName;
+                    }
+                }
+                $zip->close();
+            } finally {
+                @unlink($tmpPath);
+            }
+        } else {
+            $chatName = preg_replace('/^WhatsApp Chat (?:with|con)\s+/iu', '', pathinfo($filename, PATHINFO_FILENAME)) ?? 'WhatsApp Chat';
+            $chatFiles[] = ['name' => mb_trim($chatName) ?: 'WhatsApp Chat', 'content' => $rawBytes];
+        }
+
+        if ($chatFiles === []) {
+            $failed++;
+
+            return (string) __('No readable .txt chat transcripts found in the uploaded file.');
+        }
+
+        $ownerSelfNames = (new TimelineHeadlineService())->ownerSelfNames($journal);
+        $importedDates = [];
+
+        foreach ($chatFiles as $chat) {
+            $grouped = $this->parseWhatsAppMessagesByDay($chat['content']);
+            foreach ($grouped as $dateStr => $messages) {
+                if ($messages === []) {
+                    continue;
+                }
+                $processed++;
+
+                $lines = [];
+                $senders = [];
+                foreach ($messages as $m) {
+                    $lines[] = sprintf('[%s] %s: %s', $m['time'], $m['sender'], $m['text']);
+                    if ($m['sender'] !== '') {
+                        $senders[$m['sender']] = true;
+                    }
+                }
+                $transcript = implode("\n", $lines);
+                $chatSlug = Str::slug($chat['name']) ?: 'chat';
+                $sourceId = 'whatsapp_zip:' . $chatSlug . ':' . $dateStr;
+                $sha256 = RawEvidence::computeSha256('whatsapp', $sourceId, $dateStr, $transcript);
+
+                $exists = RawEvidence::query()
+                    ->where('journal_id', $journal->id)
+                    ->where('sha256', $sha256)
+                    ->exists();
+
+                if ($exists) {
+                    $duplicates++;
+                    continue;
+                }
+
+                $firstDt = Carbon::parse($dateStr . ' ' . ($messages[0]['time'] ?? '12:00'));
+
+                RawEvidence::query()->create([
+                    'journal_id' => $journal->id,
+                    'entry_date' => $dateStr,
+                    'source_type' => 'whatsapp',
+                    'source_identifier' => $sourceId,
+                    'sha256' => $sha256,
+                    'raw_excerpt_or_transcript' => $transcript,
+                    'metadata_json' => [
+                        'chat' => $chat['name'],
+                        'senders' => array_keys($senders),
+                        'message_count' => count($messages),
+                        'filename' => $filename,
+                        'media_files' => $mediaFiles !== [] ? array_slice($mediaFiles, 0, 50) : [],
+                    ],
+                ]);
+
+                $sourceRecord = new ResolveSourceRecord(
+                    $journal,
+                    'whatsapp',
+                    $sourceId,
+                    $firstDt,
+                    mb_substr('WhatsApp: ' . $chat['name'] . ' (' . $dateStr . ')', 0, 250),
+                    Str::limit($transcript, 240),
+                )->execute();
+
+                foreach (array_keys($senders) as $senderName) {
+                    $norm = JournalPerson::normalizeName($senderName);
+                    if ($norm === '' || in_array($norm, $ownerSelfNames, true) || preg_match('/^\+?\d[\d\s\-]{6,}$/', $senderName) === 1) {
+                        continue;
+                    }
+                    JournalPerson::query()->firstOrCreate([
+                        'journal_id' => $journal->id,
+                        'normalized_name' => $norm,
+                    ], [
+                        'name' => mb_substr(mb_trim($senderName), 0, 120),
+                    ]);
+                }
+
+                if ($queueAi) {
+                    $eventId = 'wa_zip_' . mb_substr($sha256, 0, 32);
+                    $evExists = MobileEvidenceItem::query()
+                        ->where('journal_id', $journal->id)
+                        ->where('event_id', $eventId)
+                        ->exists();
+                    if (!$evExists) {
+                        MobileEvidenceItem::query()->create([
+                            'journal_id' => $journal->id,
+                            'source_record_id' => $sourceRecord->id,
+                            'event_id' => $eventId,
+                            'schema_version' => MobileEvidenceItem::SCHEMA_VERSION,
+                            'collector_id' => 'whatsapp_messages',
+                            'source_type' => 'whatsapp',
+                            'source_id' => $sourceId,
+                            'acquisition_method' => 'import',
+                            'completeness_level' => 'complete',
+                            'source_timestamp' => $firstDt,
+                            'occurred_at' => $firstDt,
+                            'recorded_at' => now(),
+                            'received_at' => now(),
+                            'content_hash' => $sha256,
+                            'inference_level' => 'observed',
+                            'verification_status' => 'unverified',
+                            'processing_status' => 'pending',
+                            'payload' => [
+                                'sender' => $chat['name'],
+                                'chat' => $chat['name'],
+                                'text' => Str::limit($transcript, 1500),
+                                'message_count' => count($messages),
+                                'origin' => 'whatsapp_zip_import',
+                            ],
+                        ]);
+                    }
+                }
+
+                $importedDates[$dateStr] = true;
+                $created++;
+            }
+        }
+
+        if ($queueAi && $importedDates !== []) {
+            $dates = array_keys($importedDates);
+            rsort($dates);
+            $synthesizer = app(DailyLifeSynthesizer::class);
+            $synthesizedCount = 0;
+            foreach (array_slice($dates, 0, 7) as $d) {
+                try {
+                    $synthesizer->synthesizeDate($journal, $d, forceAutoApply: false, userId: $journal->user_id);
+                    $synthesizedCount++;
+                } catch (Throwable) {
+                    // Leave evidence queued for Review Inbox / external LLM agent
+                }
+            }
+
+            return (string) __('AI drafts queued for :synth recent day(s) in Review Inbox (:total days stored in Raw Evidence).', [
+                'synth' => $synthesizedCount,
+                'total' => count($dates),
+            ]);
+        }
+
+        return $importedDates !== []
+            ? (string) __('Stored across :total day(s) in Raw Evidence (ready for AI/LLM analysis).', ['total' => count($importedDates)])
+            : '';
+    }
+
+    /**
+     * Parse Italian/international WhatsApp chat text into day-grouped messages (`YYYY-MM-DD`).
+     *
+     * @return array<string, array<int, array{time: string, sender: string, text: string}>>
+     */
+    private function parseWhatsAppMessagesByDay(string $text): array
+    {
+        $clean = str_replace(["\u{200E}", "\u{200F}", "\u{FEFF}"], '', $text);
+        $lines = preg_split('/\r\n|\r|\n/', $clean) ?: [];
+
+        $grouped = [];
+        $currentDate = null;
+        $currentIdx = null;
+
+        $patterns = [
+            // [DD/MM/YY, HH:MM:SS] Sender: Message  OR  [DD/MM/YYYY, HH:MM] Sender: Message
+            '/^\[(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{2,4}),?\s+(\d{1,2}:\d{2})(?::\d{2})?\s*([APap][Mm])?\]\s+([^:]+):\s*(.*)$/u',
+            // DD/MM/YY, HH:MM - Sender: Message  OR  DD/MM/YYYY, HH:MM - Sender: Message
+            '/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{2,4}),?\s+(\d{1,2}:\d{2})(?::\d{2})?\s*([APap][Mm])?\s*[-–]\s*([^:]+):\s*(.*)$/u',
+        ];
+
+        $skipRegex = '/(end-to-end encrypted|crittografat[ia] end-to-end|media omitted|file multimediale omesso|<media omessi>|this message was deleted|questo messaggio è stato eliminato)/iu';
+
+        foreach ($lines as $rawLine) {
+            $line = mb_trim($rawLine);
+            if ($line === '') {
+                continue;
+            }
+
+            $matched = null;
+            foreach ($patterns as $pat) {
+                if (preg_match($pat, $line, $m) === 1) {
+                    $matched = $m;
+                    break;
+                }
+            }
+
+            if ($matched !== null) {
+                $p1 = (int) $matched[1];
+                $p2 = (int) $matched[2];
+                $yr = (int) $matched[3];
+                if ($yr < 100) {
+                    $yr += 2000;
+                }
+                $timeStr = $matched[4];
+                $ampm = mb_strtoupper(mb_trim($matched[5]));
+                $sender = mb_trim($matched[6]);
+                $body = mb_trim($matched[7]);
+
+                if ($ampm !== '') {
+                    // US M/D/Y format
+                    $month = $p1;
+                    $day = $p2;
+                    try {
+                        $timeStr = Carbon::createFromFormat('g:i A', $timeStr . ' ' . $ampm)->format('H:i');
+                    } catch (Throwable) {
+                        $timeStr = '12:00';
+                    }
+                } else {
+                    // Italian/EU D/M/Y format (fallback swap only if second part > 12)
+                    if ($p2 > 12 && $p1 <= 12) {
+                        $month = $p1;
+                        $day = $p2;
+                    } else {
+                        $day = $p1;
+                        $month = $p2;
+                    }
+                }
+
+                if (!checkdate($month, $day, $yr)) {
+                    $currentDate = null;
+                    $currentIdx = null;
+                    continue;
+                }
+
+                if ($body === '' || preg_match($skipRegex, $body) === 1) {
+                    $currentDate = null;
+                    $currentIdx = null;
+                    continue;
+                }
+
+                $dateStr = sprintf('%04d-%02d-%02d', $yr, $month, $day);
+                $grouped[$dateStr][] = [
+                    'time' => mb_strlen($timeStr) === 4 ? ('0' . $timeStr) : $timeStr,
+                    'sender' => $sender,
+                    'text' => $body,
+                ];
+                $currentDate = $dateStr;
+                $currentIdx = count($grouped[$dateStr]) - 1;
+            } elseif ($currentDate !== null && $currentIdx !== null && preg_match('/^\[\d{1,2}[\/\.-]\d{1,2}/', $line) !== 1) {
+                $grouped[$currentDate][$currentIdx]['text'] .= ' ' . $line;
+            }
+        }
+
+        ksort($grouped);
+
+        return $grouped;
     }
 
     private function ensureEntry(Journal $journal, Carbon $dt): JournalEntry

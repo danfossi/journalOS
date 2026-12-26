@@ -356,6 +356,6 @@ final class OwnerIntelligenceTest extends TestCase
         $this->actingAs($user)
             ->get(route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]))
             ->assertOk()
-            ->assertSee('The Mirror');
+            ->assertSee('Self-Analysis Report');
     }
 }

@@ -23,6 +23,7 @@ use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
+use ZipArchive;
 
 final class GraphEvidenceMediaLocalizationTest extends TestCase
 {
@@ -409,7 +410,7 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
         $this->assertStringContainsString('Tech e homelab', (string) ($oiItems['observed_hobbies'] ?? ''));
 
         $mirror = app(\App\Services\OwnerIntelligence\TheMirrorService::class)->generate($journal, $user, false);
-        $this->assertStringContainsString('Report Senza Filtri', $mirror->title);
+        $this->assertStringContainsString('Report di Auto-Analisi', $mirror->title);
         $this->assertStringContainsString('Quali sono i punti di forza più evidenti?', $mirror->sections[0]['question']);
 
         app()->setLocale('it');
@@ -428,5 +429,200 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
         $ans = (new \App\Actions\Intelligence\AnswerLifeIntelligenceQuery($journal, 'Chi ero cinque anni fa?'))->execute();
         $this->assertNotEmpty($ans['qualitative_sections']);
         $this->assertStringContainsString('Ritratto di Te', $ans['qualitative_sections'][0]['title']);
+    }
+
+    #[Test]
+    public function graph_type_filter_returns_only_matching_node_types_and_translates_options(): void
+    {
+        $user = User::factory()->create(['locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        KnowledgeGraphEdge::query()->create([
+            'journal_id' => $journal->id,
+            'source_node_type' => 'event',
+            'source_node_id' => 101,
+            'source_label' => 'Cena al Tablo',
+            'relation_type' => 'occurred_at',
+            'target_node_type' => 'place',
+            'target_node_id' => 202,
+            'target_label' => 'Torino',
+            'weight' => 1.0,
+            'inference_level' => 'observed',
+            'verification_status' => 'verified',
+            'confidence' => 1.0,
+        ]);
+
+        $snap = (new KnowledgeGraphService())->getGraphSnapshot($journal, 'place');
+        $this->assertCount(1, $snap['nodes']);
+        $this->assertSame('place', $snap['nodes'][0]['type']);
+        $this->assertSame('Torino', $snap['nodes'][0]['label']);
+        $this->assertCount(1, $snap['edges']);
+
+        $this->actingAs($user)
+            ->get(route('journal.graph.index', ['slug' => $journal->slug, 'type' => 'place']))
+            ->assertOk()
+            ->assertSee('Torino')
+            ->assertSee('Organizzazione')
+            ->assertSee('Luogo')
+            ->assertSee('Evento');
+    }
+
+    #[Test]
+    public function self_analysis_report_can_be_deleted_and_shows_clickable_evidence_dates(): void
+    {
+        $user = User::factory()->create(['locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2026,
+            'month' => 12,
+            'day' => 15,
+        ]);
+        \App\Models\ModuleMood::query()->create(['journal_entry_id' => $entry->id, 'mood' => 'bad']);
+
+        $report = \App\Models\OwnerIntelligenceReport::query()->create([
+            'journal_id' => $journal->id,
+            'user_id' => $user->id,
+            'report_type' => 'the_mirror',
+            'title' => 'Report di Auto-Analisi v1',
+            'version' => 1,
+            'generation_mode' => 'deterministic',
+            'model_identifier' => 'deterministic-owner-intelligence',
+            'sections' => [],
+            'evidence_references' => ['2026-12-15'],
+            'narrative_summary' => 'Test summary',
+            'metadata' => ['overall_coverage_pct' => 50.0],
+            'generated_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]))
+            ->assertOk()
+            ->assertSee('Report di Auto-Analisi')
+            ->assertSee('Elimina Report')
+            ->assertSee('2026-12-15')
+            ->assertSee(route('journal.entry.show', ['slug' => $journal->slug, 'year' => 2026, 'month' => 12, 'day' => 15]));
+
+        $this->actingAs($user)
+            ->delete(route('journal.owner-intelligence.mirror.destroy', ['slug' => $journal->slug, 'report' => $report->id]))
+            ->assertRedirect(route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]));
+
+        $this->assertDatabaseMissing('owner_intelligence_reports', ['id' => $report->id]);
+    }
+
+    #[Test]
+    public function whatsapp_zip_connector_imports_deduplicates_and_queues_ai_evidence(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Dennis', 'locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        $connector = \App\Models\JournalConnector::query()->create([
+            'journal_id' => $journal->id,
+            'provider_key' => 'whatsapp_zip',
+            'name' => 'Archivio WhatsApp',
+            'status' => 'configured',
+            'sync_schedule' => 'manual',
+        ]);
+
+        $chatText = implode("\n", [
+            "\u{200E}[19/12/26, 20:10:00] Marco Rossi: Ci vediamo al Tablo alle 21:30?",
+            '[19/12/26, 20:12:30] Dennis: Perfetto, arrivo puntuale!',
+            '20/12/2026, 09:05 - Marco Rossi: Bella serata ieri!',
+        ]);
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'wa_test_');
+        $zip = new ZipArchive();
+        $zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('WhatsApp Chat con Marco Rossi.txt', $chatText);
+        $zip->close();
+        $zipBytes = (string) file_get_contents($tmpZip);
+        @unlink($tmpZip);
+
+        $manager = new \App\Services\Intelligence\ConnectorManager();
+        $log1 = $manager->ingestPayload($journal, $connector, $zipBytes, 'manual_upload', 'marco.zip', ['queue_ai_synthesis' => true]);
+        $log2 = $manager->ingestPayload($journal, $connector, $zipBytes, 'manual_upload', 'marco.zip', ['queue_ai_synthesis' => false]);
+
+        $this->assertSame(2, $log1->items_created);
+        $this->assertSame(0, $log1->items_failed);
+        $this->assertSame(2, $log2->items_skipped_duplicate);
+        $this->assertSame(2, RawEvidence::query()->where('journal_id', $journal->id)->where('source_type', 'whatsapp')->count());
+        $this->assertSame(2, \App\Models\MobileEvidenceItem::query()->where('journal_id', $journal->id)->where('collector_id', 'whatsapp_messages')->count());
+        $this->assertTrue(JournalPerson::query()->where('journal_id', $journal->id)->where('normalized_name', 'marco rossi')->exists());
+    }
+
+    #[Test]
+    public function finance_treats_confirmed_as_verified_disables_sparse_projections_and_deletes_transactions(): void
+    {
+        $user = User::factory()->create(['locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        $txExpense = \App\Models\FinancialTransaction::query()->create([
+            'journal_id' => $journal->id,
+            'transaction_type' => 'expense',
+            'amount' => 1500.0,
+            'currency' => 'EUR',
+            'category' => 'taxes',
+            'transaction_status' => 'confirmed',
+            'transacted_at' => '2026-06-18',
+        ]);
+        \App\Models\FinancialTransaction::query()->create([
+            'journal_id' => $journal->id,
+            'transaction_type' => 'transfer',
+            'amount' => 10000.0,
+            'currency' => 'EUR',
+            'category' => 'investments',
+            'transaction_status' => 'confirmed',
+            'transacted_at' => '2025-11-25',
+        ]);
+
+        $res = (new \App\Services\Intelligence\FinanceIntelligenceService())->analyze($journal);
+        $this->assertSame(0.0, $res['cash_flow']['unverified_expenses']);
+        $this->assertSame(1500.0, $res['cash_flow']['verified_expenses']);
+        $this->assertSame(10000.0, $res['cash_flow']['total_transfers']);
+        $this->assertNull($res['net_worth']['projected_12m_net_worth']);
+        $this->assertFalse($res['net_worth']['projection_available']);
+
+        $this->actingAs($user)
+            ->get(route('journal.finance.index', ['slug' => $journal->slug]))
+            ->assertOk()
+            ->assertSee('dati insufficienti')
+            ->assertSee('Dati finanziari incompleti')
+            ->assertSee('Transazioni Recenti (2)');
+
+        $this->actingAs($user)
+            ->delete(route('journal.finance.transactions.destroy', ['slug' => $journal->slug, 'transaction' => $txExpense->id]))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('financial_transactions', ['id' => $txExpense->id]);
+    }
+
+    #[Test]
+    public function decisions_and_analytics_render_clean_italian_labels(): void
+    {
+        $user = User::factory()->create(['locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        \App\Models\Decision::query()->create([
+            'journal_id' => $journal->id,
+            'title' => 'Passare al server Linux',
+            'decided_at' => '2026-12-16',
+            'next_review_date' => '2027-01-15',
+            'domain' => 'personal',
+            'status' => 'decided',
+            'reasoning' => 'Più stabilità',
+            'expected_outcomes' => 'Zero downtime',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('journal.decisions.index', ['slug' => $journal->slug]))
+            ->assertOk()
+            ->assertSee('Deciso:')
+            ->assertSee('Prossima revisione:')
+            ->assertSee('Ragionamento:')
+            ->assertSee('Atteso:')
+            ->assertDontSee('Decided:')
+            ->assertDontSee('Next review:')
+            ->assertDontSee('Reasoning:');
     }
 }

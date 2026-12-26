@@ -84,7 +84,14 @@ final class JournalIntegrationsSettingsController extends Controller
 
         $file = $request->file('import_file');
         $raw = (string) file_get_contents($file->getRealPath());
-        $log = $manager->ingestPayload($journal, $record, $raw, 'manual_upload', $file->getClientOriginalName());
+        $log = $manager->ingestPayload(
+            $journal,
+            $record,
+            $raw,
+            'manual_upload',
+            $file->getClientOriginalName(),
+            ['queue_ai_synthesis' => $request->boolean('run_ai_synthesis', false)],
+        );
 
         return back()->with('status', $log->summary ?? __('Import completed.'));
     }

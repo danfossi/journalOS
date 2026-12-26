@@ -67,7 +67,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
           {{ __('Open in Analytics →') }}
         </a>
         <a href="{{ route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]) }}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60">
-          {{ __('The Mirror') }} @if ($latestMirror) <span class="ml-1 font-mono text-[10px]">v{{ $latestMirror->version }}</span> @endif
+          {{ __('Self-Analysis Report') }} @if ($latestMirror) <span class="ml-1 font-mono text-[10px]">v{{ $latestMirror->version }}</span> @endif
         </a>
         <form method="POST" action="{{ route('journal.owner-intelligence.analyze', ['slug' => $journal->slug]) }}">
           @csrf

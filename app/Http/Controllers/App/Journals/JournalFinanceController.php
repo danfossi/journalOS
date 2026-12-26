@@ -152,4 +152,17 @@ final class JournalFinanceController extends Controller
 
         return back()->with('status', __('Financial account deleted.'));
     }
+
+    public function destroyTransaction(Request $request, string $slug, int $transaction): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        FinancialTransaction::query()
+            ->where('journal_id', $journal->id)
+            ->whereKey($transaction)
+            ->delete();
+
+        return back()->with('status', __('Transaction deleted.'));
+    }
 }

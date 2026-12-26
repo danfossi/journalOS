@@ -26,6 +26,7 @@ $preparedNodes = array_values(array_map(static function (array $node) use ($jour
     return [
         'key' => (string) $node['key'],
         'type' => $type,
+        'type_label' => (string) __(ucfirst($type)),
         'label' => (string) $node['label'],
         'short_label' => \Illuminate\Support\Str::limit((string) $node['label'], 22),
         'degree' => $degree,
@@ -48,27 +49,30 @@ foreach ($preparedNodes as $idx => $n) {
 }
 
 $preparedEdges = [];
+$inspectorEdges = [];
 foreach ($snapshot['edges'] as $edge) {
     $srcKey = (string) $edge['source'];
     $tgtKey = (string) $edge['target'];
-    if (! isset($nodeIndexByKey[$srcKey], $nodeIndexByKey[$tgtKey])) {
+    $hasSrc = isset($nodeIndexByKey[$srcKey]);
+    $hasTgt = isset($nodeIndexByKey[$tgtKey]);
+    if (! $hasSrc && ! $hasTgt) {
         continue;
     }
 
-    $srcIdx = $nodeIndexByKey[$srcKey];
-    $tgtIdx = $nodeIndexByKey[$tgtKey];
+    $srcIdx = $hasSrc ? $nodeIndexByKey[$srcKey] : -1;
+    $tgtIdx = $hasTgt ? $nodeIndexByKey[$tgtKey] : -1;
     $weight = (float) ($edge['weight'] ?? 1.0);
 
-    $preparedEdges[] = [
+    $formatted = [
         'id' => (int) $edge['id'],
         'source' => $srcKey,
         'target' => $tgtKey,
         'source_idx' => $srcIdx,
         'target_idx' => $tgtIdx,
-        'x1' => $preparedNodes[$srcIdx]['x'],
-        'y1' => $preparedNodes[$srcIdx]['y'],
-        'x2' => $preparedNodes[$tgtIdx]['x'],
-        'y2' => $preparedNodes[$tgtIdx]['y'],
+        'x1' => $hasSrc ? $preparedNodes[$srcIdx]['x'] : 450.0,
+        'y1' => $hasSrc ? $preparedNodes[$srcIdx]['y'] : 280.0,
+        'x2' => $hasTgt ? $preparedNodes[$tgtIdx]['x'] : 450.0,
+        'y2' => $hasTgt ? $preparedNodes[$tgtIdx]['y'] : 280.0,
         'source_label' => (string) $edge['source_label'],
         'target_label' => (string) $edge['target_label'],
         'relation_type' => (string) $edge['relation_type'],
@@ -84,12 +88,18 @@ foreach ($snapshot['edges'] as $edge) {
         'occurrences' => is_array($edge['occurrences'] ?? null) ? $edge['occurrences'] : [],
         'provenance_sources' => is_array($edge['provenance_sources'] ?? null) ? $edge['provenance_sources'] : [],
     ];
+
+    $inspectorEdges[] = $formatted;
+    if ($hasSrc && $hasTgt) {
+        $preparedEdges[] = $formatted;
+    }
 }
 
 $graphPayloadJson = json_encode([
     'storageKey' => 'journalos_kg_pos_'.$journal->id,
     'nodes' => $preparedNodes,
     'edges' => $preparedEdges,
+    'inspectorEdges' => $inspectorEdges,
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
 ?>
 
@@ -132,7 +142,7 @@ $graphPayloadJson = json_encode([
         <select name="type" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
           <option value="all">{{ __('All node types') }}</option>
           @foreach ($nodeTypes as $nt)
-            <option value="{{ $nt }}" @selected($filters['type'] === $nt)>{{ ucfirst($nt) }}</option>
+            <option value="{{ $nt }}" @selected($filters['type'] === $nt)>{{ __(ucfirst($nt)) }}</option>
           @endforeach
         </select>
       </div>
@@ -250,7 +260,7 @@ $graphPayloadJson = json_encode([
                     font-size="10"
                     class="pointer-events-none font-medium"
                   >{{ $node['short_label'] }}</text>
-                  <title>{{ strtoupper($node['type']) }}: {{ $node['label'] }} ({{ $node['degree'] }} links — drag to move, click to inspect, double-click to traverse)</title>
+                  <title>{{ $node['type_label'] }}: {{ $node['label'] }} ({{ $node['degree'] }} {{ __('connections') }})</title>
                 </g>
               @endforeach
             </g>
@@ -271,7 +281,7 @@ $graphPayloadJson = json_encode([
         <div x-cloak x-show="selectedNode !== null" class="mt-3 space-y-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-3 text-xs dark:border-sky-900 dark:bg-sky-950/40">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-              <span class="rounded bg-sky-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-950 dark:bg-sky-900 dark:text-sky-100" x-text="selectedNode?.type"></span>
+              <span class="rounded bg-sky-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-950 dark:bg-sky-900 dark:text-sky-100" x-text="selectedNode?.type_label || selectedNode?.type"></span>
               <strong class="text-sm text-gray-900 dark:text-gray-100" x-text="selectedNode?.label"></strong>
               <span class="text-gray-500 dark:text-gray-400" x-text="`(${selectedNode?.degree || 0} {{ __('connections') }})`"></span>
             </div>
@@ -376,17 +386,17 @@ $graphPayloadJson = json_encode([
       <div class="rounded-xl border border-emerald-200 bg-white p-5 shadow-xs dark:border-emerald-900/60 dark:bg-gray-900">
         <h2 class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">{{ __('People, Places & Circumstances to Encourage') }}</h2>
         <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-          {{ __('Factors consistently associated with higher mood & energy versus your personal baseline (:mood / :energy).', ['mood' => $impacts['baseline']['mood'] ?? 'n/a', 'energy' => $impacts['baseline']['energy'] ?? 'n/a']) }}
+          {{ __('Factors consistently associated with higher mood & energy versus your personal baseline (:mood / :energy).', ['mood' => $impacts['baseline']['mood'] ?? __('n/a'), 'energy' => $impacts['baseline']['energy'] ?? __('n/a')]) }}
         </p>
         <div class="mt-3 space-y-2">
           @forelse ($impacts['encourage'] as $item)
             <div class="flex items-center justify-between rounded-lg bg-emerald-50/70 px-3 py-2 text-xs dark:bg-emerald-950/30">
               <div>
-                <span class="rounded bg-emerald-200/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{{ $item['kind'] }}</span>
+                <span class="rounded bg-emerald-200/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{{ __(ucfirst($item['kind'])) }}</span>
                 <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $item['label'] }}</strong>
                 <span class="ml-1 text-gray-500">(n={{ $item['sample_size'] }})</span>
               </div>
-              <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-300">+{{ number_format($item['composite_impact'], 2) }} (Mood {{ sprintf('%+.2f', $item['mood_delta']) }})</span>
+              <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-300">+{{ number_format($item['composite_impact'], 2) }} ({{ __('Mood') }} {{ sprintf('%+.2f', $item['mood_delta']) }})</span>
             </div>
           @empty
             <p class="text-xs text-gray-500">{{ __('More multi-day observations needed (min n=3) to surface statistically meaningful positive factors.') }}</p>
@@ -403,11 +413,11 @@ $graphPayloadJson = json_encode([
           @forelse ($impacts['eliminate_or_review'] as $item)
             <div class="flex items-center justify-between rounded-lg bg-rose-50/70 px-3 py-2 text-xs dark:bg-rose-950/30">
               <div>
-                <span class="rounded bg-rose-200/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-900 dark:bg-rose-900 dark:text-rose-100">{{ $item['kind'] }}</span>
+                <span class="rounded bg-rose-200/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-900 dark:bg-rose-900 dark:text-rose-100">{{ __(ucfirst($item['kind'])) }}</span>
                 <strong class="ml-1 text-gray-900 dark:text-gray-100">{{ $item['label'] }}</strong>
                 <span class="ml-1 text-gray-500">(n={{ $item['sample_size'] }})</span>
               </div>
-              <span class="font-mono font-semibold text-rose-700 dark:text-rose-300">{{ sprintf('%+.2f', $item['composite_impact']) }} (Mood {{ sprintf('%+.2f', $item['mood_delta']) }})</span>
+              <span class="font-mono font-semibold text-rose-700 dark:text-rose-300">{{ sprintf('%+.2f', $item['composite_impact']) }} ({{ __('Mood') }} {{ sprintf('%+.2f', $item['mood_delta']) }})</span>
             </div>
           @empty
             <p class="text-xs text-gray-500">{{ __('No consistent negative impact factors detected above threshold.') }}</p>
@@ -423,14 +433,14 @@ $graphPayloadJson = json_encode([
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-5">
         <select name="source_node_type" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
           @foreach ($nodeTypes as $nt)
-            <option value="{{ $nt }}">{{ ucfirst($nt) }}</option>
+            <option value="{{ $nt }}">{{ __(ucfirst($nt)) }}</option>
           @endforeach
         </select>
         <input type="text" name="source_label" required placeholder="{{ __('Source entity (e.g. Marco)') }}" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         <input type="text" name="relation_type" required placeholder="{{ __('works_at / influenced / occurred_at') }}" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         <select name="target_node_type" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
           @foreach ($nodeTypes as $nt)
-            <option value="{{ $nt }}" @selected($nt === 'organization')>{{ ucfirst($nt) }}</option>
+            <option value="{{ $nt }}" @selected($nt === 'organization')>{{ __(ucfirst($nt)) }}</option>
           @endforeach
         </select>
         <input type="text" name="target_label" required placeholder="{{ __('Target entity (e.g. Torino Lab)') }}" class="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />

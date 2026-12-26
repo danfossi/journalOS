@@ -62,6 +62,17 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_entries` | Read | `year` | `month` | Reads all entries for a full year or a single month as Markdown |
 | `search_entries` | Read | *(none)* | `query`, `from`, `to`, `mood`, `energy`, `health`, `day_type`, `work_mode`, `work_load`, `work_procrastinated`, `physical_activity`, `sexual_activity`, `hobbies`, `weather`, `people`, `tags`, `sort`, `page`, `per_page` | Full-text search in notes and multi-criteria filtering across journal entries |
 | `get_stats` | Read | *(none)* | `from`, `to`, `range`, `year`, `month`, `date` | Multi-horizon analytics, averages, distributions, streaks, multi-year comparison, and automatic correlations |
+| `get_raw_evidence` | Read | *(none)* | `date`, `from`, `to`, `source_type`, `q`, `limit`, `page` | Reads immutable verbatim source transcripts (`whatsapp`, `sms`, `audio_transcript`, `photo_ocr`, `pdf`, `email`, `csv`) |
+| `get_owner_intelligence` | Read | *(none)* | `domain` | Reads Owner Intelligence overview (Personal DNA, 12 domains, patterns, correlations, anomalies, predictions, latest Self-Analysis Report) |
+| `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
+| `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
+| `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |
+| `get_knowledge_graph` | Read | *(none)* | `type`, `as_of`, `q` | Reads temporally aware Knowledge Graph snapshot and life impact factors |
+| `record_raw_evidence` | Write | `date`, `source_type`, `source_identifier`, `raw_excerpt_or_transcript` | `metadata_json`, `sha256` | Stores immutable primary source excerpts (idempotent by `sha256`; also populated by Settings → Integrations → WhatsApp `.zip` importer) |
+| `record_event` | Write | `event_type`, `name` | `event_date`, `description`, `people`, `locations`, `source_type`, `source_identifier`, `evidence_excerpt` | Records a structured `LifeEvent` with provenance (co-participation in `people[]` builds `person ↔ person` graph edges) |
+| `record_decision` | Write | `title`, `decided_at` | `domain`, `context`, `alternatives`, `selected_option`, `reasoning`, `expected_outcomes`, `risks` | Records a decision with automatic 30/90/180-day review scheduling |
+| `record_media` | Write | `media_type`, `title` | `creator`, `consumed_at`, `completion_status`, `rating`, `topics`, `related_people` | Records consumed media/cultural items (including `movie` and `tech`) |
+| `upsert_person_dossier` | Write | `name` | `aliases`, `merge`, `biographical`, `psychological` | Creates or merges a structured People Intelligence dossier |
 | `update_entry` | Write | `year`, `month`, `day` | `notes`, `append_notes`, `reset_notes`, `modules`, `reset_modules`, `add_books`, `remove_books` | Creates or updates notes, multiple modules, resets, and books atomically; returns updated Markdown |
 | `update_notes` | Write | `year`, `month`, `day`, `notes` | `append` (bool) | Writes or appends notes for a date; returns updated Markdown |
 | `reset_notes` | Write | `year`, `month`, `day` | *(none)* | Clears notes for a date |

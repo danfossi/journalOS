@@ -59,16 +59,28 @@ final class FinanceIntelligenceService
 
         $totalIncome = 0.0;
         $totalExpenses = 0.0;
+        $totalTransfers = 0.0;
         $verifiedExpenses = 0.0;
         $unverifiedExpenses = 0.0;
         $recurringMonthlyTotal = 0.0;
         $byCategory = [];
         $monthlyCashFlow = [];
         $subscriptions = [];
+        $earliestDate = null;
+        $latestDate = null;
 
         foreach ($transactions as $tx) {
             $amt = (float) $tx->amount;
-            $monthKey = $tx->transacted_at?->format('Y-m') ?? now()->format('Y-m');
+            $txDate = $tx->transacted_at;
+            if ($txDate !== null) {
+                if ($earliestDate === null || $txDate->lt($earliestDate)) {
+                    $earliestDate = $txDate->copy();
+                }
+                if ($latestDate === null || $txDate->gt($latestDate)) {
+                    $latestDate = $txDate->copy();
+                }
+            }
+            $monthKey = $txDate?->format('Y-m') ?? now()->format('Y-m');
             if (!isset($monthlyCashFlow[$monthKey])) {
                 $monthlyCashFlow[$monthKey] = ['month' => $monthKey, 'income' => 0.0, 'expenses' => 0.0, 'net' => 0.0];
             }
@@ -79,7 +91,7 @@ final class FinanceIntelligenceService
             } elseif ($tx->transaction_type === 'expense') {
                 $totalExpenses += $amt;
                 $monthlyCashFlow[$monthKey]['expenses'] = round($monthlyCashFlow[$monthKey]['expenses'] + $amt, 2);
-                if ($tx->transaction_status === 'verified') {
+                if (in_array($tx->transaction_status, ['verified', 'confirmed'], true)) {
                     $verifiedExpenses += $amt;
                 } else {
                     $unverifiedExpenses += $amt;
@@ -97,13 +109,18 @@ final class FinanceIntelligenceService
                         'is_subscription' => $tx->is_subscription,
                     ];
                 }
+            } elseif ($tx->transaction_type === 'transfer') {
+                $totalTransfers += $amt;
             }
             $monthlyCashFlow[$monthKey]['net'] = round($monthlyCashFlow[$monthKey]['income'] - $monthlyCashFlow[$monthKey]['expenses'], 2);
         }
 
         arsort($byCategory);
         ksort($monthlyCashFlow);
-        $monthsObserved = max(1, count($monthlyCashFlow));
+        $monthsWithData = count($monthlyCashFlow);
+        $spanMonths = ($earliestDate !== null && $latestDate !== null)
+            ? max(1, (int) $earliestDate->startOfMonth()->diffInMonths($latestDate->startOfMonth()) + 1)
+            : max(1, $monthsWithData);
 
         $budgets = FinancialBudget::query()->where('journal_id', $journal->id)->get();
         $budgetAdherence = [];
@@ -131,24 +148,35 @@ final class FinanceIntelligenceService
             ->limit(120)
             ->get();
 
-        $avgMonthlySavings = round(($totalIncome - $totalExpenses) / $monthsObserved, 2);
+        $avgMonthlySavings = round(($totalIncome - $totalExpenses) / $spanMonths, 2);
+        $projectionAvailable = ($totalIncome > 0.0 && $monthsWithData >= 3);
 
         return [
             'net_worth' => [
                 'total_assets' => round($totalAssets, 2),
                 'total_liabilities' => round($totalLiabilities, 2),
                 'current_net_worth' => $currentNetWorth,
-                'projected_12m_net_worth' => round($currentNetWorth + ($avgMonthlySavings * 12), 2),
+                'projected_12m_net_worth' => $projectionAvailable ? round($currentNetWorth + ($avgMonthlySavings * 12), 2) : null,
+                'projection_available' => $projectionAvailable,
             ],
             'cash_flow' => [
                 'total_income' => round($totalIncome, 2),
                 'total_expenses' => round($totalExpenses, 2),
+                'total_transfers' => round($totalTransfers, 2),
                 'verified_expenses' => round($verifiedExpenses, 2),
                 'unverified_expenses' => round($unverifiedExpenses, 2),
                 'net_cash_flow' => round($totalIncome - $totalExpenses, 2),
                 'avg_monthly_net' => $avgMonthlySavings,
                 'savings_rate_pct' => $totalIncome > 0 ? round((($totalIncome - $totalExpenses) / $totalIncome) * 100.0, 1) : null,
                 'monthly_series' => array_values($monthlyCashFlow),
+            ],
+            'data_quality' => [
+                'has_accounts' => $accounts->isNotEmpty(),
+                'has_income' => $totalIncome > 0.0,
+                'transactions_count' => $transactions->count(),
+                'months_with_data' => $monthsWithData,
+                'span_months' => $spanMonths,
+                'is_complete_for_projections' => $accounts->isNotEmpty() && $projectionAvailable,
             ],
             'spending_by_category' => $byCategory,
             'subscriptions_and_recurring' => array_values($subscriptions),

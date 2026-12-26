@@ -50,7 +50,7 @@
           <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">{{ __('Domain') }}</label>
           <select name="domain" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
             @foreach ($domains as $dom)
-              <option value="{{ $dom }}">{{ ucfirst($dom) }}</option>
+              <option value="{{ $dom }}">{{ __(ucfirst($dom)) }}</option>
             @endforeach
           </select>
         </div>
@@ -101,9 +101,9 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $dec->title }}</span>
-              <span class="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ $dec->domain }}</span>
+              <span class="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ __(ucfirst($dec->domain)) }}</span>
               @if ($dec->outcome_alignment)
-                <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">{{ $dec->outcome_alignment }}</span>
+                <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">{{ __(ucfirst($dec->outcome_alignment)) }}</span>
               @endif
               <p class="mt-0.5 text-gray-500">
                 {{ __('Decided:') }} {{ $dec->decided_at->format('Y-m-d') }}
@@ -142,7 +142,7 @@
             <input type="text" name="lessons_learned" placeholder="{{ __('Key lesson learned') }}" class="rounded border border-gray-200 bg-white px-2 py-1 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
             <select name="outcome_alignment" class="rounded border border-gray-200 bg-white px-2 py-1 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
               @foreach ($alignments as $al)
-                <option value="{{ $al }}">{{ ucfirst($al) }}</option>
+                <option value="{{ $al }}">{{ __(ucfirst($al)) }}</option>
               @endforeach
             </select>
             <button type="submit" class="cursor-pointer rounded bg-gray-900 px-3 py-1 font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900">{{ __('Log Review') }}</button>

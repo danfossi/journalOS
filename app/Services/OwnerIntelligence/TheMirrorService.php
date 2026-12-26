@@ -148,7 +148,7 @@ final readonly class TheMirrorService
                     'observations' => $vulnerabilities !== [] ? [$vulnerabilities[0]] : [(string) __('Focus on increasing domain tracking coverage so higher-confidence assessments become possible.')],
                     'interpretations' => [],
                     'hypotheses' => [],
-                    'recommendations' => [(string) __('Pick a single concrete experiment for the next 14 days and re-run The Mirror afterwards to compare.')],
+                    'recommendations' => [(string) __('Pick a single concrete experiment for the next 14 days and generate a new Self-Analysis Report afterwards to compare.')],
                 ],
             ];
 
@@ -158,7 +158,7 @@ final readonly class TheMirrorService
 
             if ($useAi && $journal->local_llm_enabled) {
                 $aiLang = app()->getLocale() === 'it' ? ' ALWAYS write in Italian.' : '';
-                $sys = 'You are The Mirror, an honest, direct, non-judgmental, evidence-grounded personal intelligence analyst. Never invent data or numbers. Never give clinical diagnoses.' . $aiLang;
+                $sys = 'You are an honest, direct, non-judgmental, evidence-grounded executive self-analysis analyst. Never invent data or numbers. Never give clinical diagnoses.' . $aiLang;
                 $prompt = "Write a concise, unfiltered executive reflection (max 250 words) strictly based on these precomputed sections:\n" . json_encode($sections, JSON_UNESCAPED_UNICODE);
                 $aiRes = $this->ai->generate($journal, $sys, $prompt, 'report_generation', false, $owner->id);
                 if ($aiRes['ok'] && $aiRes['text'] !== null && mb_trim($aiRes['text']) !== '') {
@@ -179,7 +179,7 @@ final readonly class TheMirrorService
                 'user_id' => $owner->id,
                 'model_run_id' => $dna?->model_run_id,
                 'report_type' => 'the_mirror',
-                'title' => (string) __('The Mirror — Unfiltered Self Report v:version', ['version' => $prev !== null ? ($prev->version + 1) : 1]),
+                'title' => (string) __('Self-Analysis Report v:version', ['version' => $prev !== null ? ($prev->version + 1) : 1]),
                 'period_from' => $dna?->period_from,
                 'period_to' => $dna?->period_to,
                 'version' => $prev !== null ? ($prev->version + 1) : 1,

@@ -1025,7 +1025,7 @@
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                   @foreach ($descRows as $s)
                     <tr>
-                      <td class="py-1.5 pr-3 font-medium text-gray-800 dark:text-gray-200">{{ $s['label'] }}</td>
+                      <td class="py-1.5 pr-3 font-medium text-gray-800 dark:text-gray-200">{{ __($s['label']) }}</td>
                       <td class="py-1.5 pr-3 text-right text-gray-600 dark:text-gray-400">{{ $s['count'] }}</td>
                       <td class="py-1.5 pr-3 text-right font-mono text-gray-500 dark:text-gray-400">{{ $s['completeness_pct'] }}%</td>
                       <td class="py-1.5 pr-3 text-right font-mono font-semibold text-gray-900 dark:text-gray-100">{{ $s['mean'] !== null ? number_format((float) $s['mean'], 2) : '—' }}</td>
@@ -1067,7 +1067,7 @@
                       <td class="py-1.5 pr-3 text-right font-mono text-gray-900 dark:text-gray-100">{{ $qRow['avg_mood'] !== null ? number_format((float) $qRow['avg_mood'], 2) : '—' }}</td>
                       <td class="py-1.5 pr-3 text-right font-mono text-gray-700 dark:text-gray-300">{{ $qRow['avg_energy'] !== null ? number_format((float) $qRow['avg_energy'], 2) : '—' }}</td>
                       <td class="py-1.5 pr-3 text-right font-mono text-gray-700 dark:text-gray-300">{{ $qRow['avg_sleep_hours'] !== null ? number_format((float) $qRow['avg_sleep_hours'], 1) . 'h' : '—' }}</td>
-                      <td class="py-1.5 pr-3 text-right text-gray-700 dark:text-gray-300">{{ $qRow['workout_days'] }}d</td>
+                      <td class="py-1.5 pr-3 text-right text-gray-700 dark:text-gray-300">{{ $qRow['workout_days'] }}{{ __('d') }}</td>
                       <td class="py-1.5 pr-3 text-right font-mono text-gray-600 dark:text-gray-400">{{ $qRow['focus_hours'] > 0 ? $qRow['focus_hours'] . 'h' : '—' }}</td>
                       <td class="py-1.5 text-right font-mono text-gray-600 dark:text-gray-400">{{ $qRow['confirmed_expenses'] > 0 ? number_format((float) $qRow['confirmed_expenses'], 2) : '—' }}</td>
                     </tr>
@@ -1097,7 +1097,7 @@
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                   @foreach ($validCorrRows as $row)
                     <tr>
-                      <td class="py-1.5 pr-3 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', $row['metric_x']) }} &harr; {{ str_replace('_', ' ', $row['metric_y']) }}</td>
+                      <td class="py-1.5 pr-3 font-medium text-gray-800 dark:text-gray-200">{{ __($row['metric_x']) }} &harr; {{ __($row['metric_y']) }}</td>
                       <td class="py-1.5 pr-3 text-right text-gray-600 dark:text-gray-400">{{ $row['n'] }}</td>
                       <td class="py-1.5 pr-3 text-right text-gray-400">{{ $row['missing_pairs'] }}</td>
                       <td class="py-1.5 pr-3 text-right font-mono {{ $row['sufficient_sample'] ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400' }}">
@@ -1140,7 +1140,7 @@
                   <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @foreach ($adv['lagged_correlations'] as $lc)
                       <tr>
-                        <td class="py-1.5 pr-2 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', $lc['predictor']) }} &rarr; {{ str_replace('_', ' ', $lc['outcome']) }}</td>
+                        <td class="py-1.5 pr-2 font-medium text-gray-800 dark:text-gray-200">{{ __($lc['predictor']) }} &rarr; {{ __($lc['outcome']) }}</td>
                         @foreach (['+0h', '+24h', '+48h', '+72h'] as $win)
                           @php $cell = $lc['windows'][$win] ?? null; @endphp
                           <td class="py-1.5 text-right font-mono {{ ($cell['sufficient_sample'] ?? false) && ($cell['pearson_r'] ?? null) !== null ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400' }}" title="n={{ $cell['n'] ?? 0 }}">
@@ -1171,8 +1171,8 @@
                   <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                     @foreach ($adv['partial_correlations'] as $pc)
                       <tr>
-                        <td class="py-1.5 pr-2 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', $pc['metric_x']) }} &harr; {{ str_replace('_', ' ', $pc['metric_y']) }}</td>
-                        <td class="py-1.5 pr-2 text-gray-500 dark:text-gray-400">{{ str_replace('_', ' ', $pc['controlled_for']) }}</td>
+                        <td class="py-1.5 pr-2 font-medium text-gray-800 dark:text-gray-200">{{ __($pc['metric_x']) }} &harr; {{ __($pc['metric_y']) }}</td>
+                        <td class="py-1.5 pr-2 text-gray-500 dark:text-gray-400">{{ __($pc['controlled_for']) }}</td>
                         <td class="py-1.5 text-right text-gray-500">{{ $pc['n'] }}</td>
                         <td class="py-1.5 text-right font-mono {{ $pc['sufficient_sample'] && $pc['partial_r'] !== null ? 'font-semibold text-gray-900 dark:text-gray-100' : 'text-gray-400' }}">
                           {{ $pc['sufficient_sample'] && $pc['partial_r'] !== null ? number_format((float) $pc['partial_r'], 2) : __('low n') }}
@@ -1288,7 +1288,7 @@
                       <span class="text-gray-400">{{ $rBlock['trigger_days_count'] }} {{ __('trigger days') }}</span>
                     </div>
                     <div class="grid grid-cols-4 gap-1.5 text-center text-[11px]">
-                      @foreach (['day_+0' => 'D0', 'day_+1' => '+1d', 'day_+2' => '+2d', 'day_+3' => '+3d'] as $dKey => $dTag)
+                      @foreach (['day_+0' => __('D0'), 'day_+1' => '+1' . __('d'), 'day_+2' => '+2' . __('d'), 'day_+3' => '+3' . __('d')] as $dKey => $dTag)
                         @php $step = $rBlock['trajectory'][$dKey] ?? null; @endphp
                         <div class="rounded bg-gray-50 p-1.5 dark:bg-gray-800/60">
                           <div class="font-mono text-[10px] text-gray-400">{{ $dTag }}</div>
@@ -1316,16 +1316,16 @@
                 <thead>
                   <tr class="border-b border-gray-200 text-left text-gray-400 dark:border-gray-700">
                     <th class="pb-1">{{ __('Metric') }}</th>
-                    <th class="pb-1 text-right">7d</th>
-                    <th class="pb-1 text-right">30d</th>
-                    <th class="pb-1 text-right">90d</th>
-                    <th class="pb-1 text-right">365d</th>
+                    <th class="pb-1 text-right">7{{ __('d') }}</th>
+                    <th class="pb-1 text-right">30{{ __('d') }}</th>
+                    <th class="pb-1 text-right">90{{ __('d') }}</th>
+                    <th class="pb-1 text-right">365{{ __('d') }}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                   @foreach ($adv['personal_baselines'] as $mKey => $wins)
                     <tr>
-                      <td class="py-1 font-medium text-gray-800 dark:text-gray-200">{{ str_replace('_', ' ', ucfirst($mKey)) }}</td>
+                      <td class="py-1 font-medium text-gray-800 dark:text-gray-200">{{ __($mKey) }}</td>
                       @foreach (['7d', '30d', '90d', '365d'] as $w)
                         <td class="py-1 text-right font-mono text-gray-700 dark:text-gray-300">
                           {{ $wins[$w]['mean'] !== null ? number_format((float) $wins[$w]['mean'], 2) : '—' }}
@@ -1352,10 +1352,10 @@
                   <li class="rounded bg-indigo-50 px-2.5 py-1.5 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
                     @if ($cpUrl)
                       <a href="{{ $cpUrl }}" class="hover:underline">
-                        <strong>{{ __('Shift:') }} {{ str_replace('_', ' ', $cp['metric']) }}</strong> {{ __('around') }} {{ $cp['change_date'] }} ({{ $cp['before_mean'] }} &rarr; {{ $cp['after_mean'] }}, d={{ $cp['effect_size'] }})
+                        <strong>{{ __('Shift:') }} {{ __($cp['metric']) }}</strong> {{ __('around') }} {{ $cp['change_date'] }} ({{ $cp['before_mean'] }} &rarr; {{ $cp['after_mean'] }}, d={{ $cp['effect_size'] }})
                       </a>
                     @else
-                      <strong>{{ __('Shift:') }} {{ str_replace('_', ' ', $cp['metric']) }}</strong> {{ __('around') }} {{ $cp['change_date'] }} ({{ $cp['before_mean'] }} &rarr; {{ $cp['after_mean'] }}, d={{ $cp['effect_size'] }})
+                      <strong>{{ __('Shift:') }} {{ __($cp['metric']) }}</strong> {{ __('around') }} {{ $cp['change_date'] }} ({{ $cp['before_mean'] }} &rarr; {{ $cp['after_mean'] }}, d={{ $cp['effect_size'] }})
                     @endif
                   </li>
                 @endforeach
@@ -1368,12 +1368,12 @@
                     @if ($anUrl)
                       <a href="{{ $anUrl }}" class="flex items-center justify-between gap-2 hover:underline">
                         <span>
-                          <span class="font-mono">{{ $an['date'] }}</span> &middot; <strong>{{ str_replace('_', ' ', $an['metric']) }}</strong>: {{ $an['observed_value'] }} ({{ __('baseline') }} {{ $an['baseline_mean'] }}, z={{ $an['z_score'] }})
+                          <span class="font-mono">{{ $an['date'] }}</span> &middot; <strong>{{ __($an['metric']) }}</strong>: {{ $an['observed_value'] }} ({{ __('baseline') }} {{ $an['baseline_mean'] }}, z={{ $an['z_score'] }})
                         </span>
                         <span class="shrink-0 text-[10px] text-amber-600 dark:text-amber-300">→</span>
                       </a>
                     @else
-                      {{ $an['date'] }} &middot; <strong>{{ str_replace('_', ' ', $an['metric']) }}</strong>: {{ $an['observed_value'] }} ({{ __('baseline') }} {{ $an['baseline_mean'] }}, z={{ $an['z_score'] }})
+                      {{ $an['date'] }} &middot; <strong>{{ __($an['metric']) }}</strong>: {{ $an['observed_value'] }} ({{ __('baseline') }} {{ $an['baseline_mean'] }}, z={{ $an['z_score'] }})
                     @endif
                   </li>
                 @endforeach

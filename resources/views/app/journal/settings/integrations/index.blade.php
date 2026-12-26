@@ -26,7 +26,7 @@
         <div>
           <h1 class="text-lg font-semibold text-gray-900 dark:text-gray-100">{{ __('Modular Data Ingestion & Connectors') }}</h1>
           <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            {{ __('Ingest historical personal data from CSV, JSON, Apple Health / Health Connect XML, PDF documents, Google Maps Timeline JSON, Calendar .ics exports, or signed Webhooks with SHA-256 deduplication and full provenance.') }}
+            {{ __('Ingest historical personal data from WhatsApp (.zip / .txt), CSV, JSON, Apple Health / Health Connect XML, PDF documents, Google Maps Timeline JSON, Calendar .ics exports, or signed Webhooks with SHA-256 deduplication and full provenance.') }}
           </p>
         </div>
 
@@ -50,7 +50,7 @@
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <select name="provider_key" class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
               @foreach ($providers as $pk => $pmeta)
-                <option value="{{ $pk }}">{{ $pmeta['name'] }}</option>
+                <option value="{{ $pk }}">{{ __($pmeta['name']) }}</option>
               @endforeach
             </select>
             <input type="text" name="name" required placeholder="{{ __('Connector label (e.g. Google Maps Archive)') }}" class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
@@ -85,10 +85,24 @@
               </div>
 
               @if ($conn->provider_key !== 'incoming_webhook')
-                <form method="POST" action="{{ route('journal.settings.integrations.ingest', ['slug' => $journal->slug, 'connector' => $conn->id]) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2 dark:border-gray-800">
+                <form method="POST" action="{{ route('journal.settings.integrations.ingest', ['slug' => $journal->slug, 'connector' => $conn->id]) }}" enctype="multipart/form-data" class="space-y-2 border-t border-gray-100 pt-2 dark:border-gray-800">
                   @csrf
-                  <input type="file" name="import_file" required class="text-xs" />
-                  <button type="submit" class="cursor-pointer rounded bg-gray-900 px-3 py-1 font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900">{{ __('Upload & Ingest') }}</button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <input type="file" name="import_file" @if ($conn->provider_key === 'whatsapp_zip') accept=".zip,.txt,application/zip,text/plain" @endif required class="text-xs" />
+                    <button type="submit" class="cursor-pointer rounded bg-gray-900 px-3 py-1 font-medium text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900">{{ __('Upload & Ingest') }}</button>
+                  </div>
+                  @if ($conn->provider_key === 'whatsapp_zip')
+                    <label class="flex items-start gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+                      <input type="checkbox" name="run_ai_synthesis" value="1" checked class="mt-0.5 rounded border-gray-300 text-indigo-600" />
+                      <span>
+                        {{ __('Analyze with AI & generate Review Inbox drafts (safe — never overwrites existing notes without approval)') }}
+                        · <a href="{{ route('journal.syntheses.index', ['slug' => $journal->slug]) }}" class="text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Review Inbox →') }}</a>
+                      </span>
+                    </label>
+                    <p class="text-[10px] text-gray-500 dark:text-gray-400">
+                      {{ __('Exported WhatsApp .zip/.txt chats are saved verbatim into Raw Evidence with SHA-256 deduplication so both the internal AI synthesizer and external LLM/MCP agents can read and verify every message.') }}
+                    </p>
+                  @endif
                 </form>
               @endif
             </div>

@@ -29,6 +29,24 @@
       </div>
     @endif
 
+    @if (!($finance['data_quality']['is_complete_for_projections'] ?? false))
+      <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
+        <p class="font-semibold">{{ __('Incomplete financial data — projections disabled until baseline is populated') }}</p>
+        <p class="mt-1">{{ __('To get accurate net worth, savings rate, and 12-month projections, add:') }}</p>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+          @if (!($finance['data_quality']['has_accounts'] ?? false))
+            <li>{{ __('At least one active asset/liability account with its current balance (bank, savings, investments, loans).') }}</li>
+          @endif
+          @if (!($finance['data_quality']['has_income'] ?? false))
+            <li>{{ __('Recurring income records (salary, freelance, etc.) alongside expenses — otherwise cash flow appears artificially negative.') }}</li>
+          @endif
+          @if (($finance['data_quality']['months_with_data'] ?? 0) < 3)
+            <li>{{ __('At least 3 distinct months of bank CSV transactions (income + expenses) for reliable 12-month projections.') }}</li>
+          @endif
+        </ul>
+      </div>
+    @endif
+
     <!-- KPI Cards -->
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
@@ -50,7 +68,15 @@
       <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
         <p class="text-xs text-gray-500">{{ __('Net Cash Flow & Savings Rate') }}</p>
         <p class="mt-1 text-lg font-bold text-indigo-600 dark:text-indigo-400">&euro;{{ number_format($finance['cash_flow']['net_cash_flow'], 2) }}</p>
-        <p class="text-[11px] text-gray-400">{{ $finance['cash_flow']['savings_rate_pct'] !== null ? $finance['cash_flow']['savings_rate_pct'] . '%' : 'n/a' }} &middot; 12m proj: &euro;{{ number_format($finance['net_worth']['projected_12m_net_worth'], 0) }}</p>
+        <p class="text-[11px] text-gray-400">
+          {{ $finance['cash_flow']['savings_rate_pct'] !== null ? $finance['cash_flow']['savings_rate_pct'] . '%' : __('n/a') }}
+          &middot; {{ __('12m proj:') }}
+          @if ($finance['net_worth']['projected_12m_net_worth'] !== null)
+            &euro;{{ number_format($finance['net_worth']['projected_12m_net_worth'], 0) }}
+          @else
+            {{ __('insufficient data') }}
+          @endif
+        </p>
       </div>
     </div>
 
@@ -62,7 +88,7 @@
         <input type="text" name="name" required placeholder="{{ __('Account name (e.g. Main Checking)') }}" class="w-full rounded border border-gray-200 px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         <select name="account_type" class="w-full rounded border border-gray-200 px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
           @foreach ($accountTypes as $at)
-            <option value="{{ $at }}">{{ ucfirst(str_replace('_', ' ', $at)) }}</option>
+            <option value="{{ $at }}">{{ __(ucfirst(str_replace('_', ' ', $at))) }}</option>
           @endforeach
         </select>
         <input type="number" step="0.01" name="current_balance" required placeholder="{{ __('Current balance (EUR)') }}" class="w-full rounded border border-gray-200 px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
@@ -80,6 +106,7 @@
           <select name="transaction_type" class="rounded border border-gray-200 px-2 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
             <option value="expense">{{ __('Expense') }}</option>
             <option value="income">{{ __('Income') }}</option>
+            <option value="transfer">{{ __('Transfer') }}</option>
           </select>
           <input type="number" step="0.01" name="amount" required placeholder="{{ __('Amount') }}" class="rounded border border-gray-200 px-2 py-1.5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
@@ -124,7 +151,7 @@
             <div class="flex items-center justify-between py-2">
               <div>
                 <strong class="text-gray-900 dark:text-gray-100">{{ $acc->name }}</strong>
-                <span class="ml-1 text-gray-500">({{ $acc->account_type }})</span>
+                <span class="ml-1 text-gray-500">({{ __(ucfirst(str_replace('_', ' ', $acc->account_type))) }})</span>
               </div>
               <div class="flex items-center gap-2">
                 <span class="font-mono font-semibold {{ $acc->is_liability ? 'text-rose-600' : 'text-emerald-600' }}">{{ $acc->is_liability ? '-' : '' }}&euro;{{ number_format($acc->current_balance, 2) }}</span>
@@ -154,11 +181,70 @@
         <div class="space-y-1">
           @foreach (array_slice($finance['spending_by_category'], 0, 8, true) as $cat => $sum)
             <div class="flex justify-between text-gray-700 dark:text-gray-300">
-              <span>{{ ucfirst($cat) }}</span>
+              <span>{{ __(ucfirst(str_replace('_', ' ', $cat))) }}</span>
               <span class="font-mono">&euro;{{ number_format($sum, 2) }}</span>
             </div>
           @endforeach
         </div>
+      </div>
+    </div>
+
+    <!-- Recent Transactions Table -->
+    <div class="rounded-xl border border-gray-200 bg-white p-4 text-xs dark:border-gray-700 dark:bg-gray-900">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold text-gray-900 dark:text-gray-100">{{ __('Recent Transactions (:count)', ['count' => $finance['recent_transactions']->count()]) }}</h2>
+        @if (($finance['cash_flow']['total_transfers'] ?? 0) > 0)
+          <span class="text-[11px] text-gray-500">{{ __('Transfers (excluded from expenses):') }} &euro;{{ number_format($finance['cash_flow']['total_transfers'], 2) }}</span>
+        @endif
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400">
+              <th class="py-1.5 pr-3">{{ __('Date') }}</th>
+              <th class="py-1.5 pr-3">{{ __('Type') }}</th>
+              <th class="py-1.5 pr-3">{{ __('Category') }}</th>
+              <th class="py-1.5 pr-3">{{ __('Merchant / Description') }}</th>
+              <th class="py-1.5 pr-3 text-right">{{ __('Amount') }}</th>
+              <th class="py-1.5 pr-3">{{ __('Status') }}</th>
+              <th class="py-1.5 text-right"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+            @forelse ($finance['recent_transactions'] as $tx)
+              <tr>
+                <td class="py-2 pr-3 font-mono text-gray-600 dark:text-gray-400">{{ $tx->transacted_at?->toDateString() ?? '—' }}</td>
+                <td class="py-2 pr-3">
+                  <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase {{ $tx->transaction_type === 'income' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : ($tx->transaction_type === 'transfer' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200' : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200') }}">
+                    {{ __(ucfirst($tx->transaction_type)) }}
+                  </span>
+                </td>
+                <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ __(ucfirst(str_replace('_', ' ', $tx->category ?: 'uncategorized'))) }}</td>
+                <td class="py-2 pr-3 text-gray-800 dark:text-gray-200">
+                  <strong>{{ $tx->merchant ?: '—' }}</strong>
+                  @if ($tx->description)
+                    <span class="block text-[11px] text-gray-500">{{ $tx->description }}</span>
+                  @endif
+                </td>
+                <td class="py-2 pr-3 text-right font-mono font-semibold {{ $tx->transaction_type === 'income' ? 'text-emerald-600' : ($tx->transaction_type === 'transfer' ? 'text-sky-600' : 'text-rose-600') }}">
+                  {{ $tx->transaction_type === 'income' ? '+' : ($tx->transaction_type === 'expense' ? '-' : '') }}&euro;{{ number_format((float) $tx->amount, 2) }}
+                </td>
+                <td class="py-2 pr-3 text-[11px] text-gray-500">{{ __(ucfirst($tx->transaction_status)) }}</td>
+                <td class="py-2 text-right">
+                  <form method="POST" action="{{ route('journal.finance.transactions.destroy', ['slug' => $journal->slug, 'transaction' => $tx->id]) }}" onsubmit="return confirm('{{ __('Delete this transaction?') }}');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="cursor-pointer text-rose-500 hover:underline">&times;</button>
+                  </form>
+                </td>
+              </tr>
+            @empty
+              <tr>
+                <td colspan="7" class="py-4 text-center text-gray-500">{{ __('No transactions recorded yet.') }}</td>
+              </tr>
+            @endforelse
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

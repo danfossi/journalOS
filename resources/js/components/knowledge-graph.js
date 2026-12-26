@@ -2,6 +2,7 @@ export default () => ({
   storageKey: 'journalos_kg_pos',
   nodes: [],
   edges: [],
+  inspectorEdges: [],
   scale: 1,
   panX: 0,
   panY: 0,
@@ -27,9 +28,11 @@ export default () => ({
         this.storageKey = parsed.storageKey || this.storageKey;
         this.nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
         this.edges = Array.isArray(parsed.edges) ? parsed.edges : [];
+        this.inspectorEdges = Array.isArray(parsed.inspectorEdges) ? parsed.inspectorEdges : this.edges;
       } catch (e) {
         this.nodes = [];
         this.edges = [];
+        this.inspectorEdges = [];
       }
     }
 
@@ -100,8 +103,10 @@ export default () => ({
 
   selectedConnections() {
     if (this.selectedIdx === null) return [];
-    return this.edges
-      .filter((e) => e.source_idx === this.selectedIdx || e.target_idx === this.selectedIdx)
+    const node = this.nodes[this.selectedIdx];
+    const pool = this.inspectorEdges.length > 0 ? this.inspectorEdges : this.edges;
+    return pool
+      .filter((e) => (node ? e.source === node.key || e.target === node.key : e.source_idx === this.selectedIdx || e.target_idx === this.selectedIdx))
       .sort((a, b) => (b.weight || 0) - (a.weight || 0))
       .slice(0, 24);
   },

@@ -176,6 +176,7 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::get('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'mirror'])->name('journal.owner-intelligence.mirror');
             Route::post('journals/{slug}/owner-intelligence/analyze', [Journals\JournalOwnerIntelligenceController::class, 'analyze'])->name('journal.owner-intelligence.analyze');
             Route::post('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.mirror.generate');
+            Route::delete('journals/{slug}/owner-intelligence/mirror/{report}', [Journals\JournalOwnerIntelligenceController::class, 'destroyMirror'])->whereNumber('report')->name('journal.owner-intelligence.mirror.destroy');
             Route::post('journals/{slug}/owner-intelligence/identity', [Journals\JournalOwnerIntelligenceController::class, 'storeIdentity'])->name('journal.owner-intelligence.identity.store');
             Route::post('journals/{slug}/owner-intelligence/items/{item}/feedback', [Journals\JournalOwnerIntelligenceController::class, 'feedback'])->whereNumber('item')->name('journal.owner-intelligence.items.feedback');
             Route::delete('journals/{slug}/owner-intelligence/items/{item}', [Journals\JournalOwnerIntelligenceController::class, 'destroyItem'])->whereNumber('item')->name('journal.owner-intelligence.items.destroy');
@@ -200,6 +201,7 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/finance/accounts', [Journals\JournalFinanceController::class, 'storeAccount'])->name('journal.finance.accounts.store');
             Route::delete('journals/{slug}/finance/accounts/{account}', [Journals\JournalFinanceController::class, 'destroyAccount'])->whereNumber('account')->name('journal.finance.accounts.destroy');
             Route::post('journals/{slug}/finance/transactions', [Journals\JournalFinanceController::class, 'storeTransaction'])->name('journal.finance.transactions.store');
+            Route::delete('journals/{slug}/finance/transactions/{transaction}', [Journals\JournalFinanceController::class, 'destroyTransaction'])->whereNumber('transaction')->name('journal.finance.transactions.destroy');
             Route::post('journals/{slug}/finance/budgets', [Journals\JournalFinanceController::class, 'storeBudget'])->name('journal.finance.budgets.store');
             Route::post('journals/{slug}/finance/import-csv', [Journals\JournalFinanceController::class, 'importCsv'])->name('journal.finance.import-csv');
 

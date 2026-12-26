@@ -6,9 +6,12 @@ namespace App\Http\Controllers\App\Journals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
+use App\Models\JournalEntry;
 use App\Models\OwnerIntelligenceFeedback;
 use App\Models\OwnerIntelligenceItem;
+use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
+use App\Services\Intelligence\TimelineHeadlineService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
@@ -94,11 +97,95 @@ final class JournalOwnerIntelligenceController extends Controller
             ? $reports->firstWhere('version', (int) $selectedVersion) ?? $reports->first()
             : $reports->first();
 
+        $evidenceDetails = [];
+        if ($activeReport !== null && is_array($activeReport->evidence_references) && $activeReport->evidence_references !== []) {
+            $dates = [];
+            foreach ($activeReport->evidence_references as $rawDate) {
+                $cleanDate = mb_trim((string) $rawDate);
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cleanDate) === 1) {
+                    $dates[] = $cleanDate;
+                }
+            }
+            $dates = array_values(array_unique($dates));
+
+            if ($dates !== []) {
+                $patternsByDate = [];
+                $allPatterns = OwnerIntelligencePattern::query()
+                    ->where('journal_id', $journal->id)
+                    ->get(['title', 'evidence_dates']);
+                foreach ($allPatterns as $pat) {
+                    foreach ((array) ($pat->evidence_dates ?? []) as $pd) {
+                        if (is_string($pd) && in_array($pd, $dates, true)) {
+                            $patternsByDate[$pd][] = $pat->title;
+                        }
+                    }
+                }
+
+                $headlineService = new TimelineHeadlineService();
+                $ownerSelfNames = $headlineService->ownerSelfNames($journal);
+                $dateTuples = array_map(static function (string $d): int {
+                    return (int) str_replace('-', '', $d);
+                }, $dates);
+
+                $entriesByDate = JournalEntry::query()
+                    ->where('journal_id', $journal->id)
+                    ->whereRaw('(year * 10000 + month * 100 + day) IN (' . implode(',', array_fill(0, count($dateTuples), '?')) . ')', $dateTuples)
+                    ->with(['richTextNotes', 'moduleMood', 'moduleWork', 'modulePhysicalActivity', 'moduleHobbies', 'moduleTravel', 'lifeEvents', 'tags', 'people'])
+                    ->get()
+                    ->keyBy(static fn(JournalEntry $e): string => sprintf('%04d-%02d-%02d', $e->year, $e->month, $e->day));
+
+                foreach ($dates as $dStr) {
+                    [$yy, $mm, $dd] = array_map('intval', explode('-', $dStr));
+                    $entry = $entriesByDate->get($dStr);
+                    $headline = null;
+                    $excerpt = null;
+                    $mood = null;
+
+                    if ($entry !== null) {
+                        $plainNote = $entry->richTextNotes !== null
+                            ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+                            : '';
+                        $headline = $headlineService->extractEntryHeadline($entry, $plainNote, $ownerSelfNames);
+                        $excerpt = $plainNote !== '' ? $headlineService->extractCleanExcerpt($plainNote, 200) : null;
+                        $mood = $entry->moduleMood?->mood;
+                    }
+
+                    $evidenceDetails[$dStr] = [
+                        'date' => $dStr,
+                        'url' => route('journal.entry.show', ['slug' => $journal->slug, 'year' => $yy, 'month' => $mm, 'day' => $dd]),
+                        'has_entry' => $entry !== null,
+                        'headline' => $headline,
+                        'excerpt' => $excerpt,
+                        'mood' => $mood,
+                        'patterns' => array_values(array_unique($patternsByDate[$dStr] ?? [])),
+                    ];
+                }
+            }
+        }
+
         return view('app.journal.owner-intelligence.mirror', [
             'journal' => $journal,
             'reports' => $reports,
             'activeReport' => $activeReport,
+            'evidenceDetails' => $evidenceDetails,
         ]);
+    }
+
+    public function destroyMirror(Request $request, string $slug, int $report): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->whereKey($report)
+            ->firstOrFail()
+            ->delete();
+
+        return redirect()
+            ->route('journal.owner-intelligence.mirror', ['slug' => $journal->slug])
+            ->with('status', __('Self-Analysis Report deleted.'));
     }
 
     public function analyze(Request $request, OwnerIntelligenceEngine $engine): RedirectResponse
@@ -190,7 +277,7 @@ final class JournalOwnerIntelligenceController extends Controller
             $correctedValue = array_filter([
                 'title' => $validated['corrected_title'] ?? null,
                 'summary' => $validated['corrected_summary'] ?? null,
-            ], static fn (?string $v): bool => $v !== null && mb_trim($v) !== '');
+            ], static fn(?string $v): bool => $v !== null && mb_trim($v) !== '');
         }
 
         $store->recordFeedback(

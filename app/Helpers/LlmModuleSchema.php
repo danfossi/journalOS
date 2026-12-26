@@ -1059,6 +1059,7 @@ final class LlmModuleSchema
         $lines[] = '### 1. Immutable Raw Evidence (`POST /evidence` & `GET /evidence`)';
         $lines[] = '- Supported `source_type`: `whatsapp`, `sms`, `audio_transcript`, `photo_ocr`, `pdf`, `email`, `csv`, `note_raw`, `other`.';
         $lines[] = '- Accepts either a single JSON object or `{"items": [ ... ]}` (up to 100 items per call). Deduplicated idempotently by `sha256` (auto-computed if omitted).';
+        $lines[] = '- Users can also upload WhatsApp `.zip` / `.txt` chat exports under **Settings → Integrations & Imports (`whatsapp_zip`)**; transcripts are automatically grouped per day in `raw_evidence` (`source_type = "whatsapp"`), contacts are resolved, and AI Review Inbox drafts can be queued.';
         $lines[] = '- Query params for `GET ' . $baseLlmUrl . '/evidence`: `date`, `from`, `to`, `source_type`, `q`, `limit` (1–200), `page`.';
         $lines[] = '```json';
         $lines[] = '{';

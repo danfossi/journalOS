@@ -27,7 +27,7 @@ OwnerIntelligenceEngine
   • OwnerDomainRegistry (12 extensible domains)
   • OwnerDomainAnalyzers (all 12 domains + cross-domain synthesis)
   • OwnerKnowledgeStore (versioned items, evidence, feedback, soft-deletes)
-  • TheMirrorService (immutable 10-question unfiltered reports)
+  • TheMirrorService (immutable 10-question Self-Analysis Reports)
   • RecalculateOwnerIntelligenceJob (queued on `low`)
 ```
 
@@ -48,7 +48,7 @@ Migration: `database/migrations/2026_12_26_100001_create_owner_intelligence_tabl
 | `owner_intelligence_correlations` | Contextualized references to `AdvancedAnalyticsEngine` correlations with Analytics deep-links |
 | `owner_intelligence_anomalies` | Behavioral deviations from personal baselines |
 | `owner_intelligence_predictions` | Guarded predictive hypotheses (`estimated_probability = null` when `sample_size < 14`) |
-| `owner_intelligence_reports` | Immutable **The Mirror** reports (10 questions) |
+| `owner_intelligence_reports` | Immutable **Self-Analysis Reports** (10 questions; legacy `report_type = the_mirror` kept for API compatibility) |
 | `owner_intelligence_feedback` | Owner validation log (`confirm`, `reject`, `correct`, `mark_outdated`, `request_evidence`, `hide`, `delete`) |
 
 ---
@@ -74,9 +74,10 @@ Migration: `database/migrations/2026_12_26_100001_create_owner_intelligence_tabl
 ### Web Routes (`routes/web.php`, `journal` middleware)
 - `GET /journals/{slug}/owner-intelligence`
 - `GET /journals/{slug}/owner-intelligence/domains/{domain}`
-- `GET /journals/{slug}/owner-intelligence/mirror`
+- `GET /journals/{slug}/owner-intelligence/mirror` (Self-Analysis Report with clickable Referenced Evidence Dates)
 - `POST /journals/{slug}/owner-intelligence/analyze`
 - `POST /journals/{slug}/owner-intelligence/mirror`
+- `DELETE /journals/{slug}/owner-intelligence/mirror/{report}` (delete an old report version)
 - `POST /journals/{slug}/owner-intelligence/identity`
 - `POST /journals/{slug}/owner-intelligence/items/{item}/feedback`
 - `DELETE /journals/{slug}/owner-intelligence/items/{item}`

@@ -2,7 +2,7 @@
 
 Welcome, fellow journal whisperer. This folder is the front door for contributors who want to ship features without shipping chaos.
 
-Start here: [Coding guidelines](coding-guidelines.md) for how we like to build, and [LLM Access Guide (HTTP & MCP)](llm-access.md) for connecting LLMs in read-only or read/write mode.
+Start here: [Coding guidelines](coding-guidelines.md) for how we like to build, [LLM Access Guide (HTTP & MCP)](llm-access.md) for connecting LLMs in read-only or read/write mode, [Owner Intelligence](OWNER_INTELLIGENCE.md) for the 12-domain profile & Self-Analysis Report, [Knowledge Graph](KNOWLEDGE_GRAPH.md), and [Integrations & Imports](INTEGRATIONS.md) (including WhatsApp `.zip` importer).
 
 ## Architecture in 60 seconds
 
