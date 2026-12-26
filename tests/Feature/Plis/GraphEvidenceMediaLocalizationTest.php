@@ -332,11 +332,21 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
         $this->assertGreaterThan($lifeOsPos, $desktopAiPos);
         $this->assertStringContainsString('Assistente AI &amp; Insights', (string) $oiHtml);
 
-        // Seed tags + entries to verify Italian Owner Intelligence, The Mirror, LifeInsights, Simulation & Query
+        // Seed tags + entries + modules + goal to verify Italian Owner Intelligence, The Mirror, LifeInsights, Simulation & Query
         $tag = \App\Models\JournalTag::query()->create([
             'journal_id' => $journal->id,
             'name' => 'omelab',
             'normalized_name' => 'omelab',
+        ]);
+        \App\Models\Goal::query()->create([
+            'journal_id' => $journal->id,
+            'title' => 'Allenamento costante',
+            'category' => 'fitness',
+            'status' => 'active',
+            'start_date' => now()->subDays(30)->toDateString(),
+            'target_value' => 20,
+            'current_value' => 8,
+            'unit' => 'sessioni',
         ]);
         for ($i = 0; $i < 25; $i++) {
             $dt = now()->subDays($i);
@@ -349,20 +359,54 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
             $e->tags()->sync([$tag->id]);
             \App\Models\ModuleMood::query()->create(['journal_entry_id' => $e->id, 'mood' => $i === 0 ? 'terrible' : 'good']);
             \App\Models\ModuleEnergy::query()->create(['journal_entry_id' => $e->id, 'energy' => $i === 0 ? 'very low' : 'high']);
+            \App\Models\ModuleSleep::query()->create(['journal_entry_id' => $e->id, 'sleep_duration_in_minutes' => 450]);
+            \App\Models\ModulePhysicalActivity::query()->create(['journal_entry_id' => $e->id, 'has_done_physical_activity' => $i % 2 === 0 ? 'yes' : 'no']);
+            \App\Models\ModuleSocialDensity::query()->create(['journal_entry_id' => $e->id, 'social_density' => $i % 3 === 0 ? 'alone' : 'few people']);
+            \App\Models\ModuleWork::query()->create([
+                'journal_entry_id' => $e->id,
+                'worked' => 'yes',
+                'work_mode' => $i % 4 === 0 ? null : ($i % 2 === 0 ? 'on-site' : 'remote'),
+                'work_procrastinated' => $i % 5 === 0 ? 'yes' : 'no',
+            ]);
+            \App\Models\ModuleHobbies::query()->create([
+                'journal_entry_id' => $e->id,
+                'did_hobbies' => 'yes',
+                'hobby_types' => ['tech_homelab'],
+            ]);
         }
 
         app()->setLocale('en'); // Simulate CLI/worker default locale: engines MUST honor $owner->locale ('it')!
         app(OwnerIntelligenceEngine::class)->runAnalysis($journal, $user, 'full', null, null, true);
 
-        $oiTitles = \App\Models\OwnerIntelligenceItem::query()
+        $oiItems = \App\Models\OwnerIntelligenceItem::query()
             ->where('journal_id', $journal->id)
+            ->where('is_current', true)
             ->pluck('summary', 'attribute_key')
             ->all();
 
-        $this->assertArrayHasKey('observed_life_themes', $oiTitles);
-        $this->assertStringContainsString('#omelab', (string) $oiTitles['observed_life_themes']);
-        $this->assertStringNotContainsString('#, #', (string) $oiTitles['observed_life_themes']);
-        $this->assertStringNotContainsString('spanning n/d', (string) ($oiTitles['archive_depth'] ?? ''));
+        $oiDomainSummaries = \App\Models\OwnerIntelligenceDomain::query()
+            ->where('journal_id', $journal->id)
+            ->pluck('summary_text', 'domain_key')
+            ->all();
+
+        $this->assertArrayHasKey('observed_life_themes', $oiItems);
+        $this->assertStringContainsString('#omelab', (string) $oiItems['observed_life_themes']);
+        $this->assertStringNotContainsString('#, #', (string) $oiItems['observed_life_themes']);
+        $this->assertStringNotContainsString('spanning n/d', (string) ($oiItems['archive_depth'] ?? ''));
+
+        $allOiText = implode("\n", array_merge(array_values($oiItems), array_values($oiDomainSummaries)));
+        foreach (['Avg sleep:', 'goals tracked:', 'few people', 'unspecified:', 'on-site:', 'remote:', 'Across ', 'Mood moved from', 'reading days logged'] as $enLeak) {
+            $this->assertStringNotContainsString($enLeak, $allOiText, "Found untranslated English string: {$enLeak}");
+        }
+        $this->assertStringContainsString('Sonno medio:', (string) ($oiItems['sleep_energy_baseline'] ?? ''));
+        $this->assertStringContainsString('obiettivi tracciati:', (string) ($oiItems['goals_portfolio_summary'] ?? ''));
+        $this->assertStringContainsString('Poche persone', (string) ($oiItems['social_energy_profile'] ?? ''));
+        $this->assertStringContainsString('In sede', (string) ($oiItems['peak_performance_conditions'] ?? ''));
+        $this->assertStringContainsString('Da remoto', (string) ($oiItems['peak_performance_conditions'] ?? ''));
+        $this->assertStringContainsString('Non specificata', (string) ($oiItems['peak_performance_conditions'] ?? ''));
+        $this->assertStringContainsString('energia', (string) ($oiItems['social_energy_profile'] ?? ''));
+        $this->assertStringContainsString('umore', (string) ($oiItems['social_energy_profile'] ?? ''));
+        $this->assertStringContainsString('Tech e homelab', (string) ($oiItems['observed_hobbies'] ?? ''));
 
         $mirror = app(\App\Services\OwnerIntelligence\TheMirrorService::class)->generate($journal, $user, false);
         $this->assertStringContainsString('Report Senza Filtri', $mirror->title);

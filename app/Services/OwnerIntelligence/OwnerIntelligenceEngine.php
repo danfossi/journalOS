@@ -250,7 +250,7 @@ final readonly class OwnerIntelligenceEngine
                         'user_id' => $owner->id,
                         'model_run_id' => $run->id,
                         'snapshot_type' => 'personal_dna',
-                        'period_label' => ($periodFrom && $periodTo) ? "{$periodFrom} → {$periodTo}" : 'All-time',
+                        'period_label' => ($periodFrom && $periodTo) ? "{$periodFrom} → {$periodTo}" : (string) __('All-time'),
                         'period_from' => $periodFrom,
                         'period_to' => $periodTo,
                         'version' => $prevSnap !== null ? ($prevSnap->version + 1) : 1,

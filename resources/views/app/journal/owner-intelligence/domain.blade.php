@@ -144,8 +144,8 @@ $badgeClass = [
               <p class="text-[10px] text-gray-400">
                 n={{ $item->sample_size }}
                 @if ($item->confidence !== null) · conf={{ number_format((float) $item->confidence, 2) }} @endif
-                · missing={{ $item->missing_state }}
-                @if ($item->last_observed_at) · last={{ $item->last_observed_at->toDateString() }} @endif
+                · {{ __('status') }}={{ __($item->missing_state) }}
+                @if ($item->last_observed_at) · {{ __('last') }}={{ $item->last_observed_at->toDateString() }} @endif
               </p>
             </div>
 
@@ -177,7 +177,7 @@ $badgeClass = [
             <button type="button" @click="showCorrect = !showCorrect" class="cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
               {{ __('Correct') }}
             </button>
-            <form method="POST" action="{{ route('journal.owner-intelligence.items.destroy', ['slug' => $journal->slug, 'item' => $item->id]) }}" onsubmit="return confirm('Delete this intelligence item and its evidence?');">
+            <form method="POST" action="{{ route('journal.owner-intelligence.items.destroy', ['slug' => $journal->slug, 'item' => $item->id]) }}" onsubmit="return confirm('{{ __('Delete this intelligence item and its evidence?') }}');">
               @csrf
               @method('DELETE')
               <button type="submit" class="cursor-pointer rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
@@ -193,7 +193,7 @@ $badgeClass = [
               <input type="hidden" name="action" value="correct" />
               <input type="text" name="corrected_title" value="{{ $item->title }}" class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
               <textarea name="corrected_summary" rows="2" class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">{{ $item->summary }}</textarea>
-              <input type="text" name="note" placeholder="Optional reason for correction..." class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+              <input type="text" name="note" placeholder="{{ __('Optional reason for correction...') }}" class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
               <button type="submit" class="cursor-pointer rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500">{{ __('Save Correction (creates new version)') }}</button>
             </form>
           </div>
@@ -202,7 +202,7 @@ $badgeClass = [
           <div x-cloak x-show="showEvidence" class="mt-3 space-y-1.5 rounded-lg bg-gray-50 p-3 dark:bg-gray-950/60">
             @foreach ($item->evidence as $ev)
               <div class="text-[11px] text-gray-700 dark:text-gray-300">
-                <span class="font-mono text-[10px] uppercase text-gray-500">[{{ $ev->stance }} · {{ $ev->reference_type }}@if ($ev->reference_date) · {{ $ev->reference_date->toDateString() }}@endif]</span>
+                <span class="font-mono text-[10px] uppercase text-gray-500">[{{ __($ev->stance) }} · {{ __(str_replace('_', ' ', $ev->reference_type)) }}@if ($ev->reference_date) · {{ $ev->reference_date->toDateString() }}@endif]</span>
                 {{ $ev->source_label }} @if ($ev->excerpt)— “{{ $ev->excerpt }}”@endif
               </div>
             @endforeach
@@ -212,7 +212,7 @@ $badgeClass = [
           <div x-cloak x-show="showHistory" class="mt-3 space-y-1.5 rounded-lg bg-gray-50 p-3 dark:bg-gray-950/60">
             @foreach ($item->previousVersions as $pv)
               <div class="text-[11px] text-gray-600 dark:text-gray-400">
-                <span class="font-mono text-[10px]">v{{ $pv->version }} ({{ $pv->classification }}):</span> {{ $pv->summary }}
+                <span class="font-mono text-[10px]">v{{ $pv->version }} ({{ __($pv->classification) }}):</span> {{ $pv->summary }}
               </div>
             @endforeach
           </div>

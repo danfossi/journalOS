@@ -30,8 +30,8 @@ $colorBorder = [
     'slate' => 'border-l-slate-500',
 ];
 
-$behavioralPatterns = $patterns->whereIn('pattern_type', ['behavioral_chain', 'emotional_sequence', 'life_cycle'])->values();
-$cognitiveBiases = $patterns->where('pattern_type', 'cognitive_bias_hypothesis')->values();
+$behavioralPatterns = $patterns->whereIn('pattern_type', ['behavioral_chain', 'emotional_sequence', 'life_cycle', 'life_phase'])->values();
+$cognitiveBiases = $patterns->whereIn('pattern_type', ['cognitive_bias', 'cognitive_bias_hypothesis'])->values();
 $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contradiction', 'blind_spot'])->values();
 ?>
 
@@ -122,7 +122,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
               {{ __('Personal DNA') }} <span class="ml-1 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">v{{ $dna->version }}</span>
             </h2>
             <p class="text-[11px] text-gray-500 dark:text-gray-400">
-              {{ $dna->period_label }}
+              {{ $dna->period_label === 'All-time' ? __('All-time') : $dna->period_label }}
               @if ($lastRun)
                 · {{ __('Last run') }}: {{ $lastRun->completed_at?->diffForHumans() ?? '—' }} ({{ (int) $lastRun->duration_ms }} ms, {{ $lastRun->model_identifier }})
               @endif
@@ -256,7 +256,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
           @forelse ($correlations as $c)
             <div class="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/60">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $c->metric_x }} ↔ {{ $c->metric_y }}</span>
+                <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ __($c->metric_x) }} ↔ {{ __($c->metric_y) }}</span>
                 <span class="font-mono text-[11px] font-semibold {{ ($c->coefficient ?? 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
                   r={{ $c->coefficient !== null ? sprintf('%+.2f', $c->coefficient) : '—' }} · n={{ $c->sample_size }}
                 </span>
@@ -280,7 +280,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
             <div class="rounded-lg border border-amber-200/70 bg-amber-50/50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $p->title }}</span>
-                <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">{{ $p->pattern_type }}</span>
+                <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">{{ __(str_replace('_', ' ', $p->pattern_type)) }}</span>
               </div>
               <p class="mt-1 text-xs text-gray-700 dark:text-gray-300">{{ $p->description }}</p>
             </div>
@@ -309,7 +309,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
           @forelse ($anomalies as $a)
             <div class="rounded-lg border border-rose-200/70 bg-rose-50/40 p-3 dark:border-rose-900/50 dark:bg-rose-950/20">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $a->metric }} ({{ $a->detected_date?->toDateString() }})</span>
+                <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ __($a->metric) }} ({{ $a->detected_date?->toDateString() }})</span>
                 <span class="font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-300">z={{ $a->z_score !== null ? sprintf('%+.2f', $a->z_score) : '—' }}</span>
               </div>
               <p class="mt-1 text-[11px] text-gray-600 dark:text-gray-300">{{ $a->description }}</p>
@@ -327,7 +327,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
                 <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $pr->title }}</span>
                 @if ($pr->is_sufficient_evidence && $pr->estimated_probability !== null)
                   <span class="rounded bg-indigo-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                    {{ number_format((float) $pr->estimated_probability * 100, 0) }}% ({{ $pr->horizon_days }}d, n={{ $pr->sample_size }})
+                    {{ number_format((float) $pr->estimated_probability * 100, 0) }}% ({{ $pr->horizon_days }}{{ __('d') }}, n={{ $pr->sample_size }})
                   </span>
                 @else
                   <span class="rounded bg-gray-200 px-2 py-0.5 font-mono text-[10px] font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
@@ -354,7 +354,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
 
       <form method="GET" action="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div>
-              {{ __('Then — From') }}
+          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">{{ __('Then — From') }}</label>
           <input type="date" name="from_a" value="{{ $compareInputs['from_a'] }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
         <div>

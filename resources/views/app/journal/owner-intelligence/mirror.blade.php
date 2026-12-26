@@ -66,7 +66,7 @@
           <div>
             <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ $activeReport->title }}</h2>
             <p class="text-[11px] text-gray-500 dark:text-gray-400">
-              {{ $activeReport->generated_at?->toDayDateTimeString() }} · mode: <span class="font-mono">{{ $activeReport->generation_mode }}</span> · model: <span class="font-mono">{{ $activeReport->model_identifier }}</span>
+              {{ $activeReport->generated_at?->toDayDateTimeString() }} · {{ __('mode') }}: <span class="font-mono">{{ __($activeReport->generation_mode) }}</span> · {{ __('model') }}: <span class="font-mono">{{ $activeReport->model_identifier }}</span>
             </p>
           </div>
           <span class="rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">

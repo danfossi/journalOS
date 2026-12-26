@@ -211,7 +211,7 @@ final readonly class OwnerDomainAnalyzers
         $hobbiesDist = is_array($distributions['hobbies'] ?? null) ? $distributions['hobbies'] : [];
         if ($hobbiesDist !== []) {
             $topHobbies = array_slice($hobbiesDist, 0, 6);
-            $labels = array_map(static fn(array $h): string => str_replace('_', ' ', (string) ($h['label'] ?? $h['key'] ?? '')), $topHobbies);
+            $labels = array_map(fn(array $h): string => $this->translateHobbyLabel((string) ($h['value'] ?? $h['key'] ?? $h['label'] ?? '')), $topHobbies);
             $items[] = [
                 'domain_key' => 'identity',
                 'category' => 'interests',
@@ -271,7 +271,7 @@ final readonly class OwnerDomainAnalyzers
             }
         }
 
-        $journalSpan = ($fromDate !== null && $toDate !== null) ? "{$fromDate} → {$toDate}" : 'n/d';
+        $journalSpan = ($fromDate !== null && $toDate !== null) ? "{$fromDate} → {$toDate}" : (string) __('n/a');
         $items[] = [
             'domain_key' => 'identity',
             'category' => 'historical_footprint',
@@ -280,8 +280,8 @@ final readonly class OwnerDomainAnalyzers
             'summary' => (string) __(':days recorded journal days spanning :span (avg mood: :mood, avg sleep: :sleep h).', [
                 'days' => $entriesCount,
                 'span' => $journalSpan,
-                'mood' => $summary['avg_mood'] ?? 'n/d',
-                'sleep' => $summary['avg_sleep_hours'] ?? 'n/d',
+                'mood' => $summary['avg_mood'] ?? (string) __('n/a'),
+                'sleep' => $summary['avg_sleep_hours'] ?? (string) __('n/a'),
             ]),
             'structured_value' => ['entries_count' => $entriesCount, 'from' => $fromDate, 'to' => $toDate],
             'classification' => 'calculated',
@@ -378,9 +378,9 @@ final readonly class OwnerDomainAnalyzers
 
         $oceanNotes = [
             'openness' => (string) __('Behavioral proxy: :hobbies distinct hobby types logged and :reading reading days (n=:n). Non-psychometric hypothesis.', ['hobbies' => $noveltyDiversity, 'reading' => $readingDays, 'n' => $n]),
-            'conscientiousness' => (string) __('Behavioral proxy: :workouts workout days and procrastination rate :rate% across :work work days.', ['workouts' => $workoutDays, 'rate' => $procrastRate ?? 'n/d', 'work' => $workDays]),
+            'conscientiousness' => (string) __('Behavioral proxy: :workouts workout days and procrastination rate :rate% across :work work days.', ['workouts' => $workoutDays, 'rate' => $procrastRate ?? (string) __('n/a'), 'work' => $workDays]),
             'extraversion' => (string) __('Behavioral proxy: :high/:obs social-logged days spent with few people or crowds.', ['high' => $socialHighDays, 'obs' => $socialObs]),
-            'emotional_variability' => (string) __('Observed mood std dev: :std across :cnt mood logs (:low low-mood days).', ['std' => $moodStd !== null ? number_format($moodStd, 2) : 'n/d', 'cnt' => count($moodScores), 'low' => $highMoodVarCount]),
+            'emotional_variability' => (string) __('Observed mood std dev: :std across :cnt mood logs (:low low-mood days).', ['std' => $moodStd !== null ? number_format($moodStd, 2) : (string) __('n/a'), 'cnt' => count($moodScores), 'low' => $highMoodVarCount]),
         ];
 
         $items[] = [
@@ -436,7 +436,7 @@ final readonly class OwnerDomainAnalyzers
                 'category' => 'decision_making',
                 'attribute_key' => 'decision_profile',
                 'title' => (string) __('Observed Decision-Making Activity'),
-                'summary' => (string) __(':cnt structured decisions tracked (avg outcome score: :score / 10).', ['cnt' => $totalDecisions, 'score' => $decisionsSum['avg_outcome_score'] ?? 'n/d']),
+                'summary' => (string) __(':cnt structured decisions tracked (avg outcome score: :score / 10).', ['cnt' => $totalDecisions, 'score' => $decisionsSum['avg_outcome_score'] ?? (string) __('n/a')]),
                 'structured_value' => $decisionsSum,
                 'classification' => 'calculated',
                 'missing_state' => 'true',
@@ -621,7 +621,7 @@ final readonly class OwnerDomainAnalyzers
                 'pattern_key' => 'chain_heavy_work_no_workout_low_energy',
                 'title' => (string) __('Heavy Workload Without Exercise → Next-Day Low Energy'),
                 'description' => (string) __('Observed :hits times: heavy workload days without physical activity were followed by low/very low reported energy the next day (observational sequence, not proven causation).', ['hits' => $chainHits]),
-                'sequence_steps' => ['Heavy workload', 'No physical activity', 'Next-day low/very low energy'],
+                'sequence_steps' => [(string) __('Heavy workload'), (string) __('No physical activity'), (string) __('Next-day low/very low energy')],
                 'related_domains' => ['productivity', 'physical_health', 'behavioral', 'emotional'],
                 'occurrences_count' => $chainHits,
                 'sample_size' => $n,
@@ -693,12 +693,11 @@ final readonly class OwnerDomainAnalyzers
                 'category' => 'stability',
                 'attribute_key' => 'emotional_variability',
                 'title' => (string) __('Emotional Variability & Baseline Stability'),
-                'summary' => sprintf(
-                    'Across %d mood logs, mean mood is %s (std dev %s). Lower std dev indicates steadier reported mood.',
-                    count($moodScores),
-                    $summary['avg_mood'] ?? 'n/a',
-                    $std !== null ? number_format($std, 2) : 'n/a',
-                ),
+                'summary' => (string) __('Across :count mood logs, mean mood is :avg (std dev :std). Lower std dev indicates steadier reported mood.', [
+                    'count' => count($moodScores),
+                    'avg' => $summary['avg_mood'] ?? (string) __('n/a'),
+                    'std' => $std !== null ? number_format($std, 2) : (string) __('n/a'),
+                ]),
                 'structured_value' => ['avg_mood' => $summary['avg_mood'] ?? null, 'std_dev' => $std !== null ? round($std, 3) : null, 'n' => count($moodScores)],
                 'classification' => 'calculated',
                 'missing_state' => 'true',
@@ -715,8 +714,8 @@ final readonly class OwnerDomainAnalyzers
                 'attribute_key' => 'emotional_recovery_speed',
                 'title' => (string) __('Emotional Recovery After Low-Mood Days'),
                 'summary' => $avgRecovery !== null
-                    ? sprintf('Average %s low-mood day(s) before returning to good/great mood (%d recovery episodes).', $avgRecovery, count($recoveryDays))
-                    : 'Not enough complete low → positive mood transitions observed yet.',
+                    ? (string) __('Average :days low-mood day(s) before returning to good/great mood (:episodes recovery episodes).', ['days' => $avgRecovery, 'episodes' => count($recoveryDays)])
+                    : (string) __('Not enough complete low → positive mood transitions observed yet.'),
                 'structured_value' => ['avg_recovery_days' => $avgRecovery, 'episodes' => count($recoveryDays)],
                 'classification' => $avgRecovery !== null ? 'calculated' : 'unknown',
                 'missing_state' => $avgRecovery !== null ? 'true' : 'null_unknown',
@@ -734,7 +733,7 @@ final readonly class OwnerDomainAnalyzers
                 'pattern_key' => 'seq_high_load_low_mood',
                 'title' => (string) __('EVENT → EMOTION Sequence: High Load / Cognitive Strain & Low Mood'),
                 'description' => (string) __('Observed on :hits days where heavy workload or overwhelming cognitive load coincided with bad/terrible reported mood.', ['hits' => $seqHits]),
-                'sequence_steps' => ['High workload / cognitive strain', 'Negative mood reported', 'Recovery opportunity'],
+                'sequence_steps' => [(string) __('High workload / cognitive strain'), (string) __('Negative mood reported'), (string) __('Recovery opportunity')],
                 'related_domains' => ['emotional', 'productivity', 'cognitive'],
                 'occurrences_count' => $seqHits,
                 'sample_size' => count($moodScores),
@@ -749,7 +748,7 @@ final readonly class OwnerDomainAnalyzers
         $dominantThemes = $autobio['emotions']['recurring_themes'] ?? [];
         if (is_array($dominantThemes) && $dominantThemes !== []) {
             $top = array_slice($dominantThemes, 0, 4);
-            $labels = array_map(static fn(array $t): string => sprintf('%s (%d)', (string) ($t['label'] ?? ''), (int) ($t['count'] ?? 0)), $top);
+            $labels = array_map(static fn(array $t): string => sprintf('%s (%d)', (string) __((string) ($t['label'] ?? '')), (int) ($t['count'] ?? 0)), $top);
             $items[] = [
                 'domain_key' => 'emotional',
                 'category' => 'text_inferred_emotions',
@@ -817,7 +816,12 @@ final readonly class OwnerDomainAnalyzers
         if ($socialEnergy !== []) {
             $parts = [];
             foreach ($socialEnergy as $label => $vals) {
-                $parts[] = sprintf('%s (%dg: energy %s, mood %s)', $label, $vals['days'], $vals['avg_energy'] ?? 'n/a', $vals['avg_mood'] ?? 'n/a');
+                $parts[] = (string) __(':context (:days d: energy :energy, mood :mood)', [
+                    'context' => $this->translateSocialDensity((string) $label),
+                    'days' => $vals['days'],
+                    'energy' => $vals['avg_energy'] ?? (string) __('n/a'),
+                    'mood' => $vals['avg_mood'] ?? (string) __('n/a'),
+                ]);
             }
             $items[] = [
                 'domain_key' => 'social',
@@ -922,14 +926,13 @@ final readonly class OwnerDomainAnalyzers
             'category' => 'focus_and_learning',
             'attribute_key' => 'learning_and_focus',
             'title' => (string) __('Observable Focus & Learning Habits'),
-            'summary' => sprintf(
-                '%d reading days logged; avg focus time: %s min/day (%d days); avg context switches: %s (%d days). Observable behavior only, not IQ.',
-                $readingDays,
-                $focusDays > 0 ? round($focusSum / $focusDays) : 'n/a',
-                $focusDays,
-                $switchDays > 0 ? round($switchSum / $switchDays, 1) : 'n/a',
-                $switchDays,
-            ),
+            'summary' => (string) __(':reading reading days logged; avg focus time: :focus min/day (:focus_days days); avg context switches: :switches (:switch_days days). Observable behavior only, not IQ.', [
+                'reading' => $readingDays,
+                'focus' => $focusDays > 0 ? round($focusSum / $focusDays) : (string) __('n/a'),
+                'focus_days' => $focusDays,
+                'switches' => $switchDays > 0 ? round($switchSum / $switchDays, 1) : (string) __('n/a'),
+                'switch_days' => $switchDays,
+            ]),
             'structured_value' => ['reading_days' => $readingDays, 'focus_days' => $focusDays, 'avg_focus_min' => $focusDays > 0 ? round($focusSum / $focusDays) : null],
             'classification' => ($readingDays > 0 || $focusDays > 0) ? 'calculated' : 'unknown',
             'missing_state' => ($readingDays > 0 || $focusDays > 0) ? 'true' : 'null_unknown',
@@ -963,14 +966,13 @@ final readonly class OwnerDomainAnalyzers
             'category' => 'sleep_and_energy',
             'attribute_key' => 'sleep_energy_baseline',
             'title' => (string) __('Sleep, Energy & Exercise Baseline'),
-            'summary' => sprintf(
-                'Avg sleep: %sh · Avg energy: %s / 5 · Workout days: %d. Additional biometric logs: %d · Nutrition logs: %d.',
-                $summary['avg_sleep_hours'] ?? 'n/a',
-                $summary['avg_energy'] ?? 'n/a',
-                (int) ($summary['workout_days'] ?? 0),
-                $metricsCount,
-                $nutritionCount,
-            ),
+            'summary' => (string) __('Avg sleep: :sleep h · Avg energy: :energy / 5 · Workout days: :workouts. Additional biometric logs: :bio · Nutrition logs: :nutr.', [
+                'sleep' => $summary['avg_sleep_hours'] ?? (string) __('n/a'),
+                'energy' => $summary['avg_energy'] ?? (string) __('n/a'),
+                'workouts' => (int) ($summary['workout_days'] ?? 0),
+                'bio' => $metricsCount,
+                'nutr' => $nutritionCount,
+            ]),
             'structured_value' => [
                 'avg_sleep_hours' => $summary['avg_sleep_hours'] ?? null,
                 'avg_energy' => $summary['avg_energy'] ?? null,
@@ -1051,7 +1053,11 @@ final readonly class OwnerDomainAnalyzers
             $summaryParts = [];
             foreach ($byMode as $m => $v) {
                 $pRate = round(($v['proc'] / max(1, $v['days'])) * 100, 1);
-                $summaryParts[] = sprintf('%s: %dg (proc %.1f%%)', $m, $v['days'], $pRate);
+                $summaryParts[] = (string) __(':mode: :days d (procrast. :rate%)', [
+                    'mode' => $this->translateWorkMode((string) $m),
+                    'days' => $v['days'],
+                    'rate' => number_format($pRate, 1),
+                ]);
             }
             $items[] = [
                 'domain_key' => 'productivity',
@@ -1115,8 +1121,13 @@ final readonly class OwnerDomainAnalyzers
             'attribute_key' => 'goals_portfolio_summary',
             'title' => (string) __('Goals Portfolio & Intent vs. Action Gap'),
             'summary' => $goals->isNotEmpty()
-                ? sprintf('%d goals tracked: %d active, %d completed, %d abandoned.', $goals->count(), $byStatus['active'] ?? 0, $byStatus['completed'] ?? 0, $byStatus['abandoned'] ?? 0)
-                : 'No structured goals defined yet — create goals to measure Intent vs. Action gaps.',
+                ? (string) __(':total goals tracked: :active active, :completed completed, :abandoned abandoned.', [
+                    'total' => $goals->count(),
+                    'active' => $byStatus['active'] ?? 0,
+                    'completed' => $byStatus['completed'] ?? 0,
+                    'abandoned' => $byStatus['abandoned'] ?? 0,
+                ])
+                : (string) __('No structured goals defined yet — create goals to measure Intent vs. Action gaps.'),
             'structured_value' => ['status_breakdown' => $byStatus, 'gaps' => $gaps],
             'classification' => $goals->isNotEmpty() ? 'calculated' : 'unknown',
             'missing_state' => $goals->isNotEmpty() ? 'true' : 'null_unknown',
@@ -1166,13 +1177,12 @@ final readonly class OwnerDomainAnalyzers
                 'category' => 'then_vs_now',
                 'attribute_key' => 'latest_year_shift',
                 'title' => (string) __('Annual Evolution: :prev vs. :curr', ['prev' => $prev['year'] ?? 'prev', 'curr' => $curr['year'] ?? 'curr']),
-                'summary' => sprintf(
-                    'Mood moved from %s to %s (%s). Detected lifecycle phase: %s.',
-                    $prev['avg_mood'] ?? 'n/a',
-                    $curr['avg_mood'] ?? 'n/a',
-                    $moodDiff !== null ? sprintf('%+.2f', $moodDiff) : 'n/a',
-                    $lifePhase,
-                ),
+                'summary' => (string) __('Mood moved from :from to :to (:delta). Detected lifecycle phase: :phase.', [
+                    'from' => $prev['avg_mood'] ?? (string) __('n/a'),
+                    'to' => $curr['avg_mood'] ?? (string) __('n/a'),
+                    'delta' => $moodDiff !== null ? sprintf('%+.2f', $moodDiff) : (string) __('n/a'),
+                    'phase' => (string) __($lifePhase),
+                ]),
                 'structured_value' => ['previous_year' => $prev, 'current_year' => $curr, 'mood_delta' => $moodDiff, 'life_phase' => $lifePhase],
                 'classification' => 'calculated',
                 'missing_state' => 'true',
@@ -1189,7 +1199,7 @@ final readonly class OwnerDomainAnalyzers
             'pattern_key' => 'current_life_phase',
             'title' => (string) __('Current Life Cycle Phase: :phase', ['phase' => __($lifePhase)]),
             'description' => (string) __('Classified deterministically from year-over-year mood and activity shifts (Growth / Stability / Stagnation / Overload / Recovery / Transition / Regression).'),
-            'sequence_steps' => [$lifePhase],
+            'sequence_steps' => [(string) __($lifePhase)],
             'related_domains' => ['personal_evolution', 'emotional', 'productivity'],
             'occurrences_count' => 1,
             'sample_size' => (int) ($analytics['period']['entries_count'] ?? 0),
@@ -1292,7 +1302,7 @@ final readonly class OwnerDomainAnalyzers
                 'pattern_key' => 'contradiction_declared_mood_vs_narrative',
                 'title' => (string) __('Self-Contradiction: Declared Mood vs. Narrative Tone'),
                 'description' => (string) __('Detected :cnt day(s) where the recorded mood rating diverges sharply from the emotional language in your written notes.', ['cnt' => count($tensions)]),
-                'sequence_steps' => ['Declared mood rating', 'Divergent written narrative tone'],
+                'sequence_steps' => [(string) __('Declared mood rating'), (string) __('Divergent written narrative tone')],
                 'related_domains' => ['strengths_vulnerabilities', 'emotional', 'identity'],
                 'occurrences_count' => count($tensions),
                 'sample_size' => $n,
@@ -1307,13 +1317,13 @@ final readonly class OwnerDomainAnalyzers
         // Blind Spots Discovery from negative life impacts (Mission #11)
         $negImpacts = is_array($impacts['eliminate_or_review'] ?? null) ? array_slice($impacts['eliminate_or_review'], 0, 3) : [];
         if ($negImpacts !== []) {
-            $labels = array_map(static fn(array $x): string => sprintf('%s (Δmood %+.2f, n=%d)', (string) ($x['label'] ?? ''), (float) ($x['mood_delta'] ?? 0), (int) ($x['sample_size'] ?? 0)), $negImpacts);
+            $labels = array_map(static fn(array $x): string => sprintf('%s (Δ%s %+.2f, n=%d)', (string) ($x['label'] ?? ''), (string) __('mood'), (float) ($x['mood_delta'] ?? 0), (int) ($x['sample_size'] ?? 0)), $negImpacts);
             $patterns[] = [
                 'pattern_type' => 'blind_spot',
                 'pattern_key' => 'blind_spot_recurring_drain_factors',
                 'title' => (string) __('Potential Blind Spots: Recurring Low-Mood Associations'),
                 'description' => (string) __('Contexts consistently associated with lower mood/energy versus your personal baseline: :labels.', ['labels' => implode(' · ', $labels)]),
-                'sequence_steps' => ['Recurring context', 'Lower mood/energy vs baseline'],
+                'sequence_steps' => [(string) __('Recurring context'), (string) __('Lower mood/energy vs baseline')],
                 'related_domains' => ['strengths_vulnerabilities', 'social', 'behavioral'],
                 'occurrences_count' => count($negImpacts),
                 'sample_size' => (int) ($impacts['baseline']['sample_size'] ?? 0),
@@ -1334,7 +1344,7 @@ final readonly class OwnerDomainAnalyzers
                 'pattern_key' => 'bias_planning_optimism_hypothesis',
                 'title' => (string) __('Hypothesis: Planning / Expectation Calibration Gap'),
                 'description' => (string) __('Across :cnt tracked decisions, average actual outcome score is :score/10 — consider reviewing whether initial expectations were overly optimistic (hypothesis only).', ['cnt' => $totalDec, 'score' => number_format((float) $avgOutcome, 1)]),
-                'sequence_steps' => ['Expected outcome', 'Actual reviewed outcome below midpoint'],
+                'sequence_steps' => [(string) __('Expected outcome'), (string) __('Actual reviewed outcome below midpoint')],
                 'related_domains' => ['cognitive', 'strengths_vulnerabilities'],
                 'occurrences_count' => $totalDec,
                 'sample_size' => $totalDec,
@@ -1466,9 +1476,9 @@ final readonly class OwnerDomainAnalyzers
                 'description' => (string) __('Deviation on :date for :metric (observed :obs vs baseline :base, z=:z).', [
                     'date' => $date,
                     'metric' => __($metric),
-                    'obs' => $obsVal !== null ? number_format($obsVal, 2) : 'n/d',
-                    'base' => $baseVal !== null ? number_format($baseVal, 2) : 'n/d',
-                    'z' => $z !== null ? sprintf('%+.2f', $z) : 'n/d',
+                    'obs' => $obsVal !== null ? number_format($obsVal, 2) : (string) __('n/a'),
+                    'base' => $baseVal !== null ? number_format($baseVal, 2) : (string) __('n/a'),
+                    'z' => $z !== null ? sprintf('%+.2f', $z) : (string) __('n/a'),
                 ]),
                 'analytics_ref' => $analyticsBase,
             ];
@@ -1654,5 +1664,42 @@ final readonly class OwnerDomainAnalyzers
         }
 
         return sqrt($sumSq / ($n - 1));
+    }
+
+    private function translateHobbyLabel(string $raw): string
+    {
+        return match ($raw) {
+            'music_instrument' => (string) __('Music Instrument'),
+            'gaming' => (string) __('Gaming'),
+            'concerts_live' => (string) __('Concerts & Live'),
+            'motorsport' => (string) __('Motorsport'),
+            'tech_homelab' => (string) __('Tech & Homelab'),
+            'movies_tv' => (string) __('Movies & TV'),
+            'art_creative' => (string) __('Art & Creative'),
+            'other' => (string) __('Other'),
+            default => (string) __(ucwords(str_replace('_', ' ', $raw))),
+        };
+    }
+
+    private function translateSocialDensity(string $raw): string
+    {
+        return match ($raw) {
+            'alone' => (string) __('Alone'),
+            'few people' => (string) __('Few people'),
+            'crowd' => (string) __('Crowd'),
+            'too much' => (string) __('Too much'),
+            default => (string) __(ucfirst($raw)),
+        };
+    }
+
+    private function translateWorkMode(string $raw): string
+    {
+        return match ($raw) {
+            'remote' => (string) __('Remote'),
+            'on-site' => (string) __('On-site'),
+            'hybrid' => (string) __('Hybrid'),
+            'unspecified' => (string) __('Unspecified'),
+            default => (string) __(ucfirst($raw)),
+        };
     }
 }
