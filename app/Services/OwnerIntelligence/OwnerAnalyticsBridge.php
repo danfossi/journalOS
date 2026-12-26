@@ -59,7 +59,8 @@ final readonly class OwnerAnalyticsBridge
             'g:' . (int) ($goalsAgg->cnt ?? 0) . ':' . (string) ($goalsAgg->max_upd ?? ''),
             'd:' . (int) ($decisionsAgg->cnt ?? 0) . ':' . (string) ($decisionsAgg->max_upd ?? ''),
             'rt:' . $richCount,
-            'v:1.0.0',
+            'loc:' . app()->getLocale(),
+            'v:1.1.0',
         ]);
 
         return hash('sha256', $payload);

@@ -44,248 +44,258 @@ final readonly class OwnerIntelligenceEngine
         ?string $to = null,
         bool $force = false,
     ): OwnerIntelligenceModelRun {
-        $signature = $this->bridge->computeInputSignature($journal, $from, $to);
-
-        if (!$force && $runType === 'incremental') {
-            $latestSame = OwnerIntelligenceModelRun::query()
-                ->where('journal_id', $journal->id)
-                ->where('input_signature', $signature)
-                ->where('status', 'completed')
-                ->latest('id')
-                ->first();
-
-            if ($latestSame !== null) {
-                return $latestSame;
-            }
+        $prevLocale = app()->getLocale();
+        $ownerLocale = is_string($owner->locale) && $owner->locale !== '' ? $owner->locale : null;
+        if ($ownerLocale !== null && in_array($ownerLocale, (array) config('app.supported_locales', ['en', 'it', 'fr']), true)) {
+            app()->setLocale($ownerLocale);
         }
-
-        $t0 = microtime(true);
-        $run = OwnerIntelligenceModelRun::query()->create([
-            'journal_id' => $journal->id,
-            'user_id' => $owner->id,
-            'run_type' => $runType,
-            'status' => 'running',
-            'model_identifier' => self::MODEL_IDENTIFIER,
-            'model_version' => self::MODEL_VERSION,
-            'analysis_version' => '1.0.0',
-            'input_signature' => $signature,
-            'period_from' => $from,
-            'period_to' => $to,
-            'parameters' => ['force' => $force],
-            'started_at' => now(),
-        ]);
 
         try {
-            $bridgeData = $this->bridge->gather($journal, $from, $to);
-            $analyzed = $this->analyzers->analyze($journal, $owner, $bridgeData);
+            $signature = $this->bridge->computeInputSignature($journal, $from, $to);
 
-            $periodFrom = $bridgeData['analytics']['period']['from'] ?? $from;
-            $periodTo = $bridgeData['analytics']['period']['to'] ?? $to;
+            if (!$force && $runType === 'incremental') {
+                $latestSame = OwnerIntelligenceModelRun::query()
+                    ->where('journal_id', $journal->id)
+                    ->where('input_signature', $signature)
+                    ->where('status', 'completed')
+                    ->latest('id')
+                    ->first();
 
-            DB::transaction(function () use ($journal, $owner, $run, $analyzed, $bridgeData, $periodFrom, $periodTo): void {
-                // 1. Upsert versioned intelligence items
-                foreach ($analyzed['items'] as $itemData) {
-                    $this->store->upsertItem($journal, $owner, $itemData, $run);
+                if ($latestSame !== null) {
+                    return $latestSame;
                 }
+            }
 
-                // 2. Upsert cross-domain patterns
-                foreach ($analyzed['patterns'] as $pat) {
-                    OwnerIntelligencePattern::query()->updateOrCreate(
-                        [
-                            'journal_id' => $journal->id,
-                            'pattern_key' => $pat['pattern_key'],
-                        ],
-                        array_merge($pat, [
-                            'user_id' => $owner->id,
-                            'model_run_id' => $run->id,
-                        ]),
-                    );
-                }
+            $t0 = microtime(true);
+            $run = OwnerIntelligenceModelRun::query()->create([
+                'journal_id' => $journal->id,
+                'user_id' => $owner->id,
+                'run_type' => $runType,
+                'status' => 'running',
+                'model_identifier' => self::MODEL_IDENTIFIER,
+                'model_version' => self::MODEL_VERSION,
+                'analysis_version' => '1.0.0',
+                'input_signature' => $signature,
+                'period_from' => $from,
+                'period_to' => $to,
+                'parameters' => ['force' => $force],
+                'started_at' => now(),
+            ]);
 
-                // 3. Upsert correlation references from AdvancedAnalyticsEngine
-                foreach ($analyzed['correlations'] as $corr) {
-                    OwnerIntelligenceCorrelation::query()->updateOrCreate(
-                        [
-                            'journal_id' => $journal->id,
-                            'correlation_key' => $corr['correlation_key'],
-                        ],
-                        array_merge($corr, [
-                            'user_id' => $owner->id,
-                            'model_run_id' => $run->id,
-                        ]),
-                    );
-                }
+            try {
+                $bridgeData = $this->bridge->gather($journal, $from, $to);
+                $analyzed = $this->analyzers->analyze($journal, $owner, $bridgeData);
 
-                // 4. Upsert anomalies
-                foreach ($analyzed['anomalies'] as $anom) {
-                    OwnerIntelligenceAnomaly::query()->updateOrCreate(
-                        [
-                            'journal_id' => $journal->id,
-                            'anomaly_key' => $anom['anomaly_key'],
-                        ],
-                        array_merge($anom, [
-                            'user_id' => $owner->id,
-                            'model_run_id' => $run->id,
-                        ]),
-                    );
-                }
+                $periodFrom = $bridgeData['analytics']['period']['from'] ?? $from;
+                $periodTo = $bridgeData['analytics']['period']['to'] ?? $to;
 
-                // 5. Upsert predictions
-                foreach ($analyzed['predictions'] as $pred) {
-                    OwnerIntelligencePrediction::query()->updateOrCreate(
-                        [
-                            'journal_id' => $journal->id,
-                            'prediction_key' => $pred['prediction_key'],
-                        ],
-                        array_merge($pred, [
-                            'user_id' => $owner->id,
-                            'model_run_id' => $run->id,
-                            'recalculated_at' => now(),
-                        ]),
-                    );
-                }
-
-                // 6. Recompute domain coverage registry rows
-                $domainSummaries = [];
-                $totalCoverageSum = 0.0;
-                $registry = OwnerDomainRegistry::all();
-
-                foreach ($registry as $domainKey => $def) {
-                    $domItems = OwnerIntelligenceItem::query()
-                        ->where('journal_id', $journal->id)
-                        ->where('domain_key', $domainKey)
-                        ->where('is_current', true)
-                        ->where('is_hidden', false)
-                        ->get();
-
-                    $counts = [
-                        'observed' => 0,
-                        'declared' => 0,
-                        'inferred' => 0,
-                        'calculated' => 0,
-                        'validated' => 0,
-                        'unknown' => 0,
-                        'pending_review' => 0,
-                    ];
-                    $knownCount = 0;
-
-                    foreach ($domItems as $it) {
-                        $cls = $it->classification;
-                        if (isset($counts[$cls])) {
-                            $counts[$cls]++;
-                        }
-                        if ($it->missing_state === 'true' && $cls !== 'unknown') {
-                            $knownCount++;
-                        }
-                        if ($cls === 'inferred' && $it->verification_status === 'unverified') {
-                            $counts['pending_review']++;
-                        }
+                DB::transaction(function () use ($journal, $owner, $run, $analyzed, $bridgeData, $periodFrom, $periodTo): void {
+                    // 1. Upsert versioned intelligence items
+                    foreach ($analyzed['items'] as $itemData) {
+                        $this->store->upsertItem($journal, $owner, $itemData, $run);
                     }
 
-                    $coveragePct = round(min(100.0, ($knownCount / max(1, $def['expected_attributes'])) * 100.0), 1);
-                    $totalCoverageSum += $coveragePct;
-                    $leadItem = $domItems->first(static fn(OwnerIntelligenceItem $i): bool => $i->classification !== 'unknown');
-                    $leadSummary = $leadItem !== null && is_string($leadItem->summary)
-                        ? $leadItem->summary
-                        : 'Insufficient journal evidence for this domain yet.';
+                    // 2. Upsert cross-domain patterns
+                    foreach ($analyzed['patterns'] as $pat) {
+                        OwnerIntelligencePattern::query()->updateOrCreate(
+                            [
+                                'journal_id' => $journal->id,
+                                'pattern_key' => $pat['pattern_key'],
+                            ],
+                            array_merge($pat, [
+                                'user_id' => $owner->id,
+                                'model_run_id' => $run->id,
+                            ]),
+                        );
+                    }
 
-                    OwnerIntelligenceDomain::query()->updateOrCreate(
-                        [
-                            'journal_id' => $journal->id,
-                            'domain_key' => $domainKey,
-                        ],
-                        [
-                            'user_id' => $owner->id,
+                    // 3. Upsert correlation references from AdvancedAnalyticsEngine
+                    foreach ($analyzed['correlations'] as $corr) {
+                        OwnerIntelligenceCorrelation::query()->updateOrCreate(
+                            [
+                                'journal_id' => $journal->id,
+                                'correlation_key' => $corr['correlation_key'],
+                            ],
+                            array_merge($corr, [
+                                'user_id' => $owner->id,
+                                'model_run_id' => $run->id,
+                            ]),
+                        );
+                    }
+
+                    // 4. Upsert anomalies
+                    foreach ($analyzed['anomalies'] as $anom) {
+                        OwnerIntelligenceAnomaly::query()->updateOrCreate(
+                            [
+                                'journal_id' => $journal->id,
+                                'anomaly_key' => $anom['anomaly_key'],
+                            ],
+                            array_merge($anom, [
+                                'user_id' => $owner->id,
+                                'model_run_id' => $run->id,
+                            ]),
+                        );
+                    }
+
+                    // 5. Upsert predictions
+                    foreach ($analyzed['predictions'] as $pred) {
+                        OwnerIntelligencePrediction::query()->updateOrCreate(
+                            [
+                                'journal_id' => $journal->id,
+                                'prediction_key' => $pred['prediction_key'],
+                            ],
+                            array_merge($pred, [
+                                'user_id' => $owner->id,
+                                'model_run_id' => $run->id,
+                                'recalculated_at' => now(),
+                            ]),
+                        );
+                    }
+
+                    // 6. Recompute domain coverage registry rows
+                    $domainSummaries = [];
+                    $totalCoverageSum = 0.0;
+                    $registry = OwnerDomainRegistry::all();
+
+                    foreach ($registry as $domainKey => $def) {
+                        $domItems = OwnerIntelligenceItem::query()
+                            ->where('journal_id', $journal->id)
+                            ->where('domain_key', $domainKey)
+                            ->where('is_current', true)
+                            ->where('is_hidden', false)
+                            ->get();
+
+                        $counts = [
+                            'observed' => 0,
+                            'declared' => 0,
+                            'inferred' => 0,
+                            'calculated' => 0,
+                            'validated' => 0,
+                            'unknown' => 0,
+                            'pending_review' => 0,
+                        ];
+                        $knownCount = 0;
+
+                        foreach ($domItems as $it) {
+                            $cls = $it->classification;
+                            if (isset($counts[$cls])) {
+                                $counts[$cls]++;
+                            }
+                            if ($it->missing_state === 'true' && $cls !== 'unknown') {
+                                $knownCount++;
+                            }
+                            if ($cls === 'inferred' && $it->verification_status === 'unverified') {
+                                $counts['pending_review']++;
+                            }
+                        }
+
+                        $coveragePct = round(min(100.0, ($knownCount / max(1, $def['expected_attributes'])) * 100.0), 1);
+                        $totalCoverageSum += $coveragePct;
+                        $leadItem = $domItems->first(static fn(OwnerIntelligenceItem $i): bool => $i->classification !== 'unknown');
+                        $leadSummary = $leadItem !== null && is_string($leadItem->summary)
+                            ? $leadItem->summary
+                            : (string) __('Insufficient journal evidence for this domain yet.');
+
+                        OwnerIntelligenceDomain::query()->updateOrCreate(
+                            [
+                                'journal_id' => $journal->id,
+                                'domain_key' => $domainKey,
+                            ],
+                            [
+                                'user_id' => $owner->id,
+                                'label' => $def['label'],
+                                'item_count' => $domItems->count(),
+                                'observed_count' => $counts['observed'],
+                                'declared_count' => $counts['declared'],
+                                'inferred_count' => $counts['inferred'],
+                                'calculated_count' => $counts['calculated'],
+                                'validated_count' => $counts['validated'],
+                                'unknown_count' => $counts['unknown'],
+                                'pending_review_count' => $counts['pending_review'],
+                                'data_coverage_pct' => $coveragePct,
+                                'summary_text' => $leadSummary,
+                                'metadata' => $analyzed['domain_meta'][$domainKey] ?? null,
+                                'last_analyzed_at' => now(),
+                            ],
+                        );
+
+                        $domainSummaries[$domainKey] = [
                             'label' => $def['label'],
+                            'coverage_pct' => $coveragePct,
+                            'summary' => $leadSummary,
                             'item_count' => $domItems->count(),
-                            'observed_count' => $counts['observed'],
-                            'declared_count' => $counts['declared'],
-                            'inferred_count' => $counts['inferred'],
-                            'calculated_count' => $counts['calculated'],
-                            'validated_count' => $counts['validated'],
-                            'unknown_count' => $counts['unknown'],
-                            'pending_review_count' => $counts['pending_review'],
-                            'data_coverage_pct' => $coveragePct,
-                            'summary_text' => $leadSummary,
-                            'metadata' => $analyzed['domain_meta'][$domainKey] ?? null,
-                            'last_analyzed_at' => now(),
+                        ];
+                    }
+
+                    // 7. Persist versioned Personal DNA Snapshot
+                    $prevSnap = OwnerIntelligenceSnapshot::query()
+                        ->where('journal_id', $journal->id)
+                        ->where('snapshot_type', 'personal_dna')
+                        ->latest('version')
+                        ->first();
+
+                    $strengthsItem = OwnerIntelligenceItem::query()
+                        ->where('journal_id', $journal->id)
+                        ->where('attribute_key', 'observed_strengths')
+                        ->where('is_current', true)
+                        ->first();
+                    $vulnItem = OwnerIntelligenceItem::query()
+                        ->where('journal_id', $journal->id)
+                        ->where('attribute_key', 'observed_vulnerabilities')
+                        ->where('is_current', true)
+                        ->first();
+
+                    OwnerIntelligenceSnapshot::query()->create([
+                        'journal_id' => $journal->id,
+                        'user_id' => $owner->id,
+                        'model_run_id' => $run->id,
+                        'snapshot_type' => 'personal_dna',
+                        'period_label' => ($periodFrom && $periodTo) ? "{$periodFrom} → {$periodTo}" : 'All-time',
+                        'period_from' => $periodFrom,
+                        'period_to' => $periodTo,
+                        'version' => $prevSnap !== null ? ($prevSnap->version + 1) : 1,
+                        'overall_coverage_pct' => round($totalCoverageSum / max(1, count($registry)), 1),
+                        'domain_summaries' => $domainSummaries,
+                        'key_characteristics' => array_slice(array_column($domainSummaries, 'summary'), 0, 5),
+                        'recurring_patterns' => array_values(array_column($analyzed['patterns'], 'title')),
+                        'strengths' => $strengthsItem?->structured_value['strengths'] ?? [],
+                        'vulnerabilities' => $vulnItem?->structured_value['vulnerabilities'] ?? [],
+                        'behavioral_tendencies' => [
+                            'life_phase' => $analyzed['domain_meta']['personal_evolution']['life_phase'] ?? 'Stability',
                         ],
-                    );
+                        'important_changes' => is_array($bridgeData['analytics']['multi_year'] ?? null) ? array_slice($bridgeData['analytics']['multi_year'], -2) : [],
+                    ]);
+                });
 
-                    $domainSummaries[$domainKey] = [
-                        'label' => $def['label'],
-                        'coverage_pct' => $coveragePct,
-                        'summary' => $leadSummary,
-                        'item_count' => $domItems->count(),
-                    ];
-                }
-
-                // 7. Persist versioned Personal DNA Snapshot
-                $prevSnap = OwnerIntelligenceSnapshot::query()
-                    ->where('journal_id', $journal->id)
-                    ->where('snapshot_type', 'personal_dna')
-                    ->latest('version')
-                    ->first();
-
-                $strengthsItem = OwnerIntelligenceItem::query()
-                    ->where('journal_id', $journal->id)
-                    ->where('attribute_key', 'observed_strengths')
-                    ->where('is_current', true)
-                    ->first();
-                $vulnItem = OwnerIntelligenceItem::query()
-                    ->where('journal_id', $journal->id)
-                    ->where('attribute_key', 'observed_vulnerabilities')
-                    ->where('is_current', true)
-                    ->first();
-
-                OwnerIntelligenceSnapshot::query()->create([
-                    'journal_id' => $journal->id,
-                    'user_id' => $owner->id,
-                    'model_run_id' => $run->id,
-                    'snapshot_type' => 'personal_dna',
-                    'period_label' => ($periodFrom && $periodTo) ? "{$periodFrom} → {$periodTo}" : 'All-time',
+                $run->update([
+                    'status' => 'completed',
                     'period_from' => $periodFrom,
                     'period_to' => $periodTo,
-                    'version' => $prevSnap !== null ? ($prevSnap->version + 1) : 1,
-                    'overall_coverage_pct' => round($totalCoverageSum / max(1, count($registry)), 1),
-                    'domain_summaries' => $domainSummaries,
-                    'key_characteristics' => array_slice(array_column($domainSummaries, 'summary'), 0, 5),
-                    'recurring_patterns' => array_values(array_column($analyzed['patterns'], 'title')),
-                    'strengths' => $strengthsItem?->structured_value['strengths'] ?? [],
-                    'vulnerabilities' => $vulnItem?->structured_value['vulnerabilities'] ?? [],
-                    'behavioral_tendencies' => [
-                        'life_phase' => $analyzed['domain_meta']['personal_evolution']['life_phase'] ?? 'Stability',
+                    'duration_ms' => (int) round((microtime(true) - $t0) * 1000),
+                    'result_summary' => [
+                        'items_processed' => count($analyzed['items']),
+                        'patterns_count' => count($analyzed['patterns']),
+                        'correlations_count' => count($analyzed['correlations']),
+                        'anomalies_count' => count($analyzed['anomalies']),
+                        'predictions_count' => count($analyzed['predictions']),
                     ],
-                    'important_changes' => is_array($bridgeData['analytics']['multi_year'] ?? null) ? array_slice($bridgeData['analytics']['multi_year'], -2) : [],
+                    'completed_at' => now(),
                 ]);
-            });
+            } catch (Throwable $e) {
+                $run->update([
+                    'status' => 'failed',
+                    'duration_ms' => (int) round((microtime(true) - $t0) * 1000),
+                    'error_message' => mb_substr($e->getMessage(), 0, 1000),
+                    'completed_at' => now(),
+                ]);
 
-            $run->update([
-                'status' => 'completed',
-                'period_from' => $periodFrom,
-                'period_to' => $periodTo,
-                'duration_ms' => (int) round((microtime(true) - $t0) * 1000),
-                'result_summary' => [
-                    'items_processed' => count($analyzed['items']),
-                    'patterns_count' => count($analyzed['patterns']),
-                    'correlations_count' => count($analyzed['correlations']),
-                    'anomalies_count' => count($analyzed['anomalies']),
-                    'predictions_count' => count($analyzed['predictions']),
-                ],
-                'completed_at' => now(),
-            ]);
-        } catch (Throwable $e) {
-            $run->update([
-                'status' => 'failed',
-                'duration_ms' => (int) round((microtime(true) - $t0) * 1000),
-                'error_message' => mb_substr($e->getMessage(), 0, 1000),
-                'completed_at' => now(),
-            ]);
+                throw $e;
+            }
 
-            throw $e;
+            return $run->fresh() ?? $run;
+        } finally {
+            app()->setLocale($prevLocale);
         }
-
-        return $run->fresh() ?? $run;
     }
 
     /**

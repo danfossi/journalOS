@@ -113,7 +113,10 @@ final class LifeSimulationService
 
         return [
             'scenario_type' => 'habit_or_workout_frequency',
-            'title' => sprintf('What if physical activity / habit frequency shifts from %.1f to %d days/week?', $currentDaysPerWeek, $targetDaysPerWeek),
+            'title' => (string) __('What if physical activity / habit frequency shifts from :current to :target days/week?', [
+                'current' => number_format($currentDaysPerWeek, 1),
+                'target' => $targetDaysPerWeek,
+            ]),
             'initial_conditions' => [
                 'current_days_per_week' => $currentDaysPerWeek,
                 'historical_active_mood_mean' => round($meanActiveMood, 2),
@@ -131,7 +134,7 @@ final class LifeSimulationService
                 'active_sample_size' => count($activeMoods),
                 'non_active_sample_size' => count($restMoods),
             ],
-            'methodology' => 'Empirical conditional expectation difference across your personal historical active vs non-active days, scaled over weekly allocation with ±35% uncertainty band for diminishing returns and confounders.',
+            'methodology' => (string) __('Empirical conditional expectation difference across your personal historical active vs non-active days, scaled over weekly allocation with ±35% uncertainty band for diminishing returns and confounders.'),
             'estimated_outcomes' => [
                 'total_sessions_over_horizon' => $targetDaysPerWeek * $horizonWeeks,
                 'weekly_mood_shift_range' => [
@@ -148,7 +151,7 @@ final class LifeSimulationService
             'uncertainty' => [
                 'level' => $sampleN >= 40 ? 'moderate' : 'high_low_sample',
                 'sample_size' => $sampleN,
-                'disclaimer' => 'Exploratory scenario projection grounded in historical associations, not a guaranteed causal outcome.',
+                'disclaimer' => (string) __('Exploratory scenario projection grounded in historical associations, not a guaranteed causal outcome.'),
             ],
         ];
     }
@@ -196,7 +199,10 @@ final class LifeSimulationService
 
         return [
             'scenario_type' => 'sleep_schedule',
-            'title' => sprintf('What if nightly sleep shifts from %.2fh to %.2fh?', $currentAvgHours, $targetSleepHours),
+            'title' => (string) __('What if nightly sleep shifts from :current h to :target h?', [
+                'current' => number_format($currentAvgHours, 2),
+                'target' => number_format($targetSleepHours, 2),
+            ]),
             'initial_conditions' => [
                 'current_avg_sleep_hours' => $currentAvgHours,
                 'mood_when_7h_plus' => $adequateMean,
@@ -209,7 +215,7 @@ final class LifeSimulationService
                 'days_7h_plus' => count($adequateMoods),
                 'days_under_7h' => count($shortMoods),
             ],
-            'methodology' => 'Piecewise empirical slope between historical <7h and >=7h nights with ±40% uncertainty band.',
+            'methodology' => (string) __('Piecewise empirical slope between historical <7h and >=7h nights with ±40% uncertainty band.'),
             'estimated_outcomes' => [
                 'projected_mood_delta_range' => [
                     'low' => round($centralMoodShift * 0.6, 3),
@@ -221,7 +227,7 @@ final class LifeSimulationService
             'uncertainty' => [
                 'level' => count($sleepHoursAll) >= 30 ? 'moderate' : 'high_low_sample',
                 'sample_size' => count($sleepHoursAll),
-                'disclaimer' => 'Exploratory scenario projection, not medical advice or guaranteed prediction.',
+                'disclaimer' => (string) __('Exploratory scenario projection, not medical advice or guaranteed prediction.'),
             ],
         ];
     }
@@ -262,7 +268,7 @@ final class LifeSimulationService
 
         return [
             'scenario_type' => 'work_schedule_load',
-            'title' => sprintf('What if heavy-workload days are capped at %d day(s)/week?', $maxHeavyDaysPerWeek),
+            'title' => (string) __('What if heavy-workload days are capped at :days day(s)/week?', ['days' => $maxHeavyDaysPerWeek]),
             'initial_conditions' => [
                 'current_heavy_days_per_workweek' => $currentHeavyPerWeek,
                 'heavy_day_avg_mood' => $heavyMean,
@@ -274,7 +280,7 @@ final class LifeSimulationService
                 'work_days_sampled' => $entries->count(),
                 'heavy_days_count' => count($heavyMoods),
             ],
-            'methodology' => 'Historical mood differential between heavy-load and light/medium workdays.',
+            'methodology' => (string) __('Historical mood differential between heavy-load and light/medium workdays.'),
             'estimated_outcomes' => [
                 'workweek_mood_delta_range' => [
                     'low' => round($centralLift * 0.6, 3),
@@ -285,7 +291,7 @@ final class LifeSimulationService
             'uncertainty' => [
                 'level' => $entries->count() >= 25 ? 'moderate' : 'high_low_sample',
                 'sample_size' => $entries->count(),
-                'disclaimer' => 'Exploratory historical contrast; workload reduction feasibility depends on external obligations.',
+                'disclaimer' => (string) __('Exploratory historical contrast; workload reduction feasibility depends on external obligations.'),
             ],
         ];
     }
@@ -318,7 +324,10 @@ final class LifeSimulationService
 
         return [
             'scenario_type' => 'recurring_expenses_reduction',
-            'title' => sprintf('What if recurring/subscription expenses are reduced by %.0f%% over %d months?', $reductionPct, $horizonMonths),
+            'title' => (string) __('What if recurring/subscription expenses are reduced by :pct% over :months months?', [
+                'pct' => number_format($reductionPct, 0),
+                'months' => $horizonMonths,
+            ]),
             'initial_conditions' => [
                 'estimated_monthly_recurring_base' => round($monthlyBase, 2),
                 'recorded_expense_transactions' => $txs->count(),
@@ -332,7 +341,7 @@ final class LifeSimulationService
                 'expense_transactions_count' => $txs->count(),
                 'months_observed' => (int) $monthsSpan,
             ],
-            'methodology' => 'Deterministic cash-flow retention projection with ±15% adherence variance.',
+            'methodology' => (string) __('Deterministic cash-flow retention projection with ±15% adherence variance.'),
             'estimated_outcomes' => [
                 'monthly_savings' => $monthlySaved,
                 'cumulative_savings_range' => [
@@ -344,7 +353,7 @@ final class LifeSimulationService
             'uncertainty' => [
                 'level' => $txs->count() >= 10 ? 'low_deterministic_math' : 'moderate_assumed_baseline',
                 'sample_size' => $txs->count(),
-                'disclaimer' => 'Deterministic cash-flow arithmetic; does not constitute financial or investment advice.',
+                'disclaimer' => (string) __('Deterministic cash-flow arithmetic; does not constitute financial or investment advice.'),
             ],
         ];
     }
@@ -375,7 +384,11 @@ final class LifeSimulationService
 
         return [
             'scenario_type' => 'education_or_project_time',
-            'title' => sprintf('What if %.1f hours/week are dedicated to "%s" over %d weeks?', $hoursPerWeek, $focusArea, $horizonWeeks),
+            'title' => (string) __('What if :hours hours/week are dedicated to ":area" over :weeks weeks?', [
+                'hours' => number_format($hoursPerWeek, 1),
+                'area' => $focusArea,
+                'weeks' => $horizonWeeks,
+            ]),
             'initial_conditions' => [
                 'historical_procrastination_rate' => $procrastinationRate,
                 'derived_consistency_factor' => round($adherenceFactor, 2),
@@ -389,7 +402,7 @@ final class LifeSimulationService
             'historical_reference_data' => [
                 'entries_sampled' => $entries->count(),
             ],
-            'methodology' => 'Time-budget accumulation discounted by your historical procrastination/consistency rate.',
+            'methodology' => (string) __('Time-budget accumulation discounted by your historical procrastination/consistency rate.'),
             'estimated_outcomes' => [
                 'cumulative_deep_hours_range' => [
                     'conservative' => round($realisticHours * 0.85, 1),
@@ -401,7 +414,7 @@ final class LifeSimulationService
             'uncertainty' => [
                 'level' => 'moderate',
                 'sample_size' => $entries->count(),
-                'disclaimer' => 'Projection adjusts ideal hours by historical consistency patterns; actual output varies with energy and workload.',
+                'disclaimer' => (string) __('Projection adjusts ideal hours by historical consistency patterns; actual output varies with energy and workload.'),
             ],
         ];
     }

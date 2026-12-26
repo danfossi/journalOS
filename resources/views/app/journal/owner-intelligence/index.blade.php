@@ -240,7 +240,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $p->title }}</span>
                 <span class="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] text-sky-800 dark:bg-sky-950 dark:text-sky-200">
-                  {{ $p->pattern_type }} · n={{ $p->occurrences_count }}
+                  {{ __(str_replace('_', ' ', $p->pattern_type)) }} · n={{ $p->occurrences_count }}
                   @if ($p->confidence !== null) · conf {{ number_format((float) $p->confidence, 2) }} @endif
                 </span>
               </div>

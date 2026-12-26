@@ -131,13 +131,13 @@ $badgeClass = [
               <div class="flex flex-wrap items-center gap-1.5">
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $item->title }}</h3>
                 <span class="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase {{ $badgeClass[$item->classification] ?? $badgeClass['unknown'] }}">
-                  {{ $item->classification }}
+                  {{ __($item->classification) }}
                 </span>
                 <span class="rounded-full border border-gray-200 px-2 py-0.5 font-mono text-[10px] text-gray-600 dark:border-gray-700 dark:text-gray-300">
-                  {{ $item->verification_status }} · v{{ $item->version }}
+                  {{ __($item->verification_status) }} · v{{ $item->version }}
                 </span>
                 @if ($item->is_hidden)
-                  <span class="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">hidden</span>
+                  <span class="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __('hidden') }}</span>
                 @endif
               </div>
               <p class="text-xs text-gray-600 dark:text-gray-300">{{ $item->summary }}</p>
@@ -152,7 +152,7 @@ $badgeClass = [
             <div class="flex flex-wrap items-center gap-1">
               @if ($item->evidence->isNotEmpty())
                 <button type="button" @click="showEvidence = !showEvidence" class="cursor-pointer rounded border border-gray-200 px-2 py-1 text-[10px] font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
-                  Evidence ({{ $item->evidence->count() }})
+                  {{ __('Evidence') }} ({{ $item->evidence->count() }})
                 </button>
               @endif
               @if ($item->previousVersions->isNotEmpty())
@@ -232,7 +232,7 @@ $badgeClass = [
           <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $p->title }}</span>
-              <span class="rounded bg-gray-100 px-2 py-0.5 font-mono text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $p->pattern_type }}</span>
+              <span class="rounded bg-gray-100 px-2 py-0.5 font-mono text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __(str_replace('_', ' ', $p->pattern_type)) }}</span>
             </div>
             <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ $p->description }}</p>
           </div>

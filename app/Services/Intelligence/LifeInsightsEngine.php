@@ -38,15 +38,20 @@ final class LifeInsightsEngine
         foreach (array_slice($impacts['encourage'], 0, 4) as $pos) {
             $persisted[] = $this->upsertInsight($journal, 'impact_pos_' . md5($pos['kind'] . ':' . $pos['label']), [
                 'category' => 'positive_impact',
-                'title' => sprintf('Positive impact to encourage: %s (+%.2f composite)', $pos['label'], $pos['composite_impact']),
-                'description' => sprintf(
-                    'Across %d recorded days involving "%s", average mood delta is %+.2f and energy delta is %+.2f versus your personal baseline (%.2f / %.2f).',
-                    $pos['sample_size'],
-                    $pos['label'],
-                    $pos['mood_delta'],
-                    $pos['energy_delta'],
-                    $impacts['baseline']['mood'] ?? 0.0,
-                    $impacts['baseline']['energy'] ?? 0.0,
+                'title' => (string) __('Positive impact to encourage: :label (+:score composite)', [
+                    'label' => $pos['label'],
+                    'score' => number_format((float) $pos['composite_impact'], 2),
+                ]),
+                'description' => (string) __(
+                    'Across :days recorded days involving ":label", average mood delta is :mood and energy delta is :energy versus your personal baseline (:bm / :be).',
+                    [
+                        'days' => (int) $pos['sample_size'],
+                        'label' => $pos['label'],
+                        'mood' => sprintf('%+.2f', (float) $pos['mood_delta']),
+                        'energy' => sprintf('%+.2f', (float) $pos['energy_delta']),
+                        'bm' => number_format((float) ($impacts['baseline']['mood'] ?? 0.0), 2),
+                        'be' => number_format((float) ($impacts['baseline']['energy'] ?? 0.0), 2),
+                    ],
                 ),
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
@@ -56,7 +61,7 @@ final class LifeInsightsEngine
                 'confidence' => min(0.95, 0.55 + ($pos['sample_size'] * 0.03)),
                 'inference_level' => 'calculated',
                 'alternative_explanations' => [
-                    'Association may reflect weekend/leisure timing or pre-existing high energy enabling this activity/social contact.',
+                    (string) __('Association may reflect weekend/leisure timing or pre-existing high energy enabling this activity/social contact.'),
                 ],
                 'related_domains' => [$pos['kind'], 'mood', 'energy'],
                 'generated_at' => $now,
@@ -67,13 +72,18 @@ final class LifeInsightsEngine
         foreach (array_slice($impacts['eliminate_or_review'], 0, 4) as $neg) {
             $persisted[] = $this->upsertInsight($journal, 'impact_neg_' . md5($neg['kind'] . ':' . $neg['label']), [
                 'category' => 'negative_impact',
-                'title' => sprintf('Friction factor to review or reduce: %s (%.2f composite)', $neg['label'], $neg['composite_impact']),
-                'description' => sprintf(
-                    'Across %d recorded days associated with "%s", mood delta is %+.2f and energy delta is %+.2f relative to your personal baseline.',
-                    $neg['sample_size'],
-                    $neg['label'],
-                    $neg['mood_delta'],
-                    $neg['energy_delta'],
+                'title' => (string) __('Friction factor to review or reduce: :label (:score composite)', [
+                    'label' => $neg['label'],
+                    'score' => number_format((float) $neg['composite_impact'], 2),
+                ]),
+                'description' => (string) __(
+                    'Across :days recorded days associated with ":label", mood delta is :mood and energy delta is :energy relative to your personal baseline.',
+                    [
+                        'days' => (int) $neg['sample_size'],
+                        'label' => $neg['label'],
+                        'mood' => sprintf('%+.2f', (float) $neg['mood_delta']),
+                        'energy' => sprintf('%+.2f', (float) $neg['energy_delta']),
+                    ],
                 ),
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
@@ -83,7 +93,7 @@ final class LifeInsightsEngine
                 'confidence' => min(0.95, 0.55 + ($neg['sample_size'] * 0.03)),
                 'inference_level' => 'calculated',
                 'alternative_explanations' => [
-                    'Statistical correlation does not prove direct causation; external stressors (sleep debt, illness, deadlines) may co-occur.',
+                    (string) __('Statistical correlation does not prove direct causation; external stressors (sleep debt, illness, deadlines) may co-occur.'),
                 ],
                 'related_domains' => [$neg['kind'], 'mood', 'energy'],
                 'generated_at' => $now,
@@ -94,7 +104,7 @@ final class LifeInsightsEngine
         foreach (array_slice($analytics['correlations']['insights'] ?? [], 0, 4) as $idx => $corr) {
             $persisted[] = $this->upsertInsight($journal, 'corr_' . md5((string) ($corr['title'] ?? $idx)), [
                 'category' => 'correlation',
-                'title' => (string) ($corr['title'] ?? 'Cross-domain correlation'),
+                'title' => (string) ($corr['title'] ?? __('Cross-domain correlation')),
                 'description' => (string) ($corr['detail'] ?? ''),
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
@@ -103,7 +113,7 @@ final class LifeInsightsEngine
                 'sample_size' => (int) ($analytics['summary']['entries_with_content'] ?? 0),
                 'confidence' => 0.8,
                 'inference_level' => 'calculated',
-                'alternative_explanations' => ['Observational association across historical days; confounding lifestyle variables may contribute.'],
+                'alternative_explanations' => [(string) __('Observational association across historical days; confounding lifestyle variables may contribute.')],
                 'related_domains' => ['analytics', 'wellbeing'],
                 'generated_at' => $now,
             ]);
@@ -113,14 +123,22 @@ final class LifeInsightsEngine
         foreach (array_slice($analytics['advanced']['anomalies'] ?? [], 0, 3) as $anom) {
             $date = (string) ($anom['date'] ?? 'unknown');
             $metric = (string) ($anom['metric'] ?? 'metric');
+            $obsVal = (float) ($anom['observed_value'] ?? $anom['value'] ?? 0.0);
+            $baseVal = (float) ($anom['baseline_mean'] ?? $anom['baseline'] ?? 0.0);
             $persisted[] = $this->upsertInsight($journal, 'anomaly_' . $metric . '_' . $date, [
                 'category' => 'anomaly',
-                'title' => sprintf('Behavioral anomaly on %s (%s, z=%+.2f)', $date, $metric, (float) ($anom['z_score'] ?? 0.0)),
-                'description' => sprintf(
-                    'Recorded %s value %.2f deviated significantly from your rolling personal baseline (%.2f).',
-                    $metric,
-                    (float) ($anom['value'] ?? 0.0),
-                    (float) ($anom['baseline_mean'] ?? 0.0),
+                'title' => (string) __('Behavioral anomaly on :date (:metric, z=:z)', [
+                    'date' => $date,
+                    'metric' => __($metric),
+                    'z' => sprintf('%+.2f', (float) ($anom['z_score'] ?? 0.0)),
+                ]),
+                'description' => (string) __(
+                    'Recorded :metric value :obs deviated significantly from your rolling personal baseline (:base).',
+                    [
+                        'metric' => __($metric),
+                        'obs' => number_format($obsVal, 2),
+                        'base' => number_format($baseVal, 2),
+                    ],
                 ),
                 'period_start' => $date !== 'unknown' ? $date : $periodStart,
                 'period_end' => $date !== 'unknown' ? $date : $periodEnd,
@@ -129,7 +147,7 @@ final class LifeInsightsEngine
                 'sample_size' => 30,
                 'confidence' => 0.85,
                 'inference_level' => 'calculated',
-                'alternative_explanations' => ['May reflect travel, acute event, or measurement outlier.'],
+                'alternative_explanations' => [(string) __('May reflect travel, acute event, or measurement outlier.')],
                 'related_domains' => [$metric],
                 'generated_at' => $now,
             ]);
@@ -146,12 +164,14 @@ final class LifeInsightsEngine
         foreach ($dueDecisions as $dec) {
             $persisted[] = $this->upsertInsight($journal, 'decision_due_' . $dec->id, [
                 'category' => 'decision_outcome',
-                'title' => sprintf('Decision due for retrospective review: "%s"', $dec->title),
-                'description' => sprintf(
-                    'Decided on %s in domain "%s". Compare expected outcomes ("%s") against actual recorded developments.',
-                    $dec->decided_at->format('Y-m-d'),
-                    $dec->domain,
-                    $dec->expected_outcomes ?? 'not specified',
+                'title' => (string) __('Decision due for retrospective review: ":title"', ['title' => $dec->title]),
+                'description' => (string) __(
+                    'Decided on :date in domain ":domain". Compare expected outcomes (":expected") against actual recorded developments.',
+                    [
+                        'date' => $dec->decided_at->format('Y-m-d'),
+                        'domain' => __($dec->domain),
+                        'expected' => $dec->expected_outcomes ?? (string) __('not specified'),
+                    ],
                 ),
                 'period_start' => $dec->decided_at->format('Y-m-d'),
                 'period_end' => now()->toDateString(),
@@ -177,8 +197,8 @@ final class LifeInsightsEngine
             $titles = $stalledGoals->pluck('title')->take(4)->implode(', ');
             $persisted[] = $this->upsertInsight($journal, 'goals_stalled_overview', [
                 'category' => 'goal_alignment',
-                'title' => sprintf('%d active goal(s) below 25%% completion', $stalledGoals->count()),
-                'description' => sprintf('Active objectives requiring renewed consistency or scope adjustment: %s.', $titles),
+                'title' => (string) __(':count active goal(s) below 25% completion', ['count' => $stalledGoals->count()]),
+                'description' => (string) __('Active objectives requiring renewed consistency or scope adjustment: :titles.', ['titles' => $titles]),
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
                 'supporting_data' => ['stalled_count' => $stalledGoals->count()],
@@ -186,7 +206,7 @@ final class LifeInsightsEngine
                 'sample_size' => $stalledGoals->count(),
                 'confidence' => 0.9,
                 'inference_level' => 'calculated',
-                'alternative_explanations' => ['Progress may have occurred without logging recent milestones.'],
+                'alternative_explanations' => [(string) __('Progress may have occurred without logging recent milestones.')],
                 'related_domains' => ['goals'],
                 'generated_at' => $now,
             ]);

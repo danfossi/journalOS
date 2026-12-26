@@ -18,13 +18,13 @@
 
 <x-app-layout :journal="$journal">
   <x-slot:title>
-    {{ __('Life Intelligence') }} — {{ $journal->name }}
+    {{ __('AI Assistant & Insights') }} — {{ $journal->name }}
   </x-slot>
 
   <div class="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('Life Intelligence') }}</h1>
+        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('AI Assistant & Insights') }}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
           {{ __('Quantitative patterns and deep qualitative autobiographical reflection grounded strictly in your recorded entries, notes, events, and optional local LLM synthesis.') }}
         </p>
@@ -142,8 +142,9 @@
         <!-- Tab 3: Quantitative Pattern Presets -->
         <div x-cloak x-show="promptTab === 'quantitative'" class="flex flex-wrap gap-1.5">
           @foreach ($presets as $preset)
-            <a href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => $preset, 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}" class="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-950/50">
-              {{ __($preset) }}
+            @php $translatedPreset = __($preset); @endphp
+            <a href="{{ route('journal.intelligence.index', ['slug' => $journal->slug, 'q' => $translatedPreset, 'from' => $from ?: null, 'to' => $to ?: null, 'mode' => $mode]) }}" class="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-950/50">
+              {{ $translatedPreset }}
             </a>
           @endforeach
         </div>
@@ -183,7 +184,7 @@
       <section class="space-y-5 rounded-xl border border-indigo-200 bg-white p-5 shadow-xs dark:border-indigo-900 dark:bg-gray-900">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
           <div>
-            <p class="text-xs font-medium text-indigo-600 uppercase dark:text-indigo-400">{{ str_replace('_', ' ', $answer['intent']) }}</p>
+            <p class="text-xs font-medium text-indigo-600 uppercase dark:text-indigo-400">{{ __(str_replace('_', ' ', $answer['intent'])) }}</p>
             <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ $answer['question'] }}</h2>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -194,7 +195,7 @@
               n={{ $answer['sample_size'] }}
             </span>
             <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
-              {{ __('Evidence:') }} {{ $answer['evidence_quality'] }}
+              {{ __('Evidence:') }} {{ __($answer['evidence_quality']) }}
             </span>
           </div>
         </div>
@@ -326,7 +327,7 @@
           @forelse ($insights ?? [] as $ins)
             <div class="rounded-lg border border-gray-100 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
               <div class="flex items-center justify-between gap-2">
-                <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ str_replace('_', ' ', $ins->category) }}</span>
+                <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">{{ __(str_replace('_', ' ', $ins->category)) }}</span>
                 <span class="text-[11px] text-gray-400">n={{ $ins->sample_size }}</span>
               </div>
               <p class="mt-1 font-semibold text-gray-900 dark:text-gray-100">{{ $ins->title }}</p>

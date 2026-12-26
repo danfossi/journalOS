@@ -986,7 +986,7 @@ final readonly class AnswerLifeIntelligenceQuery
         }
 
         $sections = [[
-            'title' => sprintf('Portrait of You in %d', $chosen['year']),
+            'title' => (string) __('Portrait of You in :year', ['year' => $chosen['year']]),
             'subtitle' => $chosen['year'] === $targetYear
                 ? 'Exact 5-year historical mirror from your own writings'
                 : sprintf('Closest available historical year to %d (%d–%d archive)', $targetYear, $meta['earliest_year'], $latestYear),
@@ -1081,14 +1081,14 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => sprintf('Then (%d) vs Now (%d)', $first['year'], $last['year']),
-                'subtitle' => 'Observed shifts in emotional climate, lifestyle balance, and social orbit',
+                'title' => (string) __('Then (:from) vs Now (:to)', ['from' => $first['year'], 'to' => $last['year']]),
+                'subtitle' => (string) __('Observed shifts in emotional climate, lifestyle balance, and social orbit'),
                 'bullets' => $observed,
                 'quotes' => [],
             ],
             [
-                'title' => 'Self-Reflection & Identity Excerpts Across Time',
-                'subtitle' => 'Moments where you explicitly reflected on changing, growing, or shifting priorities',
+                'title' => (string) __('Self-Reflection & Identity Excerpts Across Time'),
+                'subtitle' => (string) __('Moments where you explicitly reflected on changing, growing, or shifting priorities'),
                 'bullets' => [],
                 'quotes' => array_map(static fn(array $ex): array => ['date' => $ex['date'], 'label' => $ex['cue'], 'text' => $ex['excerpt']], array_slice($selfQuotes, 0, 6)),
             ],
@@ -1147,8 +1147,8 @@ final readonly class AnswerLifeIntelligenceQuery
 
         if ($em['themes'] !== []) {
             $sections[] = [
-                'title' => 'Recurring Emotional Motifs & Context',
-                'subtitle' => 'Emotional tones extracted from your notes alongside peak periods, tags, and people',
+                'title' => (string) __('Recurring Emotional Motifs & Context'),
+                'subtitle' => (string) __('Emotional tones extracted from your notes alongside peak periods, tags, and people'),
                 'bullets' => $observed,
                 'quotes' => array_map(
                     static fn(array $ex): array => ['date' => $ex['date'], 'label' => $ex['cue'], 'text' => $ex['excerpt']],
@@ -1165,8 +1165,8 @@ final readonly class AnswerLifeIntelligenceQuery
         }
         if ($gapBullets !== []) {
             $sections[] = [
-                'title' => 'Declared Mood vs Narrative Tensions',
-                'subtitle' => 'Days where the mood score logged differed markedly from the emotional language in your notes',
+                'title' => (string) __('Declared Mood vs Narrative Tensions'),
+                'subtitle' => (string) __('Days where the mood score logged differed markedly from the emotional language in your notes'),
                 'bullets' => array_slice($gapBullets, 0, 6),
                 'quotes' => array_slice($gapQuotes, 0, 5),
             ];
@@ -1230,8 +1230,8 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => 'Core Relationships & Longitudinal Trajectories',
-                'subtitle' => 'People who appear most consistently, plus who strengthened, faded, or recently entered your life',
+                'title' => (string) __('Core Relationships & Longitudinal Trajectories'),
+                'subtitle' => (string) __('People who appear most consistently, plus who strengthened, faded, or recently entered your life'),
                 'bullets' => $observed,
                 'quotes' => [],
             ],
@@ -1246,8 +1246,8 @@ final readonly class AnswerLifeIntelligenceQuery
                 $relQuotes[] = ['date' => $ex['date'], 'label' => 'tension · ' . implode(', ', $ex['people']), 'text' => $ex['excerpt']];
             }
             $sections[] = [
-                'title' => 'Moments of Closeness, Support & Friction',
-                'subtitle' => 'Dated excerpts where interpersonal trust, support, distance, or conflict were explicitly written down',
+                'title' => (string) __('Moments of Closeness, Support & Friction'),
+                'subtitle' => (string) __('Dated excerpts where interpersonal trust, support, distance, or conflict were explicitly written down'),
                 'bullets' => [
                     sprintf('Strengthening bonds: %s', $rel['strengthening'] !== [] ? implode(', ', array_map(static fn(array $r): string => $r['name'], array_slice($rel['strengthening'], 0, 6))) : 'none detected yet'),
                     sprintf('Fading / dormant bonds: %s', $rel['fading_or_ended'] !== [] ? implode(', ', array_map(static fn(array $r): string => $r['name'], array_slice($rel['fading_or_ended'], 0, 6))) : 'none detected yet'),
@@ -1323,14 +1323,14 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => 'Chronological Life Chapters & Phases',
-                'subtitle' => 'Year-by-year classification across stability, growth/vitality, transition, and overload',
+                'title' => (string) __('Chronological Life Chapters & Phases'),
+                'subtitle' => (string) __('Year-by-year classification across stability, growth/vitality, transition, and overload'),
                 'bullets' => $observed,
                 'quotes' => [],
             ],
             [
-                'title' => 'Turning Points, Milestones & High-Salience Reflections',
-                'subtitle' => 'Explicit milestones, achievements, difficulties, and turning-point notes',
+                'title' => (string) __('Turning Points, Milestones & High-Salience Reflections'),
+                'subtitle' => (string) __('Explicit milestones, achievements, difficulties, and turning-point notes'),
                 'bullets' => array_map(static fn(array $ev): string => sprintf('[%s] (%s) %s', $ev['date'], $ev['type'], $ev['name']), array_slice($tp['structured_milestones'], 0, 8)),
                 'quotes' => array_map(static fn(array $tn): array => ['date' => $tn['date'], 'label' => $tn['cue'], 'text' => $tn['excerpt']], array_slice($tp['turning_point_notes'], 0, 6)),
             ],
@@ -1392,14 +1392,14 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => 'Repeating Problems & Behavioral Loops',
-                'subtitle' => 'Moments where you noted falling into the same pattern, plus recurring overload clusters',
+                'title' => (string) __('Repeating Problems & Behavioral Loops'),
+                'subtitle' => (string) __('Moments where you noted falling into the same pattern, plus recurring overload clusters'),
                 'bullets' => $observed,
                 'quotes' => array_map(static fn(array $it): array => ['date' => $it['date'], 'label' => $it['cue'], 'text' => $it['excerpt']], array_slice($dl['repeating_problems'], 0, 5)),
             ],
             [
-                'title' => 'Major Decisions Taken vs Avoided / Postponed',
-                'subtitle' => 'Traceable choices and hesitations from your dated journal notes',
+                'title' => (string) __('Major Decisions Taken vs Avoided / Postponed'),
+                'subtitle' => (string) __('Traceable choices and hesitations from your dated journal notes'),
                 'bullets' => [],
                 'quotes' => array_merge(
                     array_map(static fn(array $it): array => ['date' => $it['date'], 'label' => 'decision · ' . $it['cue'], 'text' => $it['excerpt']], array_slice($dl['decisions_taken'], 0, 4)),
@@ -1469,16 +1469,16 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => 'Declared Goals, Abandoned Dreams & Fading Interests',
-                'subtitle' => 'Structured goals + aspirations written in your notes compared against lived activity',
+                'title' => (string) __('Declared Goals, Abandoned Dreams & Fading Interests'),
+                'subtitle' => (string) __('Structured goals + aspirations written in your notes compared against lived activity'),
                 'bullets' => $observed,
                 'quotes' => array_map(static fn(array $it): array => ['date' => $it['date'], 'label' => $it['cue'], 'text' => $it['excerpt']], array_slice($gr['aspirations_in_notes'], 0, 6)),
             ],
         ];
         if ($gr['desired_vs_real_notes'] !== []) {
             $sections[] = [
-                'title' => 'Intention–Behavior & Time-Gap Tensions',
-                'subtitle' => 'Notes expressing the gap between what you wished to prioritize and daily reality',
+                'title' => (string) __('Intention–Behavior & Time-Gap Tensions'),
+                'subtitle' => (string) __('Notes expressing the gap between what you wished to prioritize and daily reality'),
                 'bullets' => [],
                 'quotes' => array_map(static fn(array $it): array => ['date' => $it['date'], 'label' => $it['cue'], 'text' => $it['excerpt']], array_slice($gr['desired_vs_real_notes'], 0, 5)),
             ];
@@ -1564,8 +1564,8 @@ final readonly class AnswerLifeIntelligenceQuery
             metrics: ['positive_themes_count' => count($positiveThemes)],
             extraLimitations: ['Observational associations cannot prove causation; short-term pleasure and long-term fulfillment may diverge.'],
             qualitativeSections: [[
-                'title' => 'Verified Sources of Satisfaction, Joy & Serenity',
-                'subtitle' => 'Where your quantitative highs and authentic written gratitude converge',
+                'title' => (string) __('Verified Sources of Satisfaction, Joy & Serenity'),
+                'subtitle' => (string) __('Where your quantitative highs and authentic written gratitude converge'),
                 'bullets' => $observed,
                 'quotes' => array_slice($quotes, 0, 6),
             ]],
@@ -1624,8 +1624,8 @@ final readonly class AnswerLifeIntelligenceQuery
             metrics: ['change_points' => count($adv['change_points']), 'narrative_gaps' => count($gaps), 'fading_activities' => count($fading)],
             extraLimitations: ['Changes in how frequently you log specific modules can mimic behavioral drift.'],
             qualitativeSections: [[
-                'title' => 'Subtle Shifts, Blind Spots & Silent Drifts',
-                'subtitle' => 'Statistical change points + declared-vs-narrative tensions + quietly fading habits & bonds',
+                'title' => (string) __('Subtle Shifts, Blind Spots & Silent Drifts'),
+                'subtitle' => (string) __('Statistical change points + declared-vs-narrative tensions + quietly fading habits & bonds'),
                 'bullets' => array_slice($observed, 0, 10),
                 'quotes' => array_map(static fn(array $g): array => ['date' => $g['date'], 'label' => 'declared: ' . $g['declared_mood'], 'text' => $g['excerpt']], array_slice($gaps, 0, 5)),
             ]],
@@ -1675,8 +1675,8 @@ final readonly class AnswerLifeIntelligenceQuery
             metrics: ['values_mentions' => count($vi['values_and_needs_notes']), 'self_reflections' => count($vi['self_reflection_notes'])],
             extraLimitations: ['Values expressed implicitly through actions require interpretation; use Local LLM + Evidence mode for deeper synthesis.'],
             qualitativeSections: [[
-                'title' => 'Stated Values, Expressed Needs & Self-Image',
-                'subtitle' => 'Direct quotes where you articulated what matters most and how you see yourself',
+                'title' => (string) __('Stated Values, Expressed Needs & Self-Image'),
+                'subtitle' => (string) __('Direct quotes where you articulated what matters most and how you see yourself'),
                 'bullets' => $observed,
                 'quotes' => array_merge(
                     array_map(static fn(array $vn): array => ['date' => $vn['date'], 'label' => $vn['cue'], 'text' => $vn['excerpt']], array_slice($vi['values_and_needs_notes'], 0, 4)),
@@ -1732,8 +1732,8 @@ final readonly class AnswerLifeIntelligenceQuery
             metrics: ['overload_months' => count($tr['overload_months']), 'growing' => count($tr['growing_activities']), 'fading' => count($tr['fading_activities'])],
             extraLimitations: ['Time allocation reflects logged daily modules; unlogged hours are not measured.'],
             qualitativeSections: [[
-                'title' => 'Time Distribution, Routine Shifts & Overload Periods',
-                'subtitle' => 'Year-by-year rhythm across work, fitness, leisure, sleep, and overload peaks',
+                'title' => (string) __('Time Distribution, Routine Shifts & Overload Periods'),
+                'subtitle' => (string) __('Year-by-year rhythm across work, fitness, leisure, sleep, and overload peaks'),
                 'bullets' => $observed,
                 'quotes' => array_map(static fn(array $it): array => ['date' => $it['date'], 'label' => $it['cue'], 'text' => $it['excerpt']], array_slice($desiredVsReal, 0, 5)),
             ]],
@@ -1774,8 +1774,8 @@ final readonly class AnswerLifeIntelligenceQuery
             metrics: ['recurring_themes' => count($mem['recurring_themes']), 'nostalgia_notes' => count($mem['nostalgia_and_regrets'])],
             extraLimitations: ['Evolution of meaning attributed to a specific event across years is best synthesized with Local LLM + Evidence mode enabled.'],
             qualitativeSections: [[
-                'title' => 'Recurring Life Themes, Memories & Regrets',
-                'subtitle' => 'Motifs echoing across multiple years and notes looking back on past chapters',
+                'title' => (string) __('Recurring Life Themes, Memories & Regrets'),
+                'subtitle' => (string) __('Motifs echoing across multiple years and notes looking back on past chapters'),
                 'bullets' => $observed,
                 'quotes' => array_map(static fn(array $ex): array => ['date' => $ex['date'], 'label' => $ex['cue'], 'text' => $ex['excerpt']], array_slice($mem['nostalgia_and_regrets'], 0, 6)),
             ]],
@@ -1825,14 +1825,14 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $sections = [
             [
-                'title' => sprintf('Autobiographical Arc (%d–%d)', $meta['earliest_year'], $meta['latest_year']),
-                'subtitle' => 'High-level synthesis grounded strictly in your recorded entries, people, and recurring themes',
+                'title' => (string) __('Autobiographical Arc (:from–:to)', ['from' => $meta['earliest_year'], 'to' => $meta['latest_year']]),
+                'subtitle' => (string) __('High-level synthesis grounded strictly in your recorded entries, people, and recurring themes'),
                 'bullets' => $arcBullets,
                 'quotes' => [],
             ],
             [
-                'title' => 'Chronological Chapters of Your Story',
-                'subtitle' => 'Year-by-year progression reconstructed from your writings',
+                'title' => (string) __('Chronological Chapters of Your Story'),
+                'subtitle' => (string) __('Year-by-year progression reconstructed from your writings'),
                 'bullets' => $chapterBullets,
                 'quotes' => array_map(static fn(array $s): array => ['date' => $s['date'], 'label' => 'chapter excerpt', 'text' => $s['summary']], array_slice($supporting, 0, 6)),
             ],

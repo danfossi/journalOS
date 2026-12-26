@@ -325,5 +325,64 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
             ->assertOk()
             ->assertSee('Film (0)')
             ->assertSee('Serie TV (0)');
+
+        // AI Assistant & Insights MUST be inside the Life OS dropdown
+        $desktopAiPos = mb_strpos((string) $oiHtml, route('journal.intelligence.index', ['slug' => $journal->slug]));
+        $this->assertNotFalse($desktopAiPos);
+        $this->assertGreaterThan($lifeOsPos, $desktopAiPos);
+        $this->assertStringContainsString('Assistente AI &amp; Insights', (string) $oiHtml);
+
+        // Seed tags + entries to verify Italian Owner Intelligence, The Mirror, LifeInsights, Simulation & Query
+        $tag = \App\Models\JournalTag::query()->create([
+            'journal_id' => $journal->id,
+            'name' => 'omelab',
+            'normalized_name' => 'omelab',
+        ]);
+        for ($i = 0; $i < 25; $i++) {
+            $dt = now()->subDays($i);
+            $e = JournalEntry::factory()->create([
+                'journal_id' => $journal->id,
+                'year' => $dt->year,
+                'month' => $dt->month,
+                'day' => $dt->day,
+            ]);
+            $e->tags()->sync([$tag->id]);
+            \App\Models\ModuleMood::query()->create(['journal_entry_id' => $e->id, 'mood' => $i === 0 ? 'terrible' : 'good']);
+            \App\Models\ModuleEnergy::query()->create(['journal_entry_id' => $e->id, 'energy' => $i === 0 ? 'very low' : 'high']);
+        }
+
+        app()->setLocale('en'); // Simulate CLI/worker default locale: engines MUST honor $owner->locale ('it')!
+        app(OwnerIntelligenceEngine::class)->runAnalysis($journal, $user, 'full', null, null, true);
+
+        $oiTitles = \App\Models\OwnerIntelligenceItem::query()
+            ->where('journal_id', $journal->id)
+            ->pluck('summary', 'attribute_key')
+            ->all();
+
+        $this->assertArrayHasKey('observed_life_themes', $oiTitles);
+        $this->assertStringContainsString('#omelab', (string) $oiTitles['observed_life_themes']);
+        $this->assertStringNotContainsString('#, #', (string) $oiTitles['observed_life_themes']);
+        $this->assertStringNotContainsString('spanning n/d', (string) ($oiTitles['archive_depth'] ?? ''));
+
+        $mirror = app(\App\Services\OwnerIntelligence\TheMirrorService::class)->generate($journal, $user, false);
+        $this->assertStringContainsString('Report Senza Filtri', $mirror->title);
+        $this->assertStringContainsString('Quali sono i punti di forza più evidenti?', $mirror->sections[0]['question']);
+
+        app()->setLocale('it');
+        $insights = app(\App\Services\Intelligence\LifeInsightsEngine::class)->generateAndPersist($journal);
+        $this->assertNotEmpty($insights);
+        $anomalyInsight = collect($insights)->firstWhere('category', 'anomaly');
+        if ($anomalyInsight !== null) {
+            $this->assertStringContainsString('Anomalia comportamentale', $anomalyInsight->title);
+            $this->assertStringNotContainsString('0.00', $anomalyInsight->description);
+        }
+
+        $sim = app(\App\Services\Intelligence\LifeSimulationService::class)->simulate($journal, 'habit_or_workout_frequency');
+        $this->assertStringContainsString('E se la frequenza di attività fisica', $sim['title']);
+        $this->assertStringContainsString('Proiezione esplorativa', $sim['uncertainty']['disclaimer']);
+
+        $ans = (new \App\Actions\Intelligence\AnswerLifeIntelligenceQuery($journal, 'Chi ero cinque anni fa?'))->execute();
+        $this->assertNotEmpty($ans['qualitative_sections']);
+        $this->assertStringContainsString('Ritratto di Te', $ans['qualitative_sections'][0]['title']);
     }
 }

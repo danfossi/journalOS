@@ -102,10 +102,14 @@ final readonly class SynthesizeWithLocalLlm
         $evidencePack = $this->buildEvidencePack();
         $timeout = max(5, min(300, (int) ($this->journal->local_llm_timeout ?: 60)));
 
+        $langRule = app()->getLocale() === 'it'
+            ? '1. ALWAYS respond in natural Italian (Italiano), regardless of any English labels or headings in the Evidence Pack.'
+            : '1. Respond in the SAME language as the user question (e.g. Italian if asked in Italian, English if asked in English).';
+
         $systemPrompt = implode("\n", [
             'You are JournalOS Life Intelligence, an evidence-based personal biographer and behavioral analyst.',
             'STRICT RULES:',
-            '1. Respond in the SAME language as the user question (e.g. Italian if asked in Italian, English if asked in English).',
+            $langRule,
             '2. Base your answer EXCLUSIVELY on the deterministic analytics, autobiographical multi-year dossier, dated journal notes, and structured events in the provided Evidence Pack.',
             '3. NEVER invent statistics, totals, dates, people, psychological diagnoses, or events not present in the Evidence Pack.',
             '4. Cite exact dates in [YYYY-MM-DD] format whenever referencing observations, quotes, turning points, or relationships.',
