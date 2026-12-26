@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\IntelligencePredictionRecord;
 use App\Models\Journal;
 use App\Services\Intelligence\KnowledgeValidationService;
+use App\Services\Ml\ContinuousLearningService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
 use Illuminate\Console\Command;
@@ -16,14 +17,16 @@ final class RunPredictiveIntelligenceCommand extends Command
     protected $signature = 'journalos:run-predictive-intelligence
         {--journal-id= : Restrict execution to a single journal ID}
         {--horizon=medium : Forecast horizon (short|medium|long)}
-        {--skip-predictions : Skip generating new forecasts}';
+        {--skip-predictions : Skip generating new forecasts}
+        {--retrain-ml : Retrain eligible ML models passing baseline gates}';
 
-    protected $description = 'Run incremental knowledge validation, life pattern discovery, and prediction evaluation without external LLM calls.';
+    protected $description = 'Run incremental knowledge validation, life pattern discovery, prediction evaluation, and optional ML maintenance without external LLM calls.';
 
     public function handle(
         KnowledgeValidationService $validationService,
         LifePatternDiscoveryService $patternService,
         PredictiveIntelligenceService $predictionService,
+        ContinuousLearningService $mlLearning,
     ): int {
         $journalIdOption = $this->option('journal-id');
         $rawHorizon = $this->option('horizon');
@@ -61,14 +64,18 @@ final class RunPredictiveIntelligenceCommand extends Command
                 }
             }
 
+            $mlRes = $mlLearning->runMaintenanceCycle($journal, $owner, (bool) $this->option('retrain-ml'));
+
             $processed++;
             $this->info(sprintf(
-                'Journal #%d: open_issues=%d discovered=%d evaluated=%d generated=%d',
+                'Journal #%d: open_issues=%d discovered=%d evaluated=%d generated=%d ml_eval=%d ml_retrained=%d',
                 $journal->id,
                 $val['open_issues_count'],
                 $pat['discovered_count'],
                 $eval['evaluated'],
                 $generatedCount,
+                $mlRes['evaluated'],
+                count($mlRes['retrained']),
             ));
         }
 

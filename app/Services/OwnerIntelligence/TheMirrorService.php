@@ -19,6 +19,7 @@ use App\Models\OwnerIntelligenceSnapshot;
 use App\Models\User;
 use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\DecisionIntelligenceService;
+use App\Services\Ml\Domains\OwnerMlIntegrationService;
 use Illuminate\Support\Carbon;
 
 /**
@@ -45,6 +46,7 @@ final readonly class TheMirrorService
     public function __construct(
         private AiProviderManager $ai = new AiProviderManager(),
         private DecisionIntelligenceService $decisionService = new DecisionIntelligenceService(),
+        private OwnerMlIntegrationService $mlIntegration = new OwnerMlIntegrationService(),
     ) {}
 
     public function generate(
@@ -125,6 +127,7 @@ final readonly class TheMirrorService
                 ->get();
 
             $decisionAnalysis = $this->decisionService->analyzeQualityAndBiases($journal);
+            $mlSummary = $this->mlIntegration->summarizeForSelfAnalysis($journal);
 
             /** @var array<int, string> $strengths */
             $strengths = array_values((array) ($items->get('observed_strengths')?->structured_value['strengths'] ?? []));
@@ -228,7 +231,10 @@ final readonly class TheMirrorService
                         $chains->map(static fn(OwnerIntelligencePattern $p): string => "{$p->title}: {$p->description}")->take(4)->all(),
                     ) ?: [(string) __('No behavioral loops or recurring sequences surfaced yet.')],
                     [],
-                    [(string) __('Interrupting the earliest trigger step is typically easier than correcting downstream mood or energy dips.')],
+                    array_merge(
+                        [(string) __('Interrupting the earliest trigger step is typically easier than correcting downstream mood or energy dips.')],
+                        $mlSummary['behavioral_hypotheses'],
+                    ),
                     [(string) __('Open Behavioral & Decisions to inspect full trigger → context → behavior → consequence chains.')],
                     ($loops->isNotEmpty() || $chains->isNotEmpty()) ? 'moderate' : 'insufficient',
                 ),
@@ -378,7 +384,10 @@ final readonly class TheMirrorService
                     (string) __('Predictive insights'),
                     $predObs !== [] ? $predObs : [(string) __('Insufficient historical evidence to generate a reliable prediction.')],
                     $driftFlagged > 0 ? [(string) __(':count predictive evaluation(s) flagged potential drift.', ['count' => $driftFlagged])] : [],
-                    [(string) __('Statistical forecasts reflect historical continuity and are evaluated automatically after each horizon matures.')],
+                    array_merge(
+                        [(string) __('Statistical forecasts reflect historical continuity and are evaluated automatically after each horizon matures.')],
+                        $mlSummary['predictive_hypotheses'],
+                    ),
                     [(string) __('Review Predictions to compare forecasts against actual outcomes.')],
                     $predictions->where('is_sufficient_evidence', true)->isNotEmpty() ? 'moderate' : 'insufficient',
                 ),
@@ -391,7 +400,10 @@ final readonly class TheMirrorService
                         $openIssuesCount > 0 ? [(string) __(':count open knowledge validation issue(s) pending review.', ['count' => $openIssuesCount])] : [],
                     ) ?: [(string) __('No unaddressed blind spots or critical validation gaps flagged.')],
                     [],
-                    [(string) __('Repeatedly draining contexts can normalize over time without objective baseline comparisons.')],
+                    array_merge(
+                        [(string) __('Repeatedly draining contexts can normalize over time without objective baseline comparisons.')],
+                        $mlSummary['anomaly_hypotheses'],
+                    ),
                     [(string) __('Resolve open validation conflicts before relying on derived forecasts.')],
                     ($blindSpots->isNotEmpty() || $openIssuesCount > 0) ? 'moderate' : 'low',
                 ),
@@ -476,6 +488,7 @@ final readonly class TheMirrorService
                     'open_validation_issues_count' => $openIssuesCount,
                     'discovered_patterns_count' => $discovered->count(),
                     'active_predictions_count' => $predictions->where('is_sufficient_evidence', true)->count(),
+                    'ml_active_models_count' => $mlSummary['active_models'],
                     'sections_count' => count($sections),
                 ],
                 'generated_at' => now(),
