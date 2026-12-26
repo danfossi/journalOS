@@ -213,6 +213,7 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::get('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'show'])->whereNumber('person')->name('journal.people.show');
             Route::post('journals/{slug}/people/{person}/analyze', [Journals\JournalPeopleController::class, 'analyze'])->whereNumber('person')->name('journal.people.analyze');
             Route::put('journals/{slug}/people/{person}/profile', [Journals\JournalPeopleController::class, 'updateProfile'])->whereNumber('person')->name('journal.people.profile.update');
+            Route::post('journals/{slug}/people/{person}/evidence', [Journals\JournalPeopleController::class, 'uploadEvidence'])->whereNumber('person')->name('journal.people.evidence.store');
             Route::delete('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'destroy'])->whereNumber('person')->name('journal.people.destroy');
 
             Route::get('journals/{slug}/graph', [Journals\JournalKnowledgeGraphController::class, 'index'])->name('journal.graph.index');
@@ -310,6 +311,10 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::post('journals/{slug}/settings/integrations', [Journals\Settings\JournalIntegrationsSettingsController::class, 'store'])->name('journal.settings.integrations.store');
             Route::post('journals/{slug}/settings/integrations/{connector}/ingest', [Journals\Settings\JournalIntegrationsSettingsController::class, 'ingestFile'])->whereNumber('connector')->name('journal.settings.integrations.ingest');
             Route::delete('journals/{slug}/settings/integrations/{connector}', [Journals\Settings\JournalIntegrationsSettingsController::class, 'destroy'])->whereNumber('connector')->name('journal.settings.integrations.destroy');
+
+            // journal statistics, storage & raw evidence explorer
+            Route::get('journals/{slug}/settings/stats', [Journals\Settings\JournalStatsSettingsController::class, 'index'])->name('journal.settings.stats.index');
+            Route::get('journals/{slug}/settings/stats/evidence/{evidence}/download', [Journals\Settings\JournalStatsSettingsController::class, 'downloadEvidence'])->whereNumber('evidence')->name('journal.settings.stats.evidence.download');
         });
     });
 
@@ -319,6 +324,7 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
     // settings
     Route::get('settings/profile', [Settings\ProfileController::class, 'edit'])->name('settings.profile.index');
     Route::put('settings/profile', [Settings\ProfileController::class, 'update'])->name('settings.profile.update');
+    Route::post('settings/theme', [Settings\ProfileController::class, 'updateTheme'])->name('settings.theme.update');
     Route::delete('settings/profile', [Settings\ProfileController::class, 'destroy'])->name('settings.profile.destroy');
 
     // logs

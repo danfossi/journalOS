@@ -11,6 +11,21 @@
   <head>
     @include('components.meta', ['title' => $title ?? null])
 
+    <script>
+      (function () {
+        var pref = 'system';
+        try {
+          var stored = window.localStorage.getItem('journalos_theme');
+          if (stored === 'light' || stored === 'dark' || stored === 'system') {
+            pref = stored;
+          }
+        } catch (e) {}
+        var isDark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.dataset.theme = pref;
+      })();
+    </script>
+
     @if (\App\Helpers\TurnstileHelper::isActive())
       <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     @endif

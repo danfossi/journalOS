@@ -51,7 +51,7 @@ $statusBadge = [
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       @foreach (\App\Models\OwnerIntelligencePattern::LIFECYCLE_STATUSES as $st)
         <a href="{{ route('journal.owner-intelligence.patterns', ['slug' => $journal->slug, 'lifecycle' => $st, 'category' => $filters['category']]) }}" class="rounded-xl border border-gray-200 bg-white p-3 transition hover:border-indigo-400 dark:border-gray-800 dark:bg-gray-900">
-          <div class="text-[11px] font-medium text-gray-500 uppercase dark:text-gray-400">{{ str_replace('_', ' ', $st) }}</div>
+          <div class="text-[11px] font-medium text-gray-500 uppercase dark:text-gray-400">{{ __(str_replace('_', ' ', $st)) }}</div>
           <div class="mt-1 text-xl font-bold text-gray-900 dark:text-gray-100">{{ (int) ($counts[$st] ?? 0) }}</div>
         </a>
       @endforeach
@@ -62,13 +62,13 @@ $statusBadge = [
       <select name="category" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
         <option value="all" @selected($filters['category'] === 'all')>{{ __('All categories') }}</option>
         @foreach (\App\Models\OwnerIntelligencePattern::CATEGORIES as $cat)
-          <option value="{{ $cat }}" @selected($filters['category'] === $cat)>{{ str_replace('_', ' ', $cat) }}</option>
+          <option value="{{ $cat }}" @selected($filters['category'] === $cat)>{{ __(str_replace('_', ' ', $cat)) }}</option>
         @endforeach
       </select>
       <select name="lifecycle" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
         <option value="all" @selected($filters['lifecycle'] === 'all')>{{ __('All lifecycle statuses') }}</option>
         @foreach (\App\Models\OwnerIntelligencePattern::LIFECYCLE_STATUSES as $st)
-          <option value="{{ $st }}" @selected($filters['lifecycle'] === $st)>{{ str_replace('_', ' ', $st) }}</option>
+          <option value="{{ $st }}" @selected($filters['lifecycle'] === $st)>{{ __(str_replace('_', ' ', $st)) }}</option>
         @endforeach
       </select>
       <button type="submit" class="cursor-pointer rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-gray-100 dark:text-gray-900">
@@ -91,13 +91,13 @@ $statusBadge = [
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase {{ $statusBadge[$pattern->lifecycle_status] ?? $statusBadge['discovered'] }}">
-                  {{ str_replace('_', ' ', $pattern->lifecycle_status) }}
+                  {{ __(str_replace('_', ' ', $pattern->lifecycle_status)) }}
                 </span>
-                <code class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $pattern->pattern_category }}</code>
+                <code class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __(str_replace('_', ' ', $pattern->pattern_category)) }}</code>
                 <span class="text-[11px] text-gray-500 dark:text-gray-400">v{{ $pattern->version }}</span>
               </div>
-              <h2 class="mt-1.5 text-base font-semibold text-gray-900 dark:text-gray-100">{{ $pattern->title }}</h2>
-              <p class="mt-1 text-xs text-gray-700 dark:text-gray-300">{{ $pattern->description }}</p>
+              <h2 class="mt-1.5 text-base font-semibold text-gray-900 dark:text-gray-100">{{ __($pattern->title) }}</h2>
+              <p class="mt-1 text-xs text-gray-700 dark:text-gray-300">{{ __($pattern->description) }}</p>
             </div>
             <div class="text-right text-xs text-gray-600 dark:text-gray-400">
               <div><strong>n={{ $pattern->sample_size }}</strong> ({{ $pattern->occurrences_count }} hits)</div>
@@ -127,7 +127,7 @@ $statusBadge = [
                 <div class="font-semibold text-gray-900 dark:text-gray-100">{{ __('Alternative explanations') }}</div>
                 <ul class="mt-1 list-disc space-y-0.5 pl-4 text-gray-600 dark:text-gray-300">
                   @foreach ($alts as $alt)
-                    <li>{{ $alt }}</li>
+                    <li>{{ __($alt) }}</li>
                   @endforeach
                 </ul>
               </div>

@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $journal_entry_id
  * @property int|null $source_record_id
  * @property int|null $life_event_id
+ * @property int|null $journal_person_id
+ * @property bool $is_raw_source
  * @property string $disk
  * @property string $storage_path
  * @property string $original_filename
@@ -36,6 +38,8 @@ final class JournalAttachment extends Model
         'journal_entry_id',
         'source_record_id',
         'life_event_id',
+        'journal_person_id',
+        'is_raw_source',
         'disk',
         'storage_path',
         'original_filename',
@@ -54,6 +58,7 @@ final class JournalAttachment extends Model
     protected function casts(): array
     {
         return [
+            'is_raw_source' => 'boolean',
             'size_bytes' => 'integer',
             'taken_at' => 'datetime',
             'metadata' => 'array',
@@ -90,6 +95,14 @@ final class JournalAttachment extends Model
     public function lifeEvent(): BelongsTo
     {
         return $this->belongsTo(LifeEvent::class, 'life_event_id');
+    }
+
+    /**
+     * @return BelongsTo<JournalPerson, $this>
+     */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(JournalPerson::class, 'journal_person_id');
     }
 
     public function isImage(): bool

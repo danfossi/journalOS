@@ -7,6 +7,7 @@ namespace App\Services\Intelligence;
 use App\Enums\EntityType;
 use App\Models\Decision;
 use App\Models\Journal;
+use App\Models\JournalAttachment;
 use App\Models\JournalEntity;
 use App\Models\JournalEntityAlias;
 use App\Models\JournalEntry;
@@ -14,6 +15,7 @@ use App\Models\JournalPerson;
 use App\Models\KnowledgeGraphEdge;
 use App\Models\LifeEvent;
 use App\Models\MobileEvidenceItem;
+use App\Models\RawEvidence;
 use App\Models\SocialInteraction;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -1134,6 +1136,17 @@ final class PeopleIntelligenceService
                 'psychological_notes' => is_string($meta['psychological_notes'] ?? null) ? $meta['psychological_notes'] : '',
                 'interaction_playbook_notes' => is_string($meta['interaction_playbook_notes'] ?? null) ? $meta['interaction_playbook_notes'] : '',
             ],
+            'raw_attachments' => JournalAttachment::query()
+                ->where('journal_id', $journal->id)
+                ->where('journal_person_id', $person->id)
+                ->orderByDesc('created_at')
+                ->get(),
+            'raw_evidences' => RawEvidence::query()
+                ->where('journal_id', $journal->id)
+                ->where('journal_person_id', $person->id)
+                ->orderByDesc('entry_date')
+                ->orderByDesc('id')
+                ->get(),
             'chronology' => $chronologySlice,
             'history_filters' => [
                 'year' => $filterYear,

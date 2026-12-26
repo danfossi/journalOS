@@ -205,6 +205,24 @@
           <div class="-mx-1 my-1 h-px bg-gray-200 dark:bg-gray-700"></div>
 
           <div class="px-2 py-1.5">
+            <p class="mb-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Theme') }}</p>
+            @php($activeTheme = Auth::user()->theme ?? 'system')
+            <div class="grid grid-cols-3 gap-1">
+              @foreach (['system' => __('System'), 'light' => __('Light'), 'dark' => __('Dark')] as $themeCode => $themeLabel)
+                <form method="POST" action="{{ route('settings.theme.update') }}" @submit="window.applyJournalosTheme && window.applyJournalosTheme('{{ $themeCode }}')">
+                  @csrf
+                  <input type="hidden" name="theme" value="{{ $themeCode }}" />
+                  <button type="submit" class="w-full cursor-pointer rounded px-2 py-1 text-center text-xs font-medium transition-colors {{ $activeTheme === $themeCode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' }}">
+                    {{ $themeLabel }}
+                  </button>
+                </form>
+              @endforeach
+            </div>
+          </div>
+
+          <div class="-mx-1 my-1 h-px bg-gray-200 dark:bg-gray-700"></div>
+
+          <div class="px-2 py-1.5">
             <p class="mb-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ __('Language') }}</p>
             <div class="grid grid-cols-3 gap-1">
               @foreach (['it' => 'IT', 'en' => 'EN', 'fr' => 'FR'] as $locCode => $locLabel)
@@ -363,6 +381,21 @@
             <x-phosphor-user class="size-5 text-gray-600 dark:text-gray-400" />
             {{ __('Profile') }}
           </a>
+
+          <div class="px-3 pt-2">
+            <p class="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Theme') }}</p>
+            <div class="grid grid-cols-3 gap-2">
+              @foreach (['system' => __('System'), 'light' => __('Light'), 'dark' => __('Dark')] as $themeCode => $themeLabel)
+                <form method="POST" action="{{ route('settings.theme.update') }}" @submit="window.applyJournalosTheme && window.applyJournalosTheme('{{ $themeCode }}')">
+                  @csrf
+                  <input type="hidden" name="theme" value="{{ $themeCode }}" />
+                  <button type="submit" class="w-full cursor-pointer rounded-md px-3 py-2 text-center text-sm font-medium transition-colors {{ $activeTheme === $themeCode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' }}">
+                    {{ $themeLabel }}
+                  </button>
+                </form>
+              @endforeach
+            </div>
+          </div>
 
           <div class="px-3 pt-2">
             <p class="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Language') }}</p>

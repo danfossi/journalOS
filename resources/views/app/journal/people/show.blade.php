@@ -526,6 +526,104 @@ $infTextarea = implode("\n", array_map(static fn (array $item): string => ($item
       </div>
     @endif
 
+    <!-- Raw Evidence & Original Files Linked to Contact -->
+    @php
+      $personAttachments = $dossier['raw_attachments'] ?? collect();
+      $personEvidences = $dossier['raw_evidences'] ?? collect();
+    @endphp
+    <div id="person-evidence" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
+      <div>
+        <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('Raw Evidence & Original Files') }}</h2>
+        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          {{ __('Upload chat exports, audio transcripts, emails, PDFs, or images linked directly to :name. Original files are preserved untouched and text files are indexed for AI/LLM/MCP analysis.', ['name' => $person->name]) }}
+        </p>
+      </div>
+
+      <form method="POST" action="{{ route('journal.people.evidence.store', ['slug' => $journal->slug, 'person' => $person->id]) }}" enctype="multipart/form-data" class="grid grid-cols-1 gap-3 rounded-lg border border-dashed border-gray-300 bg-gray-50/70 p-4 text-xs sm:grid-cols-4 dark:border-gray-700 dark:bg-gray-950/60">
+        @csrf
+        <div class="sm:col-span-2">
+          <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">{{ __('Select one or more files (max 50 MB each)') }}</label>
+          <input type="file" name="files[]" multiple required class="block w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100" />
+        </div>
+        <div>
+          <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">{{ __('Source type (for text indexing)') }}</label>
+          <select name="source_type" class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
+            @foreach (\App\Models\RawEvidence::SOURCE_TYPES as $stType)
+              <option value="{{ $stType }}" @selected($stType === 'whatsapp')>{{ str_replace('_', ' ', $stType) }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div>
+          <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">{{ __('Date') }}</label>
+          <input type="date" name="entry_date" value="{{ now()->toDateString() }}" class="w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100" />
+        </div>
+        <div class="sm:col-span-3">
+          <input type="text" name="caption" placeholder="{{ __('Optional caption or source note') }}" class="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100" />
+        </div>
+        <div class="flex items-center justify-end">
+          <button type="submit" class="w-full cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
+            {{ __('Upload Raw Evidence') }}
+          </button>
+        </div>
+      </form>
+
+      @if ($personAttachments->isEmpty() && $personEvidences->isEmpty())
+        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('No raw files or evidence attached to this contact yet.') }}</p>
+      @else
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          @if ($personAttachments->isNotEmpty())
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ __('Linked Original Files') }} ({{ $personAttachments->count() }})</h3>
+              <ul class="divide-y divide-gray-100 rounded-lg border border-gray-200 text-xs dark:divide-gray-800 dark:border-gray-700">
+                @foreach ($personAttachments as $att)
+                  <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate font-medium text-gray-900 dark:text-gray-100">{{ $att->original_filename }}</p>
+                      <p class="text-[10px] text-gray-500">
+                        {{ number_format($att->size_bytes / 1024, 1) }} KB · {{ $att->mime_type }}
+                        @if ($att->caption) · {{ $att->caption }} @endif
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <a href="{{ route('journal.attachments.show', ['slug' => $journal->slug, 'attachment' => $att->id]) }}" target="_blank" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Download') }}</a>
+                      <form method="POST" action="{{ route('journal.attachments.destroy', ['slug' => $journal->slug, 'attachment' => $att->id]) }}" onsubmit="return confirm('{{ __('Delete this file permanently?') }}');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="cursor-pointer text-rose-600 hover:underline dark:text-rose-400">{{ __('Delete') }}</button>
+                      </form>
+                    </div>
+                  </li>
+                @endforeach
+              </ul>
+            </div>
+          @endif
+
+          @if ($personEvidences->isNotEmpty())
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ __('Indexed Verbatim Evidence') }} ({{ $personEvidences->count() }})</h3>
+              <div class="space-y-2">
+                @foreach ($personEvidences as $rev)
+                  <details class="rounded-lg border border-gray-200 bg-gray-50/70 p-2.5 text-xs dark:border-gray-700 dark:bg-gray-950/60">
+                    <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 font-medium text-gray-800 dark:text-gray-200">
+                      <span class="truncate">
+                        <span class="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{{ $rev->source_type }}</span>
+                        {{ $rev->source_identifier }}
+                      </span>
+                      <span class="font-mono text-[10px] text-gray-500">{{ $rev->entry_date?->toDateString() }}</span>
+                    </summary>
+                    <pre class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-white p-2 font-mono text-[11px] text-gray-700 dark:bg-gray-900 dark:text-gray-300">{{ $rev->raw_excerpt_or_transcript }}</pre>
+                    <div class="mt-1.5 text-right">
+                      <a href="{{ route('journal.settings.stats.evidence.download', ['slug' => $journal->slug, 'evidence' => $rev->id]) }}" class="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Export .txt') }}</a>
+                    </div>
+                  </details>
+                @endforeach
+              </div>
+            </div>
+          @endif
+        </div>
+      @endif
+    </div>
+
     <!-- Full Paginated Historical Explorer -->
     <div id="history-explorer" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-700 dark:bg-gray-900">
       <div class="flex flex-wrap items-center justify-between gap-2">

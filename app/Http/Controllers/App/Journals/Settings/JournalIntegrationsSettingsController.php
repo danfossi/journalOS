@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Journals\Settings;
 
+use App\Helpers\TextSanitizer;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
+use App\Models\JournalAttachment;
 use App\Models\JournalConnector;
 use App\Services\Intelligence\ConnectorManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -84,12 +87,44 @@ final class JournalIntegrationsSettingsController extends Controller
 
         $file = $request->file('import_file');
         $raw = (string) file_get_contents($file->getRealPath());
+        $originalName = $file->getClientOriginalName();
+        $sha256 = hash('sha256', $raw);
+
+        $existingRaw = JournalAttachment::query()
+            ->where('journal_id', $journal->id)
+            ->where('sha256', $sha256)
+            ->where('is_raw_source', true)
+            ->first();
+
+        if ($existingRaw === null) {
+            $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', $originalName) ?: 'upload.bin';
+            $safeName = mb_substr($safeName, -120);
+            $relativePath = sprintf('journals/%d/raw_sources/%s_%s', $journal->id, $sha256, $safeName);
+            Storage::disk('local')->put($relativePath, $raw);
+
+            JournalAttachment::query()->create([
+                'journal_id' => $journal->id,
+                'is_raw_source' => true,
+                'disk' => 'local',
+                'storage_path' => $relativePath,
+                'original_filename' => TextSanitizer::plainText($originalName),
+                'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                'size_bytes' => mb_strlen($raw, '8bit'),
+                'sha256' => $sha256,
+                'source_reference' => 'connector:' . $record->provider_key,
+                'metadata' => [
+                    'connector_id' => $record->id,
+                    'provider_key' => $record->provider_key,
+                ],
+            ]);
+        }
+
         $log = $manager->ingestPayload(
             $journal,
             $record,
             $raw,
             'manual_upload',
-            $file->getClientOriginalName(),
+            $originalName,
             ['queue_ai_synthesis' => $request->boolean('run_ai_synthesis', false)],
         );
 

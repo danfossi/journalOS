@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App\Journals;
 
+use App\Helpers\TextSanitizer;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
+use App\Models\JournalAttachment;
 use App\Models\JournalEntity;
 use App\Models\JournalPerson;
 use App\Models\KnowledgeGraphEdge;
+use App\Models\RawEvidence;
 use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\PeopleIntelligenceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 final class JournalPeopleController extends Controller
@@ -136,6 +141,121 @@ final class JournalPeopleController extends Controller
         $service->saveManualProfileNotes($journal, $personModel, $validated);
 
         return back()->with('status', __('Person dossier saved.'));
+    }
+
+    public function uploadEvidence(Request $request, string $slug, int $person): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $personModel = JournalPerson::query()
+            ->where('journal_id', $journal->id)
+            ->whereKey($person)
+            ->firstOrFail();
+
+        $validated = $request->validate([
+            'files' => ['required', 'array', 'min:1'],
+            'files.*' => ['required', 'file', 'max:51200'],
+            'source_type' => ['nullable', 'string', Rule::in(RawEvidence::SOURCE_TYPES)],
+            'entry_date' => ['nullable', 'date'],
+            'caption' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $sourceType = (string) ($validated['source_type'] ?? 'other');
+        $entryDate = (string) ($validated['entry_date'] ?? now()->toDateString());
+        $caption = isset($validated['caption']) ? TextSanitizer::nullablePlainText($validated['caption']) : null;
+        $textExtensions = ['txt', 'md', 'csv', 'json', 'log', 'eml', 'vcf', 'ics', 'xml'];
+
+        $filesUploaded = 0;
+        $evidenceIndexed = 0;
+
+        foreach ($request->file('files', []) as $file) {
+            $rawBytes = (string) file_get_contents($file->getRealPath());
+            $originalName = $file->getClientOriginalName();
+            $mime = $file->getMimeType() ?? 'application/octet-stream';
+            $sha256 = hash('sha256', $rawBytes);
+
+            $existingAttachment = JournalAttachment::query()
+                ->where('journal_id', $journal->id)
+                ->where('journal_person_id', $personModel->id)
+                ->where('sha256', $sha256)
+                ->first();
+
+            if ($existingAttachment === null) {
+                $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', $originalName) ?: 'evidence.bin';
+                $safeName = mb_substr($safeName, -120);
+                $relativePath = sprintf('journals/%d/raw_sources/%s_%s', $journal->id, $sha256, $safeName);
+                if (!Storage::disk('local')->exists($relativePath)) {
+                    Storage::disk('local')->put($relativePath, $rawBytes);
+                }
+
+                JournalAttachment::query()->create([
+                    'journal_id' => $journal->id,
+                    'journal_person_id' => $personModel->id,
+                    'is_raw_source' => true,
+                    'disk' => 'local',
+                    'storage_path' => $relativePath,
+                    'original_filename' => TextSanitizer::plainText($originalName),
+                    'mime_type' => $mime,
+                    'size_bytes' => mb_strlen($rawBytes, '8bit'),
+                    'sha256' => $sha256,
+                    'caption' => $caption,
+                    'source_reference' => 'person_upload:' . $personModel->id,
+                    'metadata' => [
+                        'person_name' => $personModel->name,
+                        'source_type' => $sourceType,
+                    ],
+                ]);
+                $filesUploaded++;
+            }
+
+            $ext = mb_strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+            $isTextFile = in_array($ext, $textExtensions, true)
+                || str_starts_with(mb_strtolower($mime), 'text/')
+                || $mime === 'application/json';
+
+            if ($isTextFile && !str_contains($rawBytes, "\0") && mb_check_encoding($rawBytes, 'UTF-8')) {
+                $trimmedText = mb_trim($rawBytes);
+                if ($trimmedText !== '') {
+                    $excerpt = mb_substr($trimmedText, 0, 200000);
+                    $evHash = RawEvidence::computeSha256($sourceType, $originalName, $entryDate, $excerpt);
+
+                    $ev = RawEvidence::query()->firstOrCreate(
+                        [
+                            'journal_id' => $journal->id,
+                            'sha256' => $evHash,
+                        ],
+                        [
+                            'journal_person_id' => $personModel->id,
+                            'entry_date' => $entryDate,
+                            'source_type' => $sourceType,
+                            'source_identifier' => TextSanitizer::plainText($originalName),
+                            'raw_excerpt_or_transcript' => $excerpt,
+                            'metadata_json' => [
+                                'person_name' => $personModel->name,
+                                'original_size_bytes' => mb_strlen($rawBytes, '8bit'),
+                                'caption' => $caption,
+                                'truncated' => mb_strlen($trimmedText) > 200000,
+                            ],
+                        ],
+                    );
+
+                    if ($ev->journal_person_id === null) {
+                        $ev->update(['journal_person_id' => $personModel->id]);
+                    }
+
+                    if ($ev->wasRecentlyCreated) {
+                        $evidenceIndexed++;
+                    }
+                }
+            }
+        }
+
+        return back()->with('status', __(':files original file(s) uploaded and :evidence text excerpt(s) indexed for :name.', [
+            'files' => $filesUploaded,
+            'evidence' => $evidenceIndexed,
+            'name' => $personModel->name,
+        ]));
     }
 
     public function destroy(Request $request, string $slug, int $person): RedirectResponse

@@ -102,7 +102,7 @@
             @foreach ($models as $mlModel)
               <tr>
                 <td class="py-2.5 pr-3">
-                  <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $mlModel->name }}</p>
+                  <p class="font-semibold text-gray-900 dark:text-gray-100">{{ __($mlModel->name) }}</p>
                   <p class="font-mono text-[10px] text-gray-500">{{ $mlModel->model_key }} · {{ $mlModel->domain }}</p>
                 </td>
                 <td class="py-2.5 pr-3 font-mono text-[11px]">{{ $mlModel->algorithm }}</td>
@@ -133,7 +133,7 @@
                     <form method="POST" action="{{ route('journal.owner-intelligence.ml.train', ['slug' => $journal->slug, 'modelKey' => $mlModel->model_key]) }}">
                       @csrf
                       <button type="submit" class="cursor-pointer rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500">
-                        {{ __('Train') }}
+                        {{ __('Train Model') }}
                       </button>
                     </form>
                     @if ($mlModel->versions->count() >= 2)
@@ -165,7 +165,7 @@
         <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
           @foreach ($domains['domains'] as $domKey => $domInfo)
             <div class="rounded-lg border border-gray-200 p-2.5 text-xs dark:border-gray-700">
-              <p class="font-mono text-[10px] font-semibold uppercase text-gray-500">{{ $domKey }}</p>
+              <p class="font-mono text-[10px] font-semibold uppercase text-gray-500">{{ __(ucfirst(str_replace('_', ' ', (string) $domKey))) }}</p>
               <p class="mt-1 font-semibold {{ in_array($domInfo['status'] ?? '', ['active', 'ready', 'ready_for_patterns'], true) ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}">
                 {{ __((string) ($domInfo['status'] ?? 'unknown')) }}
               </p>
@@ -184,7 +184,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700">
             <div class="space-y-0.5">
               <p class="font-semibold text-gray-900 dark:text-gray-100">
-                {{ $pred->model?->name ?? $pred->domain }}
+                {{ $pred->model?->name ? __($pred->model->name) : __(ucfirst(str_replace('_', ' ', $pred->domain))) }}
                 @if ($pred->target_date)
                   <span class="ml-1 font-mono text-[11px] text-gray-500">{{ $pred->target_date->format('Y-m-d') }}</span>
                 @endif

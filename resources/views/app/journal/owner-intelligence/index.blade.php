@@ -63,48 +63,44 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <a href="{{ route('journal.analytics.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+        <a href="{{ route('journal.analytics.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
           {{ __('Open in Analytics →') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.validation', ['slug' => $journal->slug]) }}" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60">
-          {{ __('Knowledge Validation') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.patterns', ['slug' => $journal->slug]) }}" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60">
-          {{ __('Life Patterns') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.evolution', ['slug' => $journal->slug]) }}" class="rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-3 py-1.5 text-xs font-semibold text-fuchsia-800 hover:bg-fuchsia-100 dark:border-fuchsia-800 dark:bg-fuchsia-950/60 dark:text-fuchsia-200 dark:hover:bg-fuchsia-900/60">
-          {{ __('Evolution') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.predictions', ['slug' => $journal->slug]) }}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60">
-          {{ __('Predictions') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.behavioral', ['slug' => $journal->slug]) }}" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200 dark:hover:bg-rose-900/60">
-          {{ __('Behavioral') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.simulations', ['slug' => $journal->slug]) }}" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/60">
-          {{ __('Simulations') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.ml', ['slug' => $journal->slug]) }}" class="rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200 dark:hover:bg-purple-900/60">
-          {{ __('ML Engine') }}
-        </a>
-        <a href="{{ route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]) }}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60">
-          {{ __('Self-Analysis Report') }} @if ($latestMirror) <span class="ml-1 font-mono text-[10px]">v{{ $latestMirror->version }}</span> @endif
         </a>
         <form method="POST" action="{{ route('journal.owner-intelligence.analyze', ['slug' => $journal->slug]) }}">
           @csrf
-          <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
+          <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500">
             {{ __('Run Analysis') }}
           </button>
         </form>
         <form method="POST" action="{{ route('journal.owner-intelligence.analyze', ['slug' => $journal->slug]) }}">
           @csrf
           <input type="hidden" name="force" value="1" />
-          <button type="submit" class="cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
+          <button type="submit" class="cursor-pointer rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
             {{ __('Force Recalculate') }}
           </button>
         </form>
       </div>
     </div>
+
+    <!-- Cohesive Sub-navigation Tab Strip -->
+    <nav class="flex flex-wrap items-center gap-1 rounded-xl border border-gray-200 bg-gray-100/80 p-1.5 text-xs dark:border-gray-800 dark:bg-gray-900">
+      @foreach ([
+          ['route' => 'journal.owner-intelligence.index', 'label' => __('Overview')],
+          ['route' => 'journal.owner-intelligence.validation', 'label' => __('Knowledge Validation')],
+          ['route' => 'journal.owner-intelligence.patterns', 'label' => __('Life Patterns')],
+          ['route' => 'journal.owner-intelligence.evolution', 'label' => __('Evolution')],
+          ['route' => 'journal.owner-intelligence.predictions', 'label' => __('Predictions')],
+          ['route' => 'journal.owner-intelligence.behavioral', 'label' => __('Behavioral')],
+          ['route' => 'journal.owner-intelligence.simulations', 'label' => __('Simulations')],
+          ['route' => 'journal.owner-intelligence.ml', 'label' => __('ML Engine')],
+          ['route' => 'journal.owner-intelligence.mirror', 'label' => __('Self-Analysis Report') . ($latestMirror ? ' v' . $latestMirror->version : '')],
+      ] as $oiTab)
+        @php($isActiveOi = request()->routeIs($oiTab['route']))
+        <a href="{{ route($oiTab['route'], ['slug' => $journal->slug]) }}" class="rounded-lg px-3 py-1.5 font-medium transition {{ $isActiveOi ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-gray-200 dark:bg-gray-800 dark:text-indigo-300 dark:ring-gray-700' : 'text-gray-600 hover:bg-white/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/70 dark:hover:text-gray-100' }}">
+          {{ $oiTab['label'] }}
+        </a>
+      @endforeach
+    </nav>
 
     <!-- KPI Strip -->
     @php($pulse = $overview['predictive_summary'] ?? null)

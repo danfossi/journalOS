@@ -30,6 +30,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $last_activity_at
  * @property string $password
  * @property string $locale
+ * @property string $theme
  * @property bool $auto_delete_account
  * @property bool $has_lifetime_access
  * @property string|null $last_used_ip
@@ -61,6 +62,7 @@ final class User extends Authenticatable
         'email',
         'password',
         'locale',
+        'theme',
         'email_verified_at',
         'two_factor_preferred_method',
         'two_factor_secret',

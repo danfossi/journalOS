@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $journal_id
  * @property int|null $journal_entry_id
+ * @property int|null $journal_person_id
  * @property Carbon $entry_date
  * @property string $source_type
  * @property string $source_identifier
@@ -43,6 +44,7 @@ final class RawEvidence extends Model
     protected $fillable = [
         'journal_id',
         'journal_entry_id',
+        'journal_person_id',
         'entry_date',
         'source_type',
         'source_identifier',
@@ -90,5 +92,13 @@ final class RawEvidence extends Model
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class);
+    }
+
+    /**
+     * @return BelongsTo<JournalPerson, $this>
+     */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(JournalPerson::class, 'journal_person_id');
     }
 }

@@ -106,8 +106,8 @@
                 <label class="flex items-start gap-2 rounded border border-gray-200 p-2 text-xs dark:border-gray-700">
                   <input type="checkbox" name="enabled_collectors[]" value="{{ $cid }}" checked class="mt-0.5 rounded border-gray-300 text-indigo-600" />
                   <span>
-                    <strong class="font-medium text-gray-900 dark:text-gray-100">{{ $meta['name'] }}</strong>
-                    <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ $meta['description'] }}</span>
+                    <strong class="font-medium text-gray-900 dark:text-gray-100">{{ __((string) $meta['name']) }}</strong>
+                    <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ __((string) $meta['description']) }}</span>
                   </span>
                 </label>
               @endforeach
@@ -172,7 +172,7 @@
                     @foreach ($collectors as $cid => $meta)
                       <label class="inline-flex items-center gap-1.5 rounded bg-gray-50 px-2 py-1 dark:bg-gray-800">
                         <input type="checkbox" name="enabled_collectors[]" value="{{ $cid }}" @checked($dev->isCollectorEnabled($cid)) class="rounded border-gray-300 text-indigo-600" />
-                        <span>{{ $meta['name'] }}</span>
+                        <span>{{ __((string) $meta['name']) }}</span>
                       </label>
                     @endforeach
                   </div>
@@ -199,7 +199,7 @@
               <div class="flex flex-wrap gap-2 text-xs">
                 @foreach ($collectorCounts as $cid => $cnt)
                   <span class="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-medium text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200">
-                    {{ $collectors[$cid]['name'] ?? $cid }}: <strong>{{ $cnt }}</strong>
+                    {{ isset($collectors[$cid]['name']) ? __((string) $collectors[$cid]['name']) : $cid }}: <strong>{{ $cnt }}</strong>
                   </span>
                 @endforeach
               </div>

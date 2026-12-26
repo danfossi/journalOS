@@ -153,7 +153,7 @@ final class PredictiveIntelligenceService
                     'prediction_uuid' => (string) Str::uuid(),
                     'category' => $category,
                     'subject_metric' => $metric,
-                    'statement' => self::INSUFFICIENT_MSG,
+                    'statement' => (string) __(self::INSUFFICIENT_MSG),
                     'predicted_at' => $now,
                     'window_from' => $windowFrom,
                     'window_to' => $windowTo,
@@ -165,7 +165,7 @@ final class PredictiveIntelligenceService
                     'model_version' => self::MODEL_VERSION,
                     'is_sufficient_evidence' => false,
                     'sample_size' => $n,
-                    'limitations' => sprintf('Requires at least %d observations (currently %d).', self::MIN_SAMPLE, $n),
+                    'limitations' => (string) __('Requires at least :min observations (currently :count).', ['min' => self::MIN_SAMPLE, 'count' => $n]),
                     'validation_status' => 'insufficient_outcome_data',
                 ]);
                 $created->push($rec);
@@ -190,7 +190,14 @@ final class PredictiveIntelligenceService
                 'prediction_uuid' => (string) Str::uuid(),
                 'category' => $category,
                 'subject_metric' => $metric,
-                'statement' => sprintf('Projected %s over next %dd: %.2f%s (95%% band: %.2f–%.2f%s).', $label, $horizonDays, $pred, $unit, $low, $high, $unit),
+                'statement' => (string) __('Projected :label over next :daysd: :pred:unit (95% band: :low–:high:unit).', [
+                    'label' => $label,
+                    'days' => $horizonDays,
+                    'pred' => sprintf('%.2f', $pred),
+                    'unit' => $unit,
+                    'low' => sprintf('%.2f', $low),
+                    'high' => sprintf('%.2f', $high),
+                ]),
                 'predicted_at' => $now,
                 'window_from' => $windowFrom,
                 'window_to' => $windowTo,
@@ -231,7 +238,7 @@ final class PredictiveIntelligenceService
                     'prediction_uuid' => (string) Str::uuid(),
                     'category' => $category,
                     'subject_metric' => $metric,
-                    'statement' => self::INSUFFICIENT_MSG,
+                    'statement' => (string) __(self::INSUFFICIENT_MSG),
                     'predicted_at' => $now,
                     'window_from' => $windowFrom,
                     'window_to' => $windowTo,
@@ -243,7 +250,7 @@ final class PredictiveIntelligenceService
                     'model_version' => self::MODEL_VERSION,
                     'is_sufficient_evidence' => false,
                     'sample_size' => $n,
-                    'limitations' => sprintf('Requires at least %d observations (currently %d).', self::MIN_SAMPLE, $n),
+                    'limitations' => (string) __('Requires at least :min observations (currently :count).', ['min' => self::MIN_SAMPLE, 'count' => $n]),
                     'validation_status' => 'insufficient_outcome_data',
                 ]);
                 $created->push($rec);
@@ -263,7 +270,11 @@ final class PredictiveIntelligenceService
                 'prediction_uuid' => (string) Str::uuid(),
                 'category' => $category,
                 'subject_metric' => $metric,
-                'statement' => sprintf('Estimated probability of %s over next %dd: %.0f%%.', $label, $horizonDays, $prob * 100.0),
+                'statement' => (string) __('Estimated probability of :label over next :daysd: :pct%.', [
+                    'label' => $label,
+                    'days' => $horizonDays,
+                    'pct' => sprintf('%.0f', $prob * 100.0),
+                ]),
                 'predicted_at' => $now,
                 'window_from' => $windowFrom,
                 'window_to' => $windowTo,
@@ -289,12 +300,12 @@ final class PredictiveIntelligenceService
             $this->syncLegacySummary($journal, $owner, $run, $rec);
         };
 
-        $makeNumeric('emotional_psychological', 'mood', 'mood average', $moodSeries, 1.0, 5.0, '/5', 'Statistical EWMA projection; sudden life events are unmodeled.');
-        $makeNumeric('emotional_psychological', 'energy', 'energy average', $energySeries, 1.0, 5.0, '/5', 'Statistical EWMA projection; does not detect acute illness onset.');
-        $makeNumeric('health_physical', 'sleep_hours', 'sleep duration', $sleepSeries, 2.0, 14.0, 'h', 'Based on logged sleep duration; does not produce medical advice.');
-        $makeProbability('productivity', 'overload_risk', 'work overload / procrastination', $overloadFlags, 'Estimated from historical heavy-workload and procrastination frequency.');
-        $makeProbability('habits', 'workout_adherence', 'workout adherence', $habitFlags, 'Empirical EWMA rate; ignores upcoming travel or injury.');
-        $makeNumeric('social_relational', 'social_activity', 'daily contact interactions', $socialCounts, 0.0, 50.0, '', 'Tracks logged interaction frequency only — never infers third-party internal mental states.');
+        $makeNumeric('emotional_psychological', 'mood', (string) __('mood average'), $moodSeries, 1.0, 5.0, '/5', (string) __('Statistical EWMA projection; sudden life events are unmodeled.'));
+        $makeNumeric('emotional_psychological', 'energy', (string) __('energy average'), $energySeries, 1.0, 5.0, '/5', (string) __('Statistical EWMA projection; does not detect acute illness onset.'));
+        $makeNumeric('health_physical', 'sleep_hours', (string) __('sleep duration'), $sleepSeries, 2.0, 14.0, 'h', (string) __('Based on logged sleep duration; does not produce medical advice.'));
+        $makeProbability('productivity', 'overload_risk', (string) __('work overload / procrastination'), $overloadFlags, (string) __('Estimated from historical heavy-workload and procrastination frequency.'));
+        $makeProbability('habits', 'workout_adherence', (string) __('workout adherence'), $habitFlags, (string) __('Empirical EWMA rate; ignores upcoming travel or injury.'));
+        $makeNumeric('social_relational', 'social_activity', (string) __('daily contact interactions'), $socialCounts, 0.0, 50.0, '', (string) __('Tracks logged interaction frequency only — never infers third-party internal mental states.'));
 
         // Goals completion probability
         $closedGoals = $completedGoals + $abandonedGoals;
@@ -307,7 +318,7 @@ final class PredictiveIntelligenceService
                 'prediction_uuid' => (string) Str::uuid(),
                 'category' => 'goals',
                 'subject_metric' => 'goal_completion',
-                'statement' => sprintf('Historical goal completion rate across %d closed goals suggests %.0f%% baseline completion probability.', $closedGoals, $compRate * 100.0),
+                'statement' => (string) __('Historical goal completion rate across :count closed goals suggests :pct% baseline completion probability.', ['count' => $closedGoals, 'pct' => sprintf('%.0f', $compRate * 100.0)]),
                 'predicted_at' => $now,
                 'window_from' => $windowFrom,
                 'window_to' => $windowTo,
@@ -322,7 +333,7 @@ final class PredictiveIntelligenceService
                 'model_version' => self::MODEL_VERSION,
                 'is_sufficient_evidence' => true,
                 'sample_size' => $closedGoals,
-                'limitations' => 'Small historical goal sample may shift significantly with one new outcome.',
+                'limitations' => (string) __('Small historical goal sample may shift significantly with one new outcome.'),
                 'validation_status' => 'pending',
             ]);
             $created->push($rec);
@@ -347,7 +358,7 @@ final class PredictiveIntelligenceService
                 'model_version' => self::MODEL_VERSION,
                 'is_sufficient_evidence' => false,
                 'sample_size' => $closedGoals,
-                'limitations' => 'Requires at least 1 active goal and 3 closed (completed/abandoned) goals.',
+                'limitations' => (string) __('Requires at least 1 active goal and 3 closed (completed/abandoned) goals.'),
                 'validation_status' => 'insufficient_outcome_data',
             ]);
             $created->push($rec);
@@ -366,7 +377,7 @@ final class PredictiveIntelligenceService
                 'prediction_uuid' => (string) Str::uuid(),
                 'category' => 'financial',
                 'subject_metric' => 'monthly_cashflow',
-                'statement' => sprintf('Observed confirmed cashflow net: %.2f across %d confirmed transactions.', $net, $confirmedTx->count()),
+                'statement' => (string) __('Observed confirmed cashflow net: :net across :count confirmed transactions.', ['net' => sprintf('%.2f', $net), 'count' => $confirmedTx->count()]),
                 'predicted_at' => $now,
                 'window_from' => $windowFrom,
                 'window_to' => $windowTo,
@@ -380,7 +391,7 @@ final class PredictiveIntelligenceService
                 'model_version' => self::MODEL_VERSION,
                 'is_sufficient_evidence' => true,
                 'sample_size' => $confirmedTx->count(),
-                'limitations' => 'Uses confirmed transactions only; omits unlogged recurring bills or irregular purchases.',
+                'limitations' => (string) __('Uses confirmed transactions only; omits unlogged recurring bills or irregular purchases.'),
                 'validation_status' => 'pending',
             ]);
             $created->push($rec);
@@ -405,7 +416,7 @@ final class PredictiveIntelligenceService
                 'model_version' => self::MODEL_VERSION,
                 'is_sufficient_evidence' => false,
                 'sample_size' => $confirmedTx->count(),
-                'limitations' => sprintf('Requires at least %d confirmed financial transactions.', self::MIN_FINANCE_TX),
+                'limitations' => (string) __('Requires at least :min confirmed financial transactions.', ['min' => self::MIN_FINANCE_TX]),
                 'validation_status' => 'insufficient_outcome_data',
             ]);
             $created->push($rec);

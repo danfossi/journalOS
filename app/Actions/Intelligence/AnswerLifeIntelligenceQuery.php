@@ -1211,17 +1211,19 @@ final readonly class AnswerLifeIntelligenceQuery
         $observed = [];
         $supporting = [];
         foreach (array_slice($rel['core_people'], 0, 10) as $p) {
-            $observed[] = sprintf(
-                '%s: %d days (%s → %s), trajectory: %s, avg mood %s (%s vs baseline), support=%d, conflict=%d.',
-                $p['name'],
-                $p['total_days'],
-                $p['first_seen'],
-                $p['last_seen'],
-                str_replace('_', ' ', $p['trajectory']),
-                $p['avg_mood'] ?? 'n/a',
-                $p['mood_delta'] !== null ? sprintf('%+.2f', $p['mood_delta']) : 'n/a',
-                $p['support_days'],
-                $p['conflict_days'],
+            $observed[] = (string) __(
+                ':name: :days days (:from → :to), trajectory: :traj, avg mood :mood (:delta vs baseline), support=:sup, conflict=:conf.',
+                [
+                    'name' => $p['name'],
+                    'days' => $p['total_days'],
+                    'from' => $p['first_seen'],
+                    'to' => $p['last_seen'],
+                    'traj' => __(str_replace('_', ' ', $p['trajectory'])),
+                    'mood' => $p['avg_mood'] ?? 'n/a',
+                    'delta' => $p['mood_delta'] !== null ? sprintf('%+.2f', $p['mood_delta']) : 'n/a',
+                    'sup' => $p['support_days'],
+                    'conf' => $p['conflict_days'],
+                ],
             );
             foreach (array_slice($p['key_episodes'], 0, 1) as $ep) {
                 $supporting[] = ['date' => $ep['date'], 'summary' => sprintf('[%s · %s] "%s"', $p['name'], $ep['tone'], $ep['excerpt'])];
@@ -1370,13 +1372,18 @@ final readonly class AnswerLifeIntelligenceQuery
         $meta = $profile['meta'];
 
         $observed = [
-            sprintf('Explicit decision moments recorded in notes: %d.', count($dl['decisions_taken'])),
-            sprintf('Postponed decisions, hesitations, or recurring dilemmas recorded: %d.', count($dl['decisions_avoided'])),
-            sprintf('Explicit repeating-problem / "again" cues in notes: %d.', count($dl['repeating_problems'])),
+            (string) __('Explicit decision moments recorded in notes: :count.', ['count' => count($dl['decisions_taken'])]),
+            (string) __('Postponed decisions, hesitations, or recurring dilemmas recorded: :count.', ['count' => count($dl['decisions_avoided'])]),
+            (string) __('Explicit repeating-problem / "again" cues in notes: :count.', ['count' => count($dl['repeating_problems'])]),
         ];
 
         foreach (array_slice($overload, 0, 4) as $om) {
-            $observed[] = sprintf('Recurring overload cluster in %s: %d heavy-work days, %d short-sleep days, %d low-mood days.', $om['month'], $om['heavy_work_days'], $om['short_sleep_days'], $om['low_mood_days']);
+            $observed[] = (string) __('Recurring overload cluster in :month: :work heavy-work days, :sleep short-sleep days, :mood low-mood days.', [
+                'month' => $om['month'],
+                'work' => $om['heavy_work_days'],
+                'sleep' => $om['short_sleep_days'],
+                'mood' => $om['low_mood_days'],
+            ]);
         }
 
         $supporting = [];
@@ -1588,19 +1595,40 @@ final readonly class AnswerLifeIntelligenceQuery
 
         $observed = [];
         foreach ($adv['change_points'] as $cp) {
-            $observed[] = sprintf('Gradual baseline shift in %s around %s: %.2f → %.2f (effect size d=%.2f).', str_replace('_', ' ', $cp['metric']), $cp['change_date'], $cp['before_mean'], $cp['after_mean'], $cp['effect_size']);
+            $observed[] = (string) __('Gradual baseline shift in :metric around :date: :before → :after (effect size d=:d).', [
+                'metric' => __(str_replace('_', ' ', $cp['metric'])),
+                'date' => $cp['change_date'],
+                'before' => sprintf('%.2f', $cp['before_mean']),
+                'after' => sprintf('%.2f', $cp['after_mean']),
+                'd' => sprintf('%.2f', $cp['effect_size']),
+            ]);
         }
         foreach ($gaps as $g) {
-            $observed[] = sprintf('Silent tension [%s]: logged mood "%s" while writing expressed %s.', $g['date'], $g['declared_mood'], $g['narrative_signal']);
+            $observed[] = (string) __('Silent tension [:date]: logged mood ":mood" while writing expressed :signal.', [
+                'date' => $g['date'],
+                'mood' => __($g['declared_mood']),
+                'signal' => $g['narrative_signal'],
+            ]);
         }
         foreach ($fading as $fa) {
-            $observed[] = sprintf('Quietly dropped activity: %s (%d days earlier → 0 in latest year).', $fa['name'], $fa['earlier_total']);
+            $observed[] = (string) __('Quietly dropped activity: :name (:days days earlier → 0 in latest year).', [
+                'name' => $fa['name'],
+                'days' => $fa['earlier_total'],
+            ]);
         }
         foreach ($growing as $ga) {
-            $observed[] = sprintf('Quietly growing habit: %s (%.1f/yr earlier → %d in latest year).', $ga['name'], $ga['earlier_avg'], $ga['recent_count']);
+            $observed[] = (string) __('Quietly growing habit: :name (:avg/yr earlier → :recent in latest year).', [
+                'name' => $ga['name'],
+                'avg' => sprintf('%.1f', $ga['earlier_avg']),
+                'recent' => $ga['recent_count'],
+            ]);
         }
         foreach (array_slice($rel['fading_or_ended'], 0, 4) as $fr) {
-            $observed[] = sprintf('Gradual social drift: %s (last seen %s after %d days).', $fr['name'], $fr['last_seen'], $fr['total_days']);
+            $observed[] = (string) __('Gradual social drift: :name (last seen :last after :days days).', [
+                'name' => $fr['name'],
+                'last' => $fr['last_seen'],
+                'days' => $fr['total_days'],
+            ]);
         }
 
         $supporting = array_map(
@@ -1615,8 +1643,8 @@ final readonly class AnswerLifeIntelligenceQuery
             to: $this->to ?? $stats['period']['to'],
             sampleSize: (int) $meta['entries_analyzed'],
             summary: $observed !== []
-                ? sprintf('Surfaced %d subtle shift(s) across baseline change points, declared-vs-narrative gaps, quiet habit drift, and gradual relational changes.', count($observed))
-                : 'No statistically strong hidden shifts or narrative gaps detected yet.',
+                ? (string) __('Surfaced :count subtle shift(s) across baseline change points, declared-vs-narrative gaps, quiet habit drift, and gradual relational changes.', ['count' => count($observed)])
+                : (string) __('No statistically strong hidden shifts or narrative gaps detected yet.'),
             observed: array_slice($observed, 0, 12),
             hypotheses: ['Slow behavioral drifts (fading hobbies, shifting sleep/mood baselines, gradual distance from old friends) often happen below daily awareness until viewed over multi-year spans.'],
             supporting: $supporting,
@@ -1801,15 +1829,17 @@ final readonly class AnswerLifeIntelligenceQuery
         $chapterBullets = [];
         $supporting = [];
         foreach ($chapters as $ch) {
-            $chapterBullets[] = sprintf(
-                'Chapter %d (%s): %d entries · mood %s/5 · %s · key people: %s · themes: %s.',
-                $ch['year'],
-                str_replace('_', ' ', $ch['phase']),
-                $ch['entries_count'],
-                $ch['avg_mood'] ?? 'n/a',
-                $ch['dominant_emotion'] ?? 'mixed tone',
-                $ch['top_people'] !== [] ? implode(', ', array_slice($ch['top_people'], 0, 3)) : '—',
-                $ch['top_tags'] !== [] ? '#' . implode(', #', array_slice($ch['top_tags'], 0, 3)) : '—',
+            $chapterBullets[] = (string) __(
+                'Chapter :year (:phase): :entries entries · mood :mood/5 · :tone · key people: :people · themes: :tags.',
+                [
+                    'year' => $ch['year'],
+                    'phase' => __(str_replace('_', ' ', $ch['phase'])),
+                    'entries' => $ch['entries_count'],
+                    'mood' => $ch['avg_mood'] ?? 'n/a',
+                    'tone' => $ch['dominant_emotion'] ?? __('mixed tone'),
+                    'people' => $ch['top_people'] !== [] ? implode(', ', array_slice($ch['top_people'], 0, 3)) : '—',
+                    'tags' => $ch['top_tags'] !== [] ? '#' . implode(', #', array_slice($ch['top_tags'], 0, 3)) : '—',
+                ],
             );
             foreach (array_slice($ch['sample_excerpts'], 0, 1) as $ex) {
                 $supporting[] = ['date' => $ex['date'], 'summary' => sprintf('[%d] "%s"', $ch['year'], $ex['excerpt'])];

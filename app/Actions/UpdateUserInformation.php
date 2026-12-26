@@ -20,6 +20,7 @@ final class UpdateUserInformation
         private ?string $nickname,
         private string $locale,
         private readonly bool $timeFormat24h,
+        private ?string $theme = null,
     ) {}
 
     /**
@@ -58,6 +59,10 @@ final class UpdateUserInformation
             $messages['locale'] = 'Locale must be plain text.';
         }
 
+        if ($this->theme !== null && !in_array($this->theme, ['system', 'light', 'dark'], true)) {
+            $messages['theme'] = 'Theme must be system, light, or dark.';
+        }
+
         if ($messages !== []) {
             throw ValidationException::withMessages($messages);
         }
@@ -71,6 +76,7 @@ final class UpdateUserInformation
             'email' => $this->email,
             'nickname' => $this->nickname,
             'locale' => $this->locale,
+            'theme' => $this->theme ?? ($this->user->theme ?: 'system'),
             'time_format_24h' => $this->timeFormat24h,
         ]);
     }

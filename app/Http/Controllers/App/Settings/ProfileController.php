@@ -59,6 +59,7 @@ final class ProfileController extends Controller
                 Rule::unique(User::class)->ignore(Auth::user()->id),
             ],
             'locale' => ['required', 'string', 'max:255', Rule::in(config('app.supported_locales'))],
+            'theme' => ['nullable', 'string', Rule::in(['system', 'light', 'dark'])],
             'time_format_24h' => ['required', Rule::in(['true', 'false'])],
         ]);
 
@@ -70,10 +71,24 @@ final class ProfileController extends Controller
             nickname: TextSanitizer::nullablePlainText($validated['nickname']),
             locale: TextSanitizer::plainText($validated['locale']),
             timeFormat24h: $validated['time_format_24h'] === 'true' ? true : false,
+            theme: $validated['theme'] ?? null,
         )->execute();
 
         return to_route('settings.profile.index')
             ->with('status', __('Changes saved'));
+    }
+
+    public function updateTheme(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'theme' => ['required', 'string', Rule::in(['system', 'light', 'dark'])],
+        ]);
+
+        $request->user()->update([
+            'theme' => $validated['theme'],
+        ]);
+
+        return back()->with('status', __('Theme updated'));
     }
 
     public function destroy(Request $request): RedirectResponse

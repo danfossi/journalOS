@@ -80,8 +80,8 @@ $methodBadge = [
           <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
             @foreach ($evaluations as $ev)
               <tr>
-                <td class="px-4 py-2 font-medium">{{ str_replace('_', ' ', $ev->domain_category) }}</td>
-                <td class="px-4 py-2">{{ $ev->horizon_type }}</td>
+                <td class="px-4 py-2 font-medium">{{ __(str_replace('_', ' ', $ev->domain_category)) }}</td>
+                <td class="px-4 py-2">{{ __($ev->horizon_type) }}</td>
                 <td class="px-4 py-2">{{ $ev->evaluated_count }}</td>
                 <td class="px-4 py-2">{{ $ev->accuracy_rate !== null ? number_format($ev->accuracy_rate * 100, 1) . '%' : '—' }}</td>
                 <td class="px-4 py-2">{{ $ev->mean_absolute_error !== null ? number_format($ev->mean_absolute_error, 3) : '—' }}</td>
@@ -108,15 +108,15 @@ $methodBadge = [
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border px-2 py-0.5 text-[10px] font-medium {{ $methodBadge[$rec->generation_method] ?? $methodBadge['statistical_forecast'] }}">
-                {{ str_replace('_', ' ', $rec->generation_method) }}
+                {{ __(str_replace('_', ' ', $rec->generation_method)) }}
               </span>
-              <code class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $rec->subject_metric }}</code>
-              <span class="text-[10px] text-gray-500">{{ $rec->horizon_type }} ({{ $rec->horizon_days }}d)</span>
+              <code class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ __(str_replace('_', ' ', $rec->subject_metric)) }}</code>
+              <span class="text-[10px] text-gray-500">{{ __($rec->horizon_type) }} ({{ $rec->horizon_days }}{{ __('d') }})</span>
             </div>
-            <span class="text-[10px] text-gray-500">{{ $rec->validation_status }}</span>
+            <span class="text-[10px] text-gray-500">{{ __(str_replace('_', ' ', $rec->validation_status)) }}</span>
           </div>
 
-          <p class="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100">{{ $rec->statement }}</p>
+          <p class="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100">{{ __($rec->statement) }}</p>
 
           <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-gray-600 dark:text-gray-400">
             <span>n={{ $rec->sample_size }}</span>
@@ -136,7 +136,7 @@ $methodBadge = [
           @endif
 
           @if ($rec->limitations)
-            <p class="mt-2 text-[11px] text-gray-500 dark:text-gray-400">{{ $rec->limitations }}</p>
+            <p class="mt-2 text-[11px] text-gray-500 dark:text-gray-400">{{ __($rec->limitations) }}</p>
           @endif
         </article>
       @empty

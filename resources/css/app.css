@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
 @import './layout.css';
 @import './modal.css';
 @import './form.css';

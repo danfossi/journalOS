@@ -12,6 +12,42 @@
   <head>
     @include('components.meta', ['title' => $title ?? null])
 
+    <script>
+      (function () {
+        var serverTheme = @json(auth()->user()?->theme ?? 'system');
+        var stored = null;
+        try {
+          stored = window.localStorage.getItem('journalos_theme');
+        } catch (e) {}
+        var pref = serverTheme || stored || 'system';
+        if (pref !== 'light' && pref !== 'dark' && pref !== 'system') {
+          pref = 'system';
+        }
+        try {
+          window.localStorage.setItem('journalos_theme', pref);
+        } catch (e) {}
+        var apply = function (mode) {
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', isDark);
+          document.documentElement.dataset.theme = mode;
+        };
+        apply(pref);
+        if (window.matchMedia) {
+          window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+            if (document.documentElement.dataset.theme === 'system') {
+              apply('system');
+            }
+          });
+        }
+        window.applyJournalosTheme = function (mode) {
+          try {
+            window.localStorage.setItem('journalos_theme', mode);
+          } catch (e) {}
+          apply(mode);
+        };
+      })();
+    </script>
+
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <x-rich-text::styles theme="richtextlaravel" data-turbo-track="false" />

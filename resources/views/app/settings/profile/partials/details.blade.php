@@ -32,6 +32,9 @@
       <!-- locale -->
       <x-select id="locale" :label="__('Language')" :options="['en' => __('English'), 'it' => __('Italian'), 'fr' => __('French')]" selected="{{ $user->locale }}" required :error="$errors->get('locale')" />
 
+      <!-- theme -->
+      <x-select id="theme" :label="__('Theme')" :options="['system' => __('System (Browser default)'), 'light' => __('Light'), 'dark' => __('Dark')]" selected="{{ $user->theme ?? 'system' }}" required :error="$errors->get('theme')" />
+
       <!-- time format -->
       <x-select id="time_format_24h" :label="__('Time format')" :options="['true' => __('24-hour (e.g., 14:00)'), 'false' => __('12-hour (e.g., 2:00 PM)')]" selected="{{ $user->time_format_24h ? 'true' : 'false' }}" required :error="$errors->get('time_format_24h')" />
 
