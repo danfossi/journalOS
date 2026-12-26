@@ -112,6 +112,10 @@
           </button>
 
           <div x-cloak x-show="lifeOsOpen" x-transition:enter="transition duration-75 ease-out" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100" class="absolute left-0 z-50 mt-2 w-56 rounded-lg border border-gray-200 bg-white p-1.5 text-sm shadow-lg dark:border-gray-700 dark:bg-gray-900">
+            <a @click="lifeOsOpen = false" href="{{ route('journal.people.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-users-three class="size-4 text-cyan-500" />
+              {{ __('People Intelligence') }}
+            </a>
             <a @click="lifeOsOpen = false" href="{{ route('journal.graph.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-graph class="size-4 text-sky-500" />
               {{ __('Knowledge Graph & Impact') }}
@@ -288,6 +292,11 @@
             <a @click="mobileMenuOpen = false" href="{{ route('journal.reports.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-file-pdf class="size-5 text-gray-600 dark:text-gray-400" />
               {{ __('Reports') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.people.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-users-three class="size-5 text-cyan-500" />
+              {{ __('People Intelligence') }}
             </a>
 
             <a @click="mobileMenuOpen = false" href="{{ route('journal.graph.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">

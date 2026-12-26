@@ -36,6 +36,9 @@ $preparedNodes = array_values(array_map(static function (array $node) use ($jour
         'default_x' => (float) ($node['x'] ?? 450.0),
         'default_y' => (float) ($node['y'] ?? 280.0),
         'focus_url' => route('journal.graph.index', ['slug' => $journal->slug, 'focus' => $node['key']]),
+        'people_url' => ($type === 'person' && ! empty($node['person_id']))
+            ? route('journal.people.show', ['slug' => $journal->slug, 'person' => (int) $node['person_id']])
+            : null,
     ];
 }, $snapshot['nodes']));
 
@@ -73,6 +76,13 @@ foreach ($snapshot['edges'] as $edge) {
         'stroke_width' => min(3.5, 1.1 + ($weight * 0.25)),
         'is_confirmed' => (bool) ($edge['is_confirmed'] ?? false),
         'verification_status' => (string) ($edge['verification_status'] ?? 'unverified'),
+        'inference_level' => (string) ($edge['inference_level'] ?? 'observed'),
+        'confidence' => $edge['confidence'] ?? null,
+        'valid_from' => $edge['valid_from'] ?? null,
+        'valid_until' => $edge['valid_until'] ?? null,
+        'total_occurrences' => (int) ($edge['total_occurrences'] ?? max(1, (int) round($weight))),
+        'occurrences' => is_array($edge['occurrences'] ?? null) ? $edge['occurrences'] : [],
+        'provenance_sources' => is_array($edge['provenance_sources'] ?? null) ? $edge['provenance_sources'] : [],
     ];
 }
 
@@ -187,6 +197,7 @@ $graphPayloadJson = json_encode([
                   stroke-width="{{ $edge['stroke_width'] }}"
                   @if (! $edge['is_confirmed']) stroke-dasharray="4 3" @endif
                   opacity="0.72"
+                  class="cursor-pointer"
                   :x1="nodeX({{ $edge['source_idx'] }})"
                   :y1="nodeY({{ $edge['source_idx'] }})"
                   :x2="nodeX({{ $edge['target_idx'] }})"
@@ -194,8 +205,9 @@ $graphPayloadJson = json_encode([
                   :stroke="edgeStroke({{ $edgeIdx }})"
                   :stroke-width="edgeWidth({{ $edgeIdx }})"
                   :opacity="edgeOpacity({{ $edgeIdx }})"
+                  @click.stop="selectEdgeByIdx({{ $edgeIdx }})"
                 >
-                  <title>{{ $edge['source_label'] }} —[{{ $edge['relation_type'] }}]→ {{ $edge['target_label'] }} ({{ $edge['verification_status'] }})</title>
+                  <title>{{ $edge['source_label'] }} —[{{ $edge['relation_type'] }}]→ {{ $edge['target_label'] }} (x{{ $edge['total_occurrences'] }}, {{ $edge['verification_status'] }} — {{ __('click to inspect experiences & sources') }})</title>
                 </line>
               @endforeach
 
@@ -255,15 +267,18 @@ $graphPayloadJson = json_encode([
           </div>
         </div>
 
-        <!-- Selected Node Inspector -->
-        <div x-cloak x-show="selectedNode !== null" class="mt-3 space-y-2 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs dark:border-sky-900 dark:bg-sky-950/40">
+        <!-- Selected Node & Relationship Provenance Inspector -->
+        <div x-cloak x-show="selectedNode !== null" class="mt-3 space-y-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-3 text-xs dark:border-sky-900 dark:bg-sky-950/40">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
               <span class="rounded bg-sky-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-950 dark:bg-sky-900 dark:text-sky-100" x-text="selectedNode?.type"></span>
-              <strong class="text-gray-900 dark:text-gray-100" x-text="selectedNode?.label"></strong>
+              <strong class="text-sm text-gray-900 dark:text-gray-100" x-text="selectedNode?.label"></strong>
               <span class="text-gray-500 dark:text-gray-400" x-text="`(${selectedNode?.degree || 0} {{ __('connections') }})`"></span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <a x-show="selectedNode?.people_url" :href="selectedNode?.people_url || '#'" class="rounded-md bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500">
+                {{ __('People Intelligence Profile') }}
+              </a>
               <a :href="selectedNode?.focus_url || '#'" class="rounded-md bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-500">
                 {{ __('Traverse 2-Hop Neighborhood') }}
               </a>
@@ -271,13 +286,69 @@ $graphPayloadJson = json_encode([
             </div>
           </div>
 
-          <div class="flex flex-wrap gap-1.5 pt-1">
-            <template x-for="conn in selectedConnections()" :key="conn.id">
-              <span class="rounded border border-sky-200/80 bg-white px-2 py-0.5 text-[11px] text-gray-700 dark:border-sky-800/60 dark:bg-gray-900 dark:text-gray-300">
-                <strong x-text="conn.source_label"></strong>
-                <em class="mx-1 text-indigo-600 dark:text-indigo-400" x-text="conn.relation_type"></em>
-                <strong x-text="conn.target_label"></strong>
-              </span>
+          <div>
+            <p class="mb-1.5 text-[11px] font-medium text-gray-600 dark:text-gray-300">{{ __('Click any relationship to inspect the exact shared experiences, dates, excerpts, and provenance sources:') }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              <template x-for="conn in selectedConnections()" :key="conn.id">
+                <button
+                  type="button"
+                  @click="selectEdge(conn)"
+                  :class="selectedEdge && selectedEdge.id === conn.id ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-400 dark:bg-amber-950/60 dark:border-amber-500' : 'border-sky-200/80 bg-white hover:border-indigo-400 dark:border-sky-800/60 dark:bg-gray-900 dark:hover:border-indigo-500'"
+                  class="cursor-pointer rounded-md border px-2.5 py-1 text-left text-[11px] text-gray-700 transition dark:text-gray-300"
+                >
+                  <strong x-text="conn.source_label"></strong>
+                  <em class="mx-1 text-indigo-600 dark:text-indigo-400" x-text="conn.relation_type"></em>
+                  <strong x-text="conn.target_label"></strong>
+                  <span class="ml-1.5 rounded bg-gray-100 px-1 py-0.5 font-mono text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-300" x-text="`×${conn.total_occurrences || 1}`"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <!-- Relationship Experience & Provenance Detail Drawer -->
+          <div x-show="selectedEdge !== null" class="space-y-2.5 rounded-lg border border-amber-200 bg-white p-3 dark:border-amber-800/70 dark:bg-gray-900">
+            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-gray-100 pb-2 dark:border-gray-800">
+              <div>
+                <div class="text-xs font-semibold text-gray-900 dark:text-gray-100">
+                  <span x-text="selectedEdge?.source_label"></span>
+                  <span class="mx-1 text-amber-600 dark:text-amber-400" x-text="`—[${selectedEdge?.relation_type}]→`"></span>
+                  <span x-text="selectedEdge?.target_label"></span>
+                </div>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span class="rounded bg-gray-100 px-1.5 py-0.5 font-semibold uppercase text-gray-700 dark:bg-gray-800 dark:text-gray-200" x-text="selectedEdge?.verification_status"></span>
+                  <span class="rounded bg-indigo-100 px-1.5 py-0.5 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200" x-text="selectedEdge?.inference_level"></span>
+                  <span x-show="selectedEdge?.confidence !== null" class="text-gray-500" x-text="`Conf: ${Math.round((selectedEdge?.confidence || 0) * 100)}%`"></span>
+                  <span x-show="selectedEdge?.valid_from" class="text-gray-500" x-text="selectedEdge?.valid_until && selectedEdge.valid_until !== selectedEdge.valid_from ? `${selectedEdge.valid_from} → ${selectedEdge.valid_until}` : selectedEdge.valid_from"></span>
+                  <template x-for="src in (selectedEdge?.provenance_sources || [])" :key="src">
+                    <span class="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" x-text="`{{ __('Source') }}: ${src}`"></span>
+                  </template>
+                </div>
+              </div>
+              <button type="button" @click="selectedEdge = null" class="cursor-pointer rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700">&times;</button>
+            </div>
+
+            <template x-if="(selectedEdge?.occurrences || []).length > 0">
+              <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
+                <template x-for="(occ, idx) in selectedEdge.occurrences" :key="idx">
+                  <div class="flex flex-col justify-between gap-2 rounded-md border border-gray-100 bg-gray-50/80 p-2.5 sm:flex-row sm:items-start dark:border-gray-800 dark:bg-gray-950/60">
+                    <div class="min-w-0 flex-1 space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300" x-text="occ.date"></span>
+                        <span class="rounded bg-gray-200/80 px-1.5 py-0.5 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300" x-text="occ.source_label"></span>
+                      </div>
+                      <p class="font-medium text-gray-900 dark:text-gray-100" x-text="occ.title"></p>
+                      <p x-show="occ.excerpt" class="text-[11px] leading-relaxed text-gray-600 dark:text-gray-400" x-text="occ.excerpt"></p>
+                    </div>
+                    <a x-show="occ.url" :href="occ.url || '#'" class="shrink-0 self-start rounded bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 dark:hover:bg-indigo-900">
+                      {{ __('Open day →') }}
+                    </a>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <template x-if="(selectedEdge?.occurrences || []).length === 0">
+              <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ __('No detailed occurrences cached for this relationship yet. Click "Rebuild Graph from Journal" to index source excerpts.') }}</p>
             </template>
           </div>
         </div>

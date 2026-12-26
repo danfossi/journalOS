@@ -78,6 +78,7 @@ final class CrossSourceDayAnalyzer
 
         $signals = is_array($dossier['signals'] ?? null) ? $dossier['signals'] : [];
         $knownPeople = is_array($dossier['known_people_in_journal'] ?? null) ? $dossier['known_people_in_journal'] : [];
+        $ownerSelfNames = (new \App\Services\Intelligence\TimelineHeadlineService())->ownerSelfNames($journal);
 
         // Buckets & accumulators
         $peopleMap = []; // canonical -> ['calls_count', 'call_minutes', 'messages_count', 'channels', 'excerpts', 'topics']
@@ -349,7 +350,7 @@ final class CrossSourceDayAnalyzer
                     $rawWho = mb_trim((string) ($p['contact_name'] ?? $p['sender'] ?? ''));
                     $txt = mb_trim((string) ($p['message_excerpt'] ?? ''));
                     $dir = mb_strtolower((string) ($p['direction'] ?? 'incoming'));
-                    $isSelf = in_array($rawWho, ['Self', 'Io', 'Tu', 'Me', 'You'], true);
+                    $isSelf = in_array(mb_strtolower($rawWho), $ownerSelfNames, true) || $dir === 'outgoing' && in_array(mb_strtolower($rawWho), $ownerSelfNames, true);
                     $channel = match ($cid) {
                         'whatsapp_communications' => 'WhatsApp',
                         'sms_messages' => 'SMS',
@@ -435,6 +436,9 @@ final class CrossSourceDayAnalyzer
         foreach (self::TOPIC_LEXICONS as $tag => $keywords) {
             foreach ($keywords as $kw) {
                 if ($this->containsWholePhrase($fullText, $kw)) {
+                    if (in_array($tag, ['cena-fuori', 'aperitivo'], true) && $this->isEventDeclinedInText($fullText, $kw)) {
+                        continue;
+                    }
                     $detectedTags[$tag] = true;
                     break;
                 }
@@ -926,25 +930,29 @@ final class CrossSourceDayAnalyzer
             ];
         }
 
-        if ($workouts === [] && $steps >= 6000) {
-            $events[] = [
-                'event_type' => 'workout',
-                'name' => sprintf('Camminata giornaliera (%s passi / %.1f km)', number_format($steps, 0, ',', '.'), $walkingDistanceKm),
-                'description' => 'Dati rilevati dal contapassi / sensori di movimento dello smartphone.',
-                'duration_minutes' => (int) round($steps / 100.0),
-                'people' => [],
-                'locations' => array_slice($placeList, 0, 2),
-            ];
-        }
-
-        if (isset($detectedTags['cena-fuori']) && count($events) < 8) {
-            $events[] = [
-                'event_type' => 'dinner',
-                'name' => 'Cena' . ($placeList !== [] ? ' a ' . explode(',', $placeList[0])[0] : ''),
-                'description' => 'Evento sociale ricostruito incrociando messaggi, pagamenti e luoghi.',
-                'people' => array_slice($canonicalPeople, 0, 5),
-                'locations' => array_slice($placeList, 0, 1),
-            ];
+        $hasDiningContext = isset($detectedTags['cena-fuori'])
+            && ($placeList !== [] || $canonicalPeople !== [] || count($payments) > 0)
+            && count($events) < 8;
+        if ($hasDiningContext) {
+            $diningVenue = null;
+            foreach ($payments as $pay) {
+                $mLow = mb_strtolower($pay['merchant']);
+                if (str_contains($mLow, 'ristorante') || str_contains($mLow, 'pizzeria') || str_contains($mLow, 'trattoria') || str_contains($mLow, 'sushi') || str_contains($mLow, 'osteria') || str_contains($mLow, 'pub') || str_contains($mLow, 'tablo')) {
+                    $diningVenue = $pay['merchant'];
+                    break;
+                }
+            }
+            $placeLabel = $diningVenue ?? ($placeList !== [] ? explode(',', $placeList[0])[0] : null);
+            $peopleSuffix = $canonicalPeople !== [] ? ' con ' . implode(', ', array_slice($canonicalPeople, 0, 3)) : '';
+            if ($placeLabel !== null || $peopleSuffix !== '') {
+                $events[] = [
+                    'event_type' => 'dinner',
+                    'name' => 'Cena' . ($placeLabel !== null ? ' a ' . $placeLabel : '') . $peopleSuffix,
+                    'description' => 'Evento sociale ricostruito incrociando messaggi, pagamenti e luoghi.',
+                    'people' => array_slice($canonicalPeople, 0, 5),
+                    'locations' => array_slice($placeList, 0, 1),
+                ];
+            }
         }
 
         foreach (array_slice($payments, 0, 3) as $pay) {
@@ -1330,6 +1338,18 @@ final class CrossSourceDayAnalyzer
     private function isHhMm(string $val): bool
     {
         return preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $val) === 1;
+    }
+
+    private function isEventDeclinedInText(string $fullText, string $keyword): bool
+    {
+        $pos = mb_strpos($fullText, mb_strtolower($keyword));
+        if ($pos === false) {
+            return false;
+        }
+        $windowStart = max(0, $pos - 45);
+        $snippet = mb_substr($fullText, $windowStart, 95);
+
+        return preg_match('/\b(declinato|saltato|saltata|rinviato|rinviata|annullato|annullata|disdetto|niente\s+cena|niente\s+aperitivo|non\s+vado\s+a\s+cena)\b/iu', $snippet) === 1;
     }
 
     private function containsWholePhrase(string $haystack, string $phrase): bool

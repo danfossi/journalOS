@@ -16,6 +16,7 @@ export default () => ({
   dragMoved: false,
   selectedIdx: null,
   selectedNode: null,
+  selectedEdge: null,
   hoveredIdx: null,
 
   init() {
@@ -79,6 +80,7 @@ export default () => ({
   edgeStroke(edgeIdx) {
     const e = this.edges[edgeIdx];
     if (!e) return '#64748b';
+    if (this.selectedEdge && this.selectedEdge.id === e.id) return '#f59e0b';
     if (this.isEdgeHighlighted(edgeIdx)) return '#38bdf8';
     return e.is_confirmed ? '#6366f1' : '#64748b';
   },
@@ -86,10 +88,13 @@ export default () => ({
   edgeWidth(edgeIdx) {
     const e = this.edges[edgeIdx];
     if (!e) return 1.2;
+    if (this.selectedEdge && this.selectedEdge.id === e.id) return e.stroke_width + 2.2;
     return this.isEdgeHighlighted(edgeIdx) ? e.stroke_width + 1.4 : e.stroke_width;
   },
 
   edgeOpacity(edgeIdx) {
+    const e = this.edges[edgeIdx];
+    if (e && this.selectedEdge && this.selectedEdge.id === e.id) return 1;
     return this.isEdgeHighlighted(edgeIdx) ? 1 : 0.72;
   },
 
@@ -97,17 +102,38 @@ export default () => ({
     if (this.selectedIdx === null) return [];
     return this.edges
       .filter((e) => e.source_idx === this.selectedIdx || e.target_idx === this.selectedIdx)
-      .slice(0, 10);
+      .sort((a, b) => (b.weight || 0) - (a.weight || 0))
+      .slice(0, 24);
+  },
+
+  selectEdge(edge) {
+    if (!edge) {
+      this.selectedEdge = null;
+      return;
+    }
+    this.selectedEdge = this.selectedEdge && this.selectedEdge.id === edge.id ? null : edge;
+  },
+
+  selectEdgeByIdx(edgeIdx) {
+    const e = this.edges[edgeIdx];
+    if (!e) return;
+    this.selectedEdge = e;
+    if (this.selectedIdx !== e.source_idx && this.selectedIdx !== e.target_idx) {
+      this.selectedIdx = e.source_idx;
+      this.selectedNode = this.nodes[e.source_idx] || null;
+    }
   },
 
   selectNode(idx) {
     if (idx === null || !this.nodes[idx]) {
       this.selectedIdx = null;
       this.selectedNode = null;
+      this.selectedEdge = null;
       return;
     }
     this.selectedIdx = idx;
     this.selectedNode = this.nodes[idx];
+    this.selectedEdge = null;
   },
 
   focusNode(idx) {

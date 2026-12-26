@@ -10,10 +10,12 @@ use App\Models\Journal;
 use App\Models\JournalAttachment;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
+use App\Models\JournalPerson;
 use App\Models\KnowledgeGraphEdge;
 use App\Models\LifeEvent;
 use App\Models\MediaItem;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class KnowledgeGraphService
@@ -43,17 +45,31 @@ final class KnowledgeGraphService
     public function syncGraphFromJournal(Journal $journal): array
     {
         $upserted = 0;
+        $headlineService = new TimelineHeadlineService();
+        $ownerSelfNames = $headlineService->ownerSelfNames($journal);
 
-        DB::transaction(function () use ($journal, &$upserted): void {
+        DB::transaction(function () use ($journal, $headlineService, $ownerSelfNames, &$upserted): void {
             $events = LifeEvent::query()
                 ->where('journal_id', $journal->id)
                 ->whereNull('merged_into_event_id')
-                ->with('entities')
+                ->with(['entities', 'eventSources.sourceRecord'])
                 ->limit(800)
                 ->get();
 
             foreach ($events as $ev) {
                 $validFrom = $ev->started_at ?? ($ev->event_date !== null ? Carbon::parse($ev->event_date->format('Y-m-d')) : null);
+                $evDateStr = $ev->event_date?->format('Y-m-d') ?? $validFrom?->format('Y-m-d');
+                $firstSrc = $ev->eventSources->first();
+                $evOccurrence = $evDateStr !== null ? [[
+                    'date' => $evDateStr,
+                    'title' => $ev->name,
+                    'excerpt' => $ev->description !== null && mb_trim($ev->description) !== '' ? mb_substr(mb_trim($ev->description), 0, 220) : null,
+                    'source_type' => $firstSrc !== null ? $firstSrc->sourceRecord->source_type : ($ev->extraction_method ?: 'life_event'),
+                ]] : [];
+                $evMeta = $evOccurrence !== [] ? [
+                    'total_occurrences' => 1,
+                    'occurrences' => $evOccurrence,
+                ] : null;
                 foreach ($ev->entities as $entity) {
                     /** @var JournalEntity $entity */
                     $entTypeVal = $entity->entity_type->value;
@@ -83,6 +99,8 @@ final class KnowledgeGraphService
                             targetLabel: $ev->name,
                             validFrom: $validFrom,
                             confidence: $ev->confidence ?? 0.85,
+                            sourceRecordId: $firstSrc?->source_record_id,
+                            metadata: $evMeta,
                         );
                     } else {
                         $this->upsertAutoEdge(
@@ -96,6 +114,8 @@ final class KnowledgeGraphService
                             targetLabel: $entity->canonical_name,
                             validFrom: $validFrom,
                             confidence: $ev->confidence ?? 0.85,
+                            sourceRecordId: $firstSrc?->source_record_id,
+                            metadata: $evMeta,
                         );
                     }
                     $upserted++;
@@ -106,18 +126,37 @@ final class KnowledgeGraphService
             $entries = JournalEntry::query()
                 ->where('journal_id', $journal->id)
                 ->whereHas('people')
-                ->with(['people', 'tags'])
+                ->with(['people', 'tags', 'richTextNotes', 'moduleWork', 'modulePhysicalActivity', 'moduleHobbies', 'moduleTravel', 'lifeEvents'])
+                ->orderByDesc('year')
+                ->orderByDesc('month')
+                ->orderByDesc('day')
                 ->limit(2000)
                 ->get();
 
-            /** @var array<string, array{p1_id: int, p1_name: string, p2_id: int, p2_name: string, weight: float, first: string, last: string}> $pairMap */
+            /** @var array<string, array{p1_id: int, p1_name: string, p2_id: int, p2_name: string, weight: float, first: string, last: string, occurrences: array<int, array<string, mixed>>}> $pairMap */
             $pairMap = [];
-            /** @var array<string, array{p_id: int, p_name: string, t_id: int, t_name: string, weight: float}> $personTagMap */
+            /** @var array<string, array{p_id: int, p_name: string, t_id: int, t_name: string, weight: float, first: string, last: string, occurrences: array<int, array<string, mixed>>}> $personTagMap */
             $personTagMap = [];
 
             foreach ($entries as $entry) {
                 $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
-                $people = $entry->people->values()->all();
+                $plainNote = $entry->richTextNotes !== null
+                    ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+                    : '';
+                $headline = $headlineService->extractEntryHeadline($entry, $plainNote, $ownerSelfNames);
+                $excerpt = $headlineService->extractCleanExcerpt($plainNote, 200);
+                $sourceType = $entry->lifeEvents->isNotEmpty() ? 'life_event' : 'journal_entry';
+                $entryOccurrence = [
+                    'date' => $dateStr,
+                    'title' => $headline,
+                    'excerpt' => $excerpt,
+                    'source_type' => $sourceType,
+                ];
+
+                $people = $entry->people
+                    ->filter(static fn(JournalPerson $p): bool => !in_array($p->normalized_name, $ownerSelfNames, true))
+                    ->values()
+                    ->all();
                 $count = count($people);
                 for ($i = 0; $i < $count; $i++) {
                     for ($j = $i + 1; $j < $count; $j++) {
@@ -136,9 +175,13 @@ final class KnowledgeGraphService
                                 'weight' => 0.0,
                                 'first' => $dateStr,
                                 'last' => $dateStr,
+                                'occurrences' => [],
                             ];
                         }
                         $pairMap[$k]['weight'] += 1.0;
+                        if (count($pairMap[$k]['occurrences']) < 15) {
+                            $pairMap[$k]['occurrences'][] = $entryOccurrence;
+                        }
                         if ($dateStr < $pairMap[$k]['first']) {
                             $pairMap[$k]['first'] = $dateStr;
                         }
@@ -156,9 +199,21 @@ final class KnowledgeGraphService
                                 't_id' => $tag->id,
                                 't_name' => $tag->name,
                                 'weight' => 0.0,
+                                'first' => $dateStr,
+                                'last' => $dateStr,
+                                'occurrences' => [],
                             ];
                         }
                         $personTagMap[$tk]['weight'] += 1.0;
+                        if (count($personTagMap[$tk]['occurrences']) < 15) {
+                            $personTagMap[$tk]['occurrences'][] = $entryOccurrence;
+                        }
+                        if ($dateStr < $personTagMap[$tk]['first']) {
+                            $personTagMap[$tk]['first'] = $dateStr;
+                        }
+                        if ($dateStr > $personTagMap[$tk]['last']) {
+                            $personTagMap[$tk]['last'] = $dateStr;
+                        }
                     }
                 }
             }
@@ -180,6 +235,10 @@ final class KnowledgeGraphService
                     validFrom: Carbon::parse($pair['first']),
                     validUntil: Carbon::parse($pair['last']),
                     confidence: 0.9,
+                    metadata: [
+                        'total_occurrences' => (int) $pair['weight'],
+                        'occurrences' => $pair['occurrences'],
+                    ],
                 );
                 $upserted++;
             }
@@ -199,7 +258,13 @@ final class KnowledgeGraphService
                     targetId: $pt['t_id'],
                     targetLabel: '#' . $pt['t_name'],
                     weight: $pt['weight'],
+                    validFrom: Carbon::parse($pt['first']),
+                    validUntil: Carbon::parse($pt['last']),
                     confidence: 0.85,
+                    metadata: [
+                        'total_occurrences' => (int) $pt['weight'],
+                        'occurrences' => $pt['occurrences'],
+                    ],
                 );
                 $upserted++;
             }
@@ -345,7 +410,13 @@ final class KnowledgeGraphService
             });
         }
 
-        $edgesRaw = $query->limit(max(10, min(400, $limit)))->get();
+        $edgesRaw = $query->with('sourceRecord')->limit(max(10, min(400, $limit)))->get();
+        $hydratedProvenance = $this->hydrateEdgeProvenance($journal, $edgesRaw);
+
+        $personIdsMap = JournalPerson::query()
+            ->where('journal_id', $journal->id)
+            ->pluck('id', 'normalized_name')
+            ->all();
 
         /** @var array<string, array<string, mixed>> $nodesMap */
         $nodesMap = [];
@@ -356,20 +427,24 @@ final class KnowledgeGraphService
             $tKey = $e->target_node_type . ':' . $e->target_node_id;
 
             if (!isset($nodesMap[$sKey])) {
+                $sNorm = JournalPerson::normalizeName($e->source_label);
                 $nodesMap[$sKey] = [
                     'key' => $sKey,
                     'type' => $e->source_node_type,
                     'id' => $e->source_node_id,
+                    'person_id' => $e->source_node_type === 'person' ? ($personIdsMap[$sNorm] ?? null) : null,
                     'label' => $e->source_label,
                     'degree' => 0,
                     'weight_sum' => 0.0,
                 ];
             }
             if (!isset($nodesMap[$tKey])) {
+                $tNorm = JournalPerson::normalizeName($e->target_label);
                 $nodesMap[$tKey] = [
                     'key' => $tKey,
                     'type' => $e->target_node_type,
                     'id' => $e->target_node_id,
+                    'person_id' => $e->target_node_type === 'person' ? ($personIdsMap[$tNorm] ?? null) : null,
                     'label' => $e->target_label,
                     'degree' => 0,
                     'weight_sum' => 0.0,
@@ -380,6 +455,8 @@ final class KnowledgeGraphService
             $nodesMap[$sKey]['weight_sum'] += $e->weight;
             $nodesMap[$tKey]['degree']++;
             $nodesMap[$tKey]['weight_sum'] += $e->weight;
+
+            $prov = $hydratedProvenance[$e->id] ?? ['occurrences' => [], 'provenance_sources' => [], 'total_occurrences' => (int) round($e->weight)];
 
             $edgesOut[] = [
                 'id' => $e->id,
@@ -395,6 +472,9 @@ final class KnowledgeGraphService
                 'confidence' => $e->confidence,
                 'valid_from' => $e->valid_from?->toDateString(),
                 'valid_until' => $e->valid_until?->toDateString(),
+                'total_occurrences' => $prov['total_occurrences'],
+                'occurrences' => $prov['occurrences'],
+                'provenance_sources' => $prov['provenance_sources'],
             ];
         }
 
@@ -684,6 +764,239 @@ final class KnowledgeGraphService
         ];
     }
 
+    /**
+     * Resolve concrete shared experiences, diary excerpts, and source provenance for graph edges.
+     * Uses persisted metadata['occurrences'] when available and dynamically hydrates fallback records
+     * for older edges created before provenance caching.
+     *
+     * @param  Collection<int, KnowledgeGraphEdge>  $edges
+     * @return array<int, array{total_occurrences: int, occurrences: array<int, array<string, mixed>>, provenance_sources: array<int, string>}>
+     */
+    private function hydrateEdgeProvenance(Journal $journal, Collection $edges): array
+    {
+        $headlineService = new TimelineHeadlineService();
+        $ownerSelfNames = $headlineService->ownerSelfNames($journal);
+        $out = [];
+
+        $missingPairEdges = [];
+        $missingTagEdges = [];
+        $missingEventIds = [];
+        $missingDecisionIds = [];
+
+        foreach ($edges as $edge) {
+            $meta = is_array($edge->metadata) ? $edge->metadata : [];
+            $stored = is_array($meta['occurrences'] ?? null) ? $meta['occurrences'] : [];
+            if ($stored !== []) {
+                $formatted = [];
+                $sources = [];
+                foreach (array_slice($stored, 0, 15) as $occ) {
+                    if (!is_array($occ) || !is_string($occ['date'] ?? null)) {
+                        continue;
+                    }
+                    $dateStr = $occ['date'];
+                    $parts = explode('-', $dateStr);
+                    $url = count($parts) === 3 ? route('journal.entry.show', [
+                        'slug' => $journal->slug,
+                        'year' => (int) $parts[0],
+                        'month' => (int) $parts[1],
+                        'day' => (int) $parts[2],
+                    ]) : null;
+                    $srcType = (string) ($occ['source_type'] ?? 'journal_entry');
+                    $srcLabel = $this->humanizeSourceLabel($srcType);
+                    $sources[$srcLabel] = true;
+                    $formatted[] = [
+                        'date' => $dateStr,
+                        'title' => (string) ($occ['title'] ?? $dateStr),
+                        'excerpt' => is_string($occ['excerpt'] ?? null) ? $occ['excerpt'] : null,
+                        'source_label' => $srcLabel,
+                        'url' => $url,
+                    ];
+                }
+                $out[$edge->id] = [
+                    'total_occurrences' => (int) ($meta['total_occurrences'] ?? count($formatted)),
+                    'occurrences' => $formatted,
+                    'provenance_sources' => array_keys($sources),
+                ];
+
+                continue;
+            }
+
+            if ($edge->relation_type === 'shared_experiences_with') {
+                $missingPairEdges[] = $edge;
+            } elseif ($edge->relation_type === 'associated_with_context') {
+                $missingTagEdges[] = $edge;
+            } elseif ($edge->target_node_type === 'event') {
+                $missingEventIds[] = $edge->target_node_id;
+            } elseif ($edge->source_node_type === 'event') {
+                $missingEventIds[] = $edge->source_node_id;
+            } elseif ($edge->source_node_type === 'decision') {
+                $missingDecisionIds[] = $edge->source_node_id;
+            }
+        }
+
+        if ($missingPairEdges !== [] || $missingTagEdges !== []) {
+            $entries = JournalEntry::query()
+                ->where('journal_id', $journal->id)
+                ->whereHas('people')
+                ->with(['people', 'tags', 'richTextNotes', 'moduleWork', 'modulePhysicalActivity', 'moduleHobbies', 'moduleTravel', 'lifeEvents'])
+                ->orderByDesc('year')
+                ->orderByDesc('month')
+                ->orderByDesc('day')
+                ->limit(1500)
+                ->get();
+
+            foreach ($missingPairEdges as $edge) {
+                $aId = $edge->source_node_id;
+                $bId = $edge->target_node_id;
+                $occs = [];
+                $sources = [];
+                $total = 0;
+                foreach ($entries as $entry) {
+                    $pIds = $entry->people->pluck('id')->all();
+                    if (!in_array($aId, $pIds, true) || !in_array($bId, $pIds, true)) {
+                        continue;
+                    }
+                    $total++;
+                    if (count($occs) < 12) {
+                        $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
+                        $plain = $entry->richTextNotes !== null
+                            ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+                            : '';
+                        $srcType = $entry->lifeEvents->isNotEmpty() ? 'life_event' : 'journal_entry';
+                        $srcLabel = $this->humanizeSourceLabel($srcType);
+                        $sources[$srcLabel] = true;
+                        $occs[] = [
+                            'date' => $dateStr,
+                            'title' => $headlineService->extractEntryHeadline($entry, $plain, $ownerSelfNames),
+                            'excerpt' => $headlineService->extractCleanExcerpt($plain, 190),
+                            'source_label' => $srcLabel,
+                            'url' => route('journal.entry.show', ['slug' => $journal->slug, 'year' => $entry->year, 'month' => $entry->month, 'day' => $entry->day]),
+                        ];
+                    }
+                }
+                $out[$edge->id] = [
+                    'total_occurrences' => max($total, (int) round($edge->weight)),
+                    'occurrences' => $occs,
+                    'provenance_sources' => $sources !== [] ? array_keys($sources) : ['Diario'],
+                ];
+            }
+
+            foreach ($missingTagEdges as $edge) {
+                $pId = $edge->source_node_id;
+                $tId = $edge->target_node_id;
+                $occs = [];
+                $sources = [];
+                $total = 0;
+                foreach ($entries as $entry) {
+                    if (!$entry->people->contains('id', $pId) || !$entry->tags->contains('id', $tId)) {
+                        continue;
+                    }
+                    $total++;
+                    if (count($occs) < 12) {
+                        $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
+                        $plain = $entry->richTextNotes !== null
+                            ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+                            : '';
+                        $srcLabel = $this->humanizeSourceLabel('journal_entry');
+                        $sources[$srcLabel] = true;
+                        $occs[] = [
+                            'date' => $dateStr,
+                            'title' => $headlineService->extractEntryHeadline($entry, $plain, $ownerSelfNames),
+                            'excerpt' => $headlineService->extractCleanExcerpt($plain, 190),
+                            'source_label' => $srcLabel,
+                            'url' => route('journal.entry.show', ['slug' => $journal->slug, 'year' => $entry->year, 'month' => $entry->month, 'day' => $entry->day]),
+                        ];
+                    }
+                }
+                $out[$edge->id] = [
+                    'total_occurrences' => max($total, (int) round($edge->weight)),
+                    'occurrences' => $occs,
+                    'provenance_sources' => $sources !== [] ? array_keys($sources) : ['Diario'],
+                ];
+            }
+        }
+
+        $eventsById = $missingEventIds !== []
+            ? LifeEvent::query()->where('journal_id', $journal->id)->whereIn('id', array_unique($missingEventIds))->with('eventSources.sourceRecord')->get()->keyBy('id')
+            : collect();
+
+        $decisionsById = $missingDecisionIds !== []
+            ? Decision::query()->where('journal_id', $journal->id)->whereIn('id', array_unique($missingDecisionIds))->get()->keyBy('id')
+            : collect();
+
+        foreach ($edges as $edge) {
+            if (isset($out[$edge->id])) {
+                continue;
+            }
+            $evId = $edge->target_node_type === 'event' ? $edge->target_node_id : ($edge->source_node_type === 'event' ? $edge->source_node_id : null);
+            if ($evId !== null && isset($eventsById[$evId])) {
+                /** @var LifeEvent $ev */
+                $ev = $eventsById[$evId];
+                $dateStr = $ev->event_date?->format('Y-m-d') ?? $ev->started_at?->format('Y-m-d');
+                $parts = $dateStr !== null ? explode('-', $dateStr) : [];
+                $firstEvSrc = $ev->eventSources->first();
+                $srcType = $firstEvSrc !== null ? $firstEvSrc->sourceRecord->source_type : ($ev->extraction_method ?: 'life_event');
+                $srcLabel = $this->humanizeSourceLabel($srcType);
+                $out[$edge->id] = [
+                    'total_occurrences' => 1,
+                    'occurrences' => [[
+                        'date' => $dateStr ?? '',
+                        'title' => $ev->name,
+                        'excerpt' => $ev->description !== null && mb_trim($ev->description) !== '' ? mb_substr(mb_trim($ev->description), 0, 220) : null,
+                        'source_label' => $srcLabel,
+                        'url' => count($parts) === 3 ? route('journal.entry.show', ['slug' => $journal->slug, 'year' => (int) $parts[0], 'month' => (int) $parts[1], 'day' => (int) $parts[2]]) : null,
+                    ]],
+                    'provenance_sources' => [$srcLabel],
+                ];
+
+                continue;
+            }
+            if ($edge->source_node_type === 'decision' && isset($decisionsById[$edge->source_node_id])) {
+                /** @var Decision $dec */
+                $dec = $decisionsById[$edge->source_node_id];
+                $out[$edge->id] = [
+                    'total_occurrences' => 1,
+                    'occurrences' => [[
+                        'date' => $dec->decided_at->format('Y-m-d'),
+                        'title' => $dec->title,
+                        'excerpt' => $dec->context !== null ? mb_substr($dec->context, 0, 200) : null,
+                        'source_label' => 'Decisione',
+                        'url' => route('journal.decisions.index', ['slug' => $journal->slug]),
+                    ]],
+                    'provenance_sources' => ['Decisione'],
+                ];
+
+                continue;
+            }
+            $fallbackLabel = $edge->sourceRecord !== null ? $this->humanizeSourceLabel($edge->sourceRecord->source_type) : ($edge->verification_status === 'verified' ? 'Confermato manualmente' : 'Diario');
+            $out[$edge->id] = [
+                'total_occurrences' => (int) round($edge->weight),
+                'occurrences' => [],
+                'provenance_sources' => [$fallbackLabel],
+            ];
+        }
+
+        return $out;
+    }
+
+    private function humanizeSourceLabel(string $sourceType): string
+    {
+        return match (mb_strtolower($sourceType)) {
+            'journal_entry', 'manual' => 'Diario',
+            'life_event' => 'Life Event',
+            'daily_life_synthesizer', 'mobile_agent' => 'Android Agent',
+            'llm_api' => 'LLM Archive Import',
+            'whatsapp', 'whatsapp_communications' => 'WhatsApp',
+            'sms', 'sms_messages' => 'SMS',
+            'call_logs', 'phone' => 'Chiamate',
+            'calendar', 'calendar_events' => 'Calendario',
+            default => ucfirst(str_replace('_', ' ', $sourceType)),
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $metadata
+     */
     private function upsertAutoEdge(
         int $journalId,
         string $sourceType,
@@ -697,6 +1010,8 @@ final class KnowledgeGraphService
         ?Carbon $validFrom = null,
         ?Carbon $validUntil = null,
         float $confidence = 0.85,
+        ?int $sourceRecordId = null,
+        ?array $metadata = null,
     ): void {
         $existing = KnowledgeGraphEdge::query()
             ->where('journal_id', $journalId)
@@ -719,6 +1034,8 @@ final class KnowledgeGraphService
                 'valid_from' => $validFrom ?? $existing->valid_from,
                 'valid_until' => $validUntil ?? $existing->valid_until,
                 'confidence' => $confidence,
+                'source_record_id' => $sourceRecordId ?? $existing->source_record_id,
+                'metadata' => $metadata ?? $existing->metadata,
             ]);
 
             return;
@@ -739,6 +1056,8 @@ final class KnowledgeGraphService
             'inference_level' => 'observed',
             'verification_status' => 'unverified',
             'confidence' => $confidence,
+            'source_record_id' => $sourceRecordId,
+            'metadata' => $metadata,
         ]);
     }
 }

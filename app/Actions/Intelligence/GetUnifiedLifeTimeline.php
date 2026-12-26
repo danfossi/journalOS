@@ -17,6 +17,7 @@ use App\Models\LifeEvent;
 use App\Models\LifeEventRelation;
 use App\Models\LifeEventSource;
 use App\Models\SourceRecord;
+use App\Services\Intelligence\TimelineHeadlineService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
@@ -123,6 +124,9 @@ final readonly class GetUnifiedLifeTimeline
             ])
             ->get();
 
+        $headlineService = new TimelineHeadlineService();
+        $ownerSelfNames = $headlineService->ownerSelfNames($this->journal);
+
         $items = [];
         $coveredEntryModules = [];
         $structuredCount = 0;
@@ -131,6 +135,10 @@ final readonly class GetUnifiedLifeTimeline
         $duplicateCandidateCount = 0;
 
         foreach ($structuredEvents as $event) {
+            if ($headlineService->isNoisyAutoEvent($event)) {
+                continue;
+            }
+
             $item = $this->formatStructuredEvent($event);
 
             if ($event->journal_entry_id !== null && is_array($event->related_modules)) {
@@ -204,7 +212,7 @@ final readonly class GetUnifiedLifeTimeline
                 ->get();
 
             foreach ($entries as $entry) {
-                foreach ($this->extractModuleItems($entry, $coveredEntryModules) as $moduleItem) {
+                foreach ($this->extractModuleItems($entry, $coveredEntryModules, $headlineService, $ownerSelfNames, $module) as $moduleItem) {
                     if (!$this->matchesFilters(
                         $moduleItem,
                         $eventType,
@@ -574,10 +582,16 @@ final readonly class GetUnifiedLifeTimeline
 
     /**
      * @param  array<string, bool>  $coveredEntryModules
+     * @param  array<int, string>  $ownerSelfNames
      * @return array<int, array<string, mixed>>
      */
-    private function extractModuleItems(JournalEntry $entry, array $coveredEntryModules): array
-    {
+    private function extractModuleItems(
+        JournalEntry $entry,
+        array $coveredEntryModules,
+        TimelineHeadlineService $headlineService,
+        array $ownerSelfNames,
+        ?string $requestedModule,
+    ): array {
         $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
         $entryUrl = route('journal.entry.show', [
             'slug' => $this->journal->slug,
@@ -586,12 +600,14 @@ final readonly class GetUnifiedLifeTimeline
             'day' => $entry->day,
         ]);
 
-        $people = $entry->people->map(static fn(JournalPerson $p): array => [
-            'id' => null,
-            'name' => $p->name,
-            'normalized' => $p->normalized_name,
-            'type' => 'person',
-        ])->values()->all();
+        $people = $entry->people
+            ->filter(static fn(JournalPerson $p): bool => !in_array($p->normalized_name, $ownerSelfNames, true))
+            ->map(static fn(JournalPerson $p): array => [
+                'id' => null,
+                'name' => $p->name,
+                'normalized' => $p->normalized_name,
+                'type' => 'person',
+            ])->values()->all();
 
         $tags = $entry->tags->map(static fn(JournalTag $t): array => [
             'name' => $t->name,
@@ -703,6 +719,82 @@ final readonly class GetUnifiedLifeTimeline
             ];
         };
 
+        $plainNote = $entry->richTextNotes !== null
+            ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+            : '';
+
+        // Default Timeline mode (no explicit module filter): emit ONE clean event-centric daily headline card
+        // instead of noisy telemetry cards ("Screen Time: 353 min", "Journal Note (date) · Mood: bad", "WhatsApp (5)").
+        // All smartphone collector items stay attached in `sources` so the Evidence drawer remains complete.
+        if ($requestedModule === null) {
+            $hasAnyContent = $plainNote !== ''
+                || $people !== []
+                || $tags !== []
+                || $attachments !== []
+                || $entry->mobileEvidenceItems->isNotEmpty()
+                || ($entry->modulePhysicalActivity?->has_done_physical_activity === 'yes')
+                || ($entry->moduleHobbies?->did_hobbies === 'yes')
+                || ($entry->moduleSocialEvents?->event_type !== null)
+                || ($entry->moduleTravel?->has_traveled_today === 'yes')
+                || ($entry->moduleWork?->worked === 'yes');
+
+            if ($hasAnyContent && !isset($coveredEntryModules[$entry->id . ':notes'])) {
+                $headline = $headlineService->extractEntryHeadline($entry, $plainNote, $ownerSelfNames);
+                $excerpt = $headlineService->extractCleanExcerpt($plainNote, 260);
+
+                $metaBits = [];
+                if ($entry->moduleMood?->mood !== null) {
+                    $metaBits[] = 'Umore: ' . $entry->moduleMood->mood;
+                }
+                if ($entry->moduleEnergy?->energy !== null) {
+                    $metaBits[] = 'Energia: ' . $entry->moduleEnergy->energy;
+                }
+                if ($entry->moduleWork?->worked === 'yes' && $entry->moduleWork->work_mode !== null) {
+                    $metaBits[] = 'Lavoro: ' . $entry->moduleWork->work_mode;
+                }
+                if ($entry->modulePhysicalActivity?->has_done_physical_activity === 'yes') {
+                    $paTypes = $entry->modulePhysicalActivity->resolvedActivityTypes();
+                    if ($paTypes !== []) {
+                        $metaBits[] = 'Attività: ' . implode(', ', $paTypes);
+                    }
+                }
+                if ($entry->moduleDigitalActivity?->screen_time_minutes !== null && (int) $entry->moduleDigitalActivity->screen_time_minutes > 0) {
+                    $metaBits[] = 'Schermo: ' . (int) $entry->moduleDigitalActivity->screen_time_minutes . ' min';
+                }
+
+                $descParts = [];
+                if ($excerpt !== null) {
+                    $descParts[] = $excerpt;
+                }
+                if ($metaBits !== []) {
+                    $descParts[] = implode(' · ', $metaBits);
+                }
+
+                $dayEventType = match (true) {
+                    $entry->moduleTravel?->has_traveled_today === 'yes' && isset($tags[0]) => 'trip',
+                    $entry->moduleSocialEvents?->event_type !== null => 'social',
+                    $entry->moduleHobbies?->did_hobbies === 'yes' => 'hobby',
+                    $entry->modulePhysicalActivity?->has_done_physical_activity === 'yes'
+                        && array_diff($entry->modulePhysicalActivity->resolvedActivityTypes(), ['walking']) !== [] => 'workout',
+                    $entry->moduleWork?->worked === 'yes' => 'work',
+                    default => 'other',
+                };
+
+                return [$makeItem(
+                    'daily_headline',
+                    $dayEventType,
+                    'notes',
+                    $headline,
+                    $descParts !== [] ? implode("\n", $descParts) : null,
+                    null,
+                    null,
+                    $attachments,
+                )];
+            }
+
+            return [];
+        }
+
         if (
             $entry->modulePhysicalActivity !== null
             && $entry->modulePhysicalActivity->has_done_physical_activity === 'yes'
@@ -813,13 +905,13 @@ final readonly class GetUnifiedLifeTimeline
             ? mb_trim(strip_tags(html_entity_decode((string) ($entry->richTextNotes->body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
             : '';
         if ($plainNote !== '' && !isset($coveredEntryModules[$entry->id . ':notes'])) {
-            $excerpt = mb_strlen($plainNote) > 260 ? mb_substr($plainNote, 0, 260) . '…' : $plainNote;
-            $moodSuffix = $entry->moduleMood?->mood !== null ? ' · Mood: ' . $entry->moduleMood->mood : '';
+            $headline = $headlineService->extractEntryHeadline($entry, $plainNote, $ownerSelfNames);
+            $excerpt = $headlineService->extractCleanExcerpt($plainNote, 260);
             $out[] = $makeItem(
                 'notes',
                 'other',
                 'notes',
-                'Journal Note (' . $dateStr . ')' . $moodSuffix,
+                $headline,
                 $excerpt,
                 null,
                 null,
@@ -827,7 +919,7 @@ final readonly class GetUnifiedLifeTimeline
             );
         }
 
-        if ($entry->moduleDigitalActivity !== null && $entry->moduleDigitalActivity->screen_time_minutes !== null) {
+        if ($requestedModule === 'digital_activity' && $entry->moduleDigitalActivity !== null && $entry->moduleDigitalActivity->screen_time_minutes !== null) {
             $da = $entry->moduleDigitalActivity;
             $out[] = $makeItem(
                 'digital_activity',
@@ -837,36 +929,6 @@ final readonly class GetUnifiedLifeTimeline
                 sprintf('Social: %dm · Video: %dm · Music: %dm · Gaming: %dm', (int) ($da->social_media_minutes ?? 0), (int) ($da->video_minutes ?? 0), (int) ($da->music_minutes ?? 0), (int) ($da->gaming_minutes ?? 0)),
                 (int) $da->screen_time_minutes,
             );
-        }
-
-        if ($entry->mobileEvidenceItems->isNotEmpty()) {
-            foreach ($entry->mobileEvidenceItems->groupBy('collector_id') as $cid => $group) {
-                if (in_array($cid, ['calendar_events', 'app_usage'], true)) {
-                    continue;
-                }
-                $first = $group->first();
-                $p = is_array($first?->payload) ? $first->payload : [];
-                $sample = $p['summary'] ?? $p['place_name'] ?? $p['contact_name'] ?? $p['filename'] ?? null;
-                $title = match ($cid) {
-                    'call_logs' => sprintf('Phone Calls (%d)', $group->count()),
-                    'sms_messages' => sprintf('SMS Messages (%d)', $group->count()),
-                    'whatsapp_communications' => sprintf('WhatsApp (%d)', $group->count()),
-                    'messaging_notifications' => sprintf('Notifications (%d)', $group->count()),
-                    'gps_location' => 'GPS Location' . (is_string($p['place_name'] ?? null) ? ': ' . $p['place_name'] : ''),
-                    'personal_media' => sprintf('Smartphone Photos (%d)', $group->count()),
-                    'financial_notifications' => sprintf('Payment Alerts (%d)', $group->count()),
-                    default => sprintf('Mobile %s (%d)', (string) $cid, $group->count()),
-                };
-                $out[] = $makeItem(
-                    'mobile_' . $cid,
-                    $cid === 'gps_location' ? 'trip' : 'social',
-                    'mobile_agent',
-                    $title,
-                    is_string($sample) ? $sample : null,
-                    null,
-                    $first?->occurred_at?->format('H:i'),
-                );
-            }
         }
 
         return $out;

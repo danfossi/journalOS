@@ -170,7 +170,12 @@ Route::middleware(['auth', 'verified', 'throttle:600,1', 'set.locale'])->group(f
             Route::post('journals/{slug}/intelligence/insights/generate', [Journals\JournalIntelligenceController::class, 'generateInsights'])->name('journal.intelligence.insights.generate');
             Route::post('journals/{slug}/intelligence/memories/sync', [Journals\JournalIntelligenceController::class, 'syncMemories'])->name('journal.intelligence.memories.sync');
 
-            // knowledge graph, decisions, finance & media
+            // knowledge graph, people intelligence, decisions, finance & media
+            Route::get('journals/{slug}/people', [Journals\JournalPeopleController::class, 'index'])->name('journal.people.index');
+            Route::get('journals/{slug}/people/{person}', [Journals\JournalPeopleController::class, 'show'])->whereNumber('person')->name('journal.people.show');
+            Route::post('journals/{slug}/people/{person}/analyze', [Journals\JournalPeopleController::class, 'analyze'])->whereNumber('person')->name('journal.people.analyze');
+            Route::put('journals/{slug}/people/{person}/profile', [Journals\JournalPeopleController::class, 'updateProfile'])->whereNumber('person')->name('journal.people.profile.update');
+
             Route::get('journals/{slug}/graph', [Journals\JournalKnowledgeGraphController::class, 'index'])->name('journal.graph.index');
             Route::post('journals/{slug}/graph/sync', [Journals\JournalKnowledgeGraphController::class, 'sync'])->name('journal.graph.sync');
             Route::post('journals/{slug}/graph/edges', [Journals\JournalKnowledgeGraphController::class, 'storeEdge'])->name('journal.graph.edges.store');
