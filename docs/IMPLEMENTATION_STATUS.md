@@ -1,9 +1,9 @@
 # JournalOS — Personal Life Intelligence System (PLIS) Implementation Status
 
 > **Last updated:** 2026-12-26  
-> **Active initiative:** Personal Predictive Intelligence Evolution (Phases 0–9)  
+> **Active initiative:** Personal Predictive Intelligence Evolution (Phases 0–9 — Complete)  
 > **Baseline commit:** `7f13a0f` (`danfossi/main`)  
-> **Latest checkpoint:** [`docs/CHECKPOINTS/phase-00-audit.md`](CHECKPOINTS/phase-00-audit.md)
+> **Latest checkpoint:** [`docs/CHECKPOINTS/phase-09-final-validation.md`](CHECKPOINTS/phase-09-final-validation.md)
 
 ---
 
@@ -17,10 +17,10 @@
 | **Phase 3** | Personal Evolution Intelligence | Complete | [`phase-03-personal-evolution.md`](CHECKPOINTS/phase-03-personal-evolution.md) | `PersonalEvolutionService`, 6-dim comparisons, tracking-gap warnings, `declared`-only beliefs, Timeline integration |
 | **Phase 4** | Predictive Intelligence | Complete | [`phase-04-predictive-intelligence.md`](CHECKPOINTS/phase-04-predictive-intelligence.md) | `intelligence_prediction_records`, `intelligence_model_evaluations`, EWMA + uncertainty bands, MAE/Brier/drift |
 | **Phase 5** | Advanced Behavioral & Decision Intelligence | Complete | [`phase-05-behavioral-decision.md`](CHECKPOINTS/phase-05-behavioral-decision.md) | `intelligence_behavioral_loops`, `intelligence_behavioral_experiments`, `analyzeQualityAndBiases()` |
-| **Phase 6** | Life Simulation & What-If Engine | Next | `phase-06-life-simulation.md` | Persisted scenarios, historical baselines, uncertainty, side-by-side comparison |
-| **Phase 7** | Self-Analysis Integration | Pending | `phase-07-self-analysis.md` | 20-section Self-Analysis report versioning, comparisons, evidence links |
-| **Phase 8** | Frontend, REST API, MCP & Android Sync | Pending | `phase-08-frontend-api-mcp.md` | Unified navigation, full API/MCP parity, localization & docs validation |
-| **Phase 9** | Final Validation & Optimization | Pending | `phase-09-final-validation.md` | Full test suite, performance & security checks, final deployment report |
+| **Phase 6** | Life Simulation & What-If Engine | Complete | [`phase-06-life-simulation.md`](CHECKPOINTS/phase-06-life-simulation.md) | `a3ef2e9` — `intelligence_scenarios`, 8 scenarios, Monte Carlo bounds, side-by-side compare |
+| **Phase 7** | Self-Analysis Integration | Complete | [`phase-07-self-analysis.md`](CHECKPOINTS/phase-07-self-analysis.md) | `1f395ce` — 20-section Self-Analysis, period selectors, version comparison diffs, `/self-analysis` |
+| **Phase 8** | Frontend, REST API, MCP & Docs Sync | Complete | [`phase-08-frontend-api-mcp.md`](CHECKPOINTS/phase-08-frontend-api-mcp.md) | `a56f739` — Daily scheduler, Overview Pulse, 67 MCP tools synced, `DocumentationConsistencyTest` |
+| **Phase 9** | Final Validation & Optimization | Complete | [`phase-09-final-validation.md`](CHECKPOINTS/phase-09-final-validation.md) | Full 5-suite regression verified, live VM smoke tests HTTP `200`, pushed to `danfossi/main` |
 
 ---
 
@@ -47,15 +47,15 @@
 
 | Documentation surface | Status |
 |---|---|
-| Offline repository documentation | Complete (baseline) — ongoing per phase |
-| In-application documentation (`/docs/modules`, `/docs/llm`, `/modules`) | Complete (baseline) — ongoing per phase |
-| LLM instructions and prompts (`LlmModuleSchema`, `docs/llm-access.md`) | Complete (baseline) — ongoing per phase |
-| REST API documentation | Pending Phase 1–8 updates |
-| MCP tools and schemas | Pending Phase 1–8 updates |
-| Android documentation | Not affected in Phase 0 |
+| Offline repository documentation | Complete (Phases 0–9 synchronized) |
+| In-application documentation (`/docs/modules`, `/docs/llm`, `/modules`) | Complete (HTTP 200 verified) |
+| LLM instructions and prompts (`LlmModuleSchema`, `docs/llm-access.md`) | Complete (all 67 MCP tools verbatim) |
+| REST API documentation | Complete (`docs/API.md`, `docs/OWNER_INTELLIGENCE.md`) |
+| MCP tools and schemas | Complete (`docs/MCP.md`: 34 Read + 33 Write) |
+| Android documentation | Verified unaffected for Phases 0–9 |
 | English localization | Complete |
-| Italian localization | Complete (baseline) — ongoing per phase |
-| French localization | Pending updates in Phase 1–2 |
+| Italian localization | Complete (`lang/it.json`: `2155` keys) |
+| French localization | Complete (`lang/fr.json`: `802` keys) |
 
 ---
 

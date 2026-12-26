@@ -411,7 +411,9 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
 
         $mirror = app(\App\Services\OwnerIntelligence\TheMirrorService::class)->generate($journal, $user, false);
         $this->assertStringContainsString('Report di Auto-Analisi', $mirror->title);
-        $this->assertStringContainsString('Quali sono i punti di forza più evidenti?', $mirror->sections[0]['question']);
+        $this->assertStringContainsString('Identità e profilo attuale', $mirror->sections[0]['question']);
+        $this->assertCount(20, $mirror->sections);
+        $this->assertStringContainsString('Punti di forza', $mirror->sections[3]['question']);
 
         app()->setLocale('it');
         $insights = app(\App\Services\Intelligence\LifeInsightsEngine::class)->generateAndPersist($journal);
