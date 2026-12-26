@@ -84,6 +84,9 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
         <a href="{{ route('journal.owner-intelligence.simulations', ['slug' => $journal->slug]) }}" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/60">
           {{ __('Simulations') }}
         </a>
+        <a href="{{ route('journal.owner-intelligence.ml', ['slug' => $journal->slug]) }}" class="rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200 dark:hover:bg-purple-900/60">
+          {{ __('ML Engine') }}
+        </a>
         <a href="{{ route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]) }}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60">
           {{ __('Self-Analysis Report') }} @if ($latestMirror) <span class="ml-1 font-mono text-[10px]">v{{ $latestMirror->version }}</span> @endif
         </a>

@@ -65,6 +65,10 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/scenarios/compare', [Llm\JournalPlisController::class, 'compareScenarios'])->name('llm.journal.scenarios.compare');
     Route::get('llm/{accessKey}/self-analysis', [Llm\JournalPlisController::class, 'selfAnalysis'])->name('llm.journal.self-analysis.index');
     Route::get('llm/{accessKey}/self-analysis/compare', [Llm\JournalPlisController::class, 'compareSelfAnalysis'])->name('llm.journal.self-analysis.compare');
+    Route::get('llm/{accessKey}/ml/status', [Llm\JournalPlisController::class, 'mlStatus'])->name('llm.journal.ml.status');
+    Route::get('llm/{accessKey}/ml/models', [Llm\JournalPlisController::class, 'mlModels'])->name('llm.journal.ml.models');
+    Route::get('llm/{accessKey}/ml/predictions', [Llm\JournalPlisController::class, 'mlPredictions'])->name('llm.journal.ml.predictions');
+    Route::get('llm/{accessKey}/ml/overlay', [Llm\JournalPlisController::class, 'mlOverlay'])->name('llm.journal.ml.overlay');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -166,6 +170,14 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
         ->name('llm.journal.scenarios.store');
     Route::post('llm/{accessKey}/self-analysis', [Llm\JournalPlisController::class, 'generateSelfAnalysis'])
         ->name('llm.journal.self-analysis.store');
+    Route::post('llm/{accessKey}/ml/train', [Llm\JournalPlisController::class, 'mlTrain'])
+        ->name('llm.journal.ml.train');
+    Route::post('llm/{accessKey}/ml/infer', [Llm\JournalPlisController::class, 'mlInfer'])
+        ->name('llm.journal.ml.infer');
+    Route::post('llm/{accessKey}/ml/feedback', [Llm\JournalPlisController::class, 'mlFeedback'])
+        ->name('llm.journal.ml.feedback');
+    Route::post('llm/{accessKey}/ml/rollback', [Llm\JournalPlisController::class, 'mlRollback'])
+        ->name('llm.journal.ml.rollback');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

@@ -17,20 +17,24 @@ JournalOS exposes three HTTP API surfaces:
   - `GET behavioral`, `POST behavioral/analyze`, `PATCH behavioral/experiments/{experiment}`
   - `GET|POST scenarios`, `GET scenarios/compare`
   - `GET self-analysis` (legacy alias `mirror`), `POST self-analysis/generate`, `GET self-analysis/compare`
+- **Unified ML Engine** (under `/api/ml/*` and `/api/journals/{id}/ml/*`):
+  - `GET status`, `models`, `models/{model}`, `training-runs`, `features`, `predictions`, `monitoring`
+  - `POST models/{modelKey}/train` (supports `async: true` → HTTP `202`), `models/{model}/rollback`, `inference` (also supports counterfactual `modified_features`), `feedback`
+  - `PATCH settings` (`ml_enabled`, `allow_sensitive_features`)
 
 ## 2. LLM Access Key REST API (`/llm/{accessKey}/...` — `routes/llm.php`)
 - **Read (`journal.llm`):**
   - `GET /llm/{key}` (live self-describing Markdown guide), `GET /llm/{key}/{year}`, `/{year}/{month}`, `/{year}/{month}/{day}`
   - `GET /llm/{key}/search`, `/timeline`, `/stats`, `/assertions`, `/events`, `/entities`, `/goals`, `/reports`, `/reports/{id}/versions/{v}`
   - `GET /llm/{key}/tracking/health-metrics`, `/nutrition`, `/social-interactions`, `/finance/transactions`
-  - **PLIS & Predictive Intelligence:** `GET /llm/{key}/graph`, `/people`, `/people/{person}`, `/impacts`, `/decisions`, `/decisions/analysis`, `/media`, `/finance`, `/memories`, `/insights`, `/mobile/raw-evidence`, `/evidence`, `/attachments`, `/attachments/{id}`, `/owner-intelligence`, `/quality`, `/patterns`, `/evolution`, `/predictions`, `/behavioral`, `/scenarios`, `/scenarios/compare`, `/self-analysis`, `/self-analysis/compare`
+  - **PLIS & Predictive Intelligence:** `GET /llm/{key}/graph`, `/people`, `/people/{person}`, `/impacts`, `/decisions`, `/decisions/analysis`, `/media`, `/finance`, `/memories`, `/insights`, `/mobile/raw-evidence`, `/evidence`, `/attachments`, `/attachments/{id}`, `/owner-intelligence`, `/quality`, `/patterns`, `/evolution`, `/predictions`, `/behavioral`, `/scenarios`, `/scenarios/compare`, `/self-analysis`, `/self-analysis/compare`, `/ml/status`, `/ml/models`, `/ml/predictions`, `/ml/overlay`
   - `POST /llm/{key}/simulate`, `POST /llm/{key}/intelligence`
 - **Write (`journal.llm:write`):**
   - `POST /llm/{key}/bulk` (up to 100 entries), `PUT|POST /llm/{key}/{year}/{month}/{day}`, `/notes`, `/modules/{module}`, `DELETE /notes`, `/modules/{module}`
   - `POST /llm/{key}/assertions`, `PUT /assertions/{id}`, `POST /events`, `/events/merge`, `/entities/merge`, `/sources/{id}/invalidate`
   - `POST /llm/{key}/tracking/health-metrics`, `/nutrition`, `/social-interactions`, `/finance/transactions`, `/digital-activity`
   - `POST /llm/{key}/goals`, `/goals/{id}/progress`, `/reports`, `/reports/{id}/regenerate`, `DELETE /reports/{id}`
-  - **PLIS & Predictive Intelligence:** `POST /llm/{key}/graph/edges`, `POST|PUT /people`, `POST /decisions`, `/decisions/{id}/review`, `/media`, `/mobile/syntheses`, `/mobile/synthesize`, `/evidence`, `/attachments`, `/quality/scan`, `/quality/issues/{id}/resolve`, `/patterns/discover`, `/patterns/{id}/status`, `/evolution/snapshot`, `/evolution/beliefs`, `/predictions/generate`, `/predictions/evaluate`, `/behavioral/analyze`, `/scenarios`, `/self-analysis`
+  - **PLIS & Predictive Intelligence:** `POST /llm/{key}/graph/edges`, `POST|PUT /people`, `POST /decisions`, `/decisions/{id}/review`, `/media`, `/mobile/syntheses`, `/mobile/synthesize`, `/evidence`, `/attachments`, `/quality/scan`, `/quality/issues/{id}/resolve`, `/patterns/discover`, `/patterns/{id}/status`, `/evolution/snapshot`, `/evolution/beliefs`, `/predictions/generate`, `/predictions/evaluate`, `/behavioral/analyze`, `/scenarios`, `/self-analysis`, `/ml/train`, `/ml/infer`, `/ml/feedback`, `/ml/rollback`
 
 ## 3. Android Mobile Agent v1 API (`/api/mobile-agent/v1/...` — `routes/mobile_agent.php`)
 See [`MOBILE_AGENT_API.md`](MOBILE_AGENT_API.md) and `docs/openapi/mobile-agent-v1.yaml`.

@@ -157,7 +157,7 @@
           'badge' => __('Life OS'),
           'items' => [
               __('12 qualitative interpretative domains (Identity, Psychological, Behavioral, Emotional, Social, Cognitive, Physical, Productivity, Goals, Evolution, Strengths, Blind Spots)'),
-              __('Personal Predictive Intelligence Suite: Knowledge Validation & Quality Scores, Autonomous Life Patterns Discovery, Personal Evolution & Beliefs, Immutable 7-Domain Forecasts, Behavioral Loops, and Persisted Life Simulations'),
+              __('Personal Predictive Intelligence Suite: Knowledge Validation & Quality Scores, Autonomous Life Patterns Discovery, Personal Evolution & Beliefs, Immutable 7-Domain Forecasts, Behavioral Loops, Persisted Life Simulations, and Unified ML Engine (CPU-only native PHP 8.4)'),
               __('Immutable 20-section Self-Analysis Reports with period selectors, version-to-version comparison diffs, clickable evidence dates, and delete support'),
           ],
       ],
@@ -187,7 +187,7 @@
           'badge' => __('Automation'),
           'items' => [
               __('Journal-scoped 64-character access key with none / read / read_write modes and full audit history'),
-              __('Self-describing live schema (GET /llm/{key}), stateless JSON-RPC 2.0 MCP endpoint, and 67 read/write tools (34 read, 33 write)'),
+              __('Self-describing live schema (GET /llm/{key}), stateless JSON-RPC 2.0 MCP endpoint, and 75 read/write tools (38 read, 37 write)'),
               __('Batch updates (POST /bulk up to 100 days), immutable raw evidence (POST /evidence), and SHA-256 deduplicated attachments (POST /attachments)'),
           ],
       ],
@@ -235,7 +235,7 @@
             <div class="text-xs text-gray-600 dark:text-gray-400">{{ __('PLIS domains') }}</div>
           </div>
           <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">
-            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">67</div>
+            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">75</div>
             <div class="text-xs text-gray-600 dark:text-gray-400">{{ __('MCP & LLM tools') }}</div>
           </div>
           <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">

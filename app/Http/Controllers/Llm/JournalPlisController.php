@@ -17,6 +17,9 @@ use App\Models\KnowledgeGraphEdge;
 use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
+use App\Models\MlFeedback;
+use App\Models\MlModel;
+use App\Models\MlPrediction;
 use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
 use App\Models\RawEvidence;
@@ -28,6 +31,9 @@ use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
+use App\Services\Ml\Domains\AnalyticsMlService;
+use App\Services\Ml\Domains\DomainMlService;
+use App\Services\Ml\MlEngine;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
 use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
@@ -965,5 +971,127 @@ final class JournalPlisController extends Controller
             'journal_id' => $journal->id,
             'comparison' => $service->compareReportVersions($reportA, $reportB),
         ]);
+    }
+
+    public function mlStatus(Request $request, MlEngine $engine, DomainMlService $domains): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'status' => $engine->status($journal),
+            'domains' => $domains->domainReadinessAndInsights($journal, $journal->user),
+        ]);
+    }
+
+    public function mlModels(Request $request, MlEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $engine->registerDefaultModels($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'models' => MlModel::query()->where('journal_id', $journal->id)->with('activeVersion')->orderBy('model_key')->get(),
+        ]);
+    }
+
+    public function mlPredictions(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'predictions' => MlPrediction::query()->where('journal_id', $journal->id)->orderByDesc('predicted_at')->limit(50)->get(),
+        ]);
+    }
+
+    public function mlOverlay(Request $request, AnalyticsMlService $overlay): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'overlay' => $overlay->analyzeOverlay($journal, $journal->user),
+        ]);
+    }
+
+    public function mlTrain(Request $request, MlEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'model_key' => ['required', 'string', 'max:80'],
+            'auto_promote' => ['nullable', 'boolean'],
+        ]);
+        $run = $engine->trainModel($journal, $journal->user, $validated['model_key'], 'llm_rest', (bool) ($validated['auto_promote'] ?? true));
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'training_run' => $run], 201);
+    }
+
+    public function mlInfer(Request $request, MlEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'model_key' => ['required', 'string', 'max:80'],
+            'input' => ['nullable', 'array'],
+            'target_date' => ['nullable', 'date_format:Y-m-d'],
+            'persist' => ['nullable', 'boolean'],
+        ]);
+        $res = $engine->infer($journal, $journal->user, $validated['model_key'], $validated['input'] ?? [], $validated['target_date'] ?? null, (bool) ($validated['persist'] ?? true));
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'result' => $res]);
+    }
+
+    public function mlFeedback(Request $request, MlEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'feedback_type' => ['required', 'string', 'in:' . implode(',', MlFeedback::FEEDBACK_TYPES)],
+            'prediction_id' => ['nullable', 'integer'],
+            'model_id' => ['nullable', 'integer'],
+            'corrected_label' => ['nullable', 'string', 'max:120'],
+            'corrected_value' => ['nullable', 'numeric'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $fb = $engine->recordFeedback(
+            $journal,
+            $journal->user,
+            $validated['feedback_type'],
+            isset($validated['prediction_id']) ? (int) $validated['prediction_id'] : null,
+            isset($validated['model_id']) ? (int) $validated['model_id'] : null,
+            $validated['corrected_label'] ?? null,
+            isset($validated['corrected_value']) ? (float) $validated['corrected_value'] : null,
+            $validated['note'] ?? null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'feedback' => $fb], 201);
+    }
+
+    public function mlRollback(Request $request, MlEngine $engine): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'model_key' => ['required', 'string', 'max:80'],
+            'version' => ['required', 'integer', 'min:1'],
+        ]);
+        $model = MlModel::query()->where('journal_id', $journal->id)->where('model_key', $validated['model_key'])->firstOrFail();
+        $active = $engine->rollbackModel($model, (int) $validated['version']);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'active_version' => $active]);
     }
 }

@@ -6,7 +6,7 @@ JournalOS is a privacy-first, evidence-based Personal Life Intelligence System b
 ## 2. Layered Architecture
 1. **Acquisition & Ingestion Layer:**
    - Web UI (23 daily modules, 22 encrypted at rest + relational `people_tags`, rich notes, attachments)
-   - LLM REST API (`/llm/{accessKey}`) & Streamable HTTP MCP (`/llm/{accessKey}/mcp`, **67 tools**: 34 Read + 33 Write)
+   - LLM REST API (`/llm/{accessKey}`) & Streamable HTTP MCP (`/llm/{accessKey}/mcp`, **75 tools**: 38 Read + 37 Write)
    - Android Mobile Agent API (`/api/mobile-agent/v1`, `MobileEvidenceProcessor`)
    - Modular Data Connectors (`ConnectorManager`: WhatsApp `.zip`/`.txt`, CSV, JSON, XML/Apple Health, PDF, Google Maps Timeline, Calendar ICS, Webhooks)
 2. **Unified Provenance & Personal Data Layer:**
@@ -29,6 +29,7 @@ JournalOS is a privacy-first, evidence-based Personal Life Intelligence System b
    - `LifeSimulationService` (Phase 6: 8 What-If scenarios, persisted `intelligence_scenarios`, deterministic Monte Carlo bootstrap, side-by-side comparison)
    - `TheMirrorService` (Phase 7: immutable **20-section Self-Analysis Reports** with version-to-version diff; legacy internal `report_type = 'the_mirror'`)
    - `RunPredictiveIntelligenceCommand` (`journalos:run-predictive-intelligence`, daily at `04:30`, zero external LLM calls)
+   - **Unified ML Engine (`app/Services/Ml/*`):** Pure PHP 8.4 CPU-only engine (`MlEngine`, `FeatureStore`, `ModelRegistry`, `MlArtifactStore` HMAC-SHA256 JSON, `EvaluationEngine`, `ContinuousLearningService`, 7 classical algorithms, domain bridges for Knowledge, Analytics, Owner/Self-Analysis, Domain Gates, and Simulations)
 5. **Memory, Reporting & Archival Layer:**
    - `AiProviderManager` + `PersonalAiMemoryService` (hybrid FTS5 + TF-IDF cosine)
    - `BuildHistoricalReportDataset` + `RenderHistoricalReportPdf` (12 archival report types, A4 PDF/JSON)

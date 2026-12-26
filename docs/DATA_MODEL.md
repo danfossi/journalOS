@@ -32,3 +32,10 @@ Every intelligence record preserves:
    - `intelligence_behavioral_experiments`: User-controlled intervention experiments (`suggested`, `adopted`, `completed`, `abandoned`, `dismissed`).
 5. **`2026_12_27_100005_create_intelligence_scenarios_table.php` (Phase 6):**
    - `intelligence_scenarios`: Persisted What-If scenarios (`scenario_uuid` unique) storing `scenario_type`, `simulation_method` (`historical_analogue`, `statistical_model`, `monte_carlo`, `scenario_analysis`), `baseline_from`/`baseline_to`, `horizon_weeks`, `variables_modified`, `assumptions`, `constraints`, `baseline_metrics`, `expected_outcomes`, `uncertainty_bounds`, `risks_and_tradeoffs`, `supporting_evidence`, and `disclaimer`.
+
+## 4. Unified Machine Learning Engine Migration (ML Phase 1)
+
+- **`2026_12_27_200001_create_ml_engine_tables.php`:**
+  - Extends `journals` with `ml_enabled` (boolean default `true`) and `ml_settings` (json nullable).
+  - Creates 7 tables: `ml_models`, `ml_model_versions`, `ml_training_runs`, `ml_feature_definitions`, `ml_feature_snapshots`, `ml_predictions`, `ml_feedback`.
+  - Model artifacts are stored outside SQLite under `storage/app/private/ml_artifacts/{journal_id}/` as HMAC-SHA256 signed JSON (never `unserialize()`).

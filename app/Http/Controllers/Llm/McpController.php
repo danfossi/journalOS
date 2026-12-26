@@ -44,6 +44,9 @@ use App\Models\LifeInsight;
 use App\Models\MediaItem;
 use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
+use App\Models\MlFeedback;
+use App\Models\MlModel;
+use App\Models\MlPrediction;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
@@ -61,6 +64,9 @@ use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\Ml\Domains\AnalyticsMlService;
+use App\Services\Ml\Domains\DomainMlService;
+use App\Services\Ml\MlEngine;
 use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -114,6 +120,10 @@ final class McpController extends Controller
         'update_behavioral_experiment',
         'create_life_scenario',
         'generate_self_analysis',
+        'train_ml_model',
+        'run_ml_inference',
+        'submit_ml_feedback',
+        'rollback_ml_model',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -152,6 +162,10 @@ final class McpController extends Controller
         'list_scenarios',
         'compare_scenarios',
         'get_self_analysis',
+        'get_ml_status',
+        'list_ml_models',
+        'get_ml_predictions',
+        'get_ml_analytics_overlay',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -184,6 +198,10 @@ final class McpController extends Controller
         'update_behavioral_experiment',
         'create_life_scenario',
         'generate_self_analysis',
+        'train_ml_model',
+        'run_ml_inference',
+        'submit_ml_feedback',
+        'rollback_ml_model',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -326,6 +344,10 @@ final class McpController extends Controller
                 'list_scenarios' => $this->callListScenarios($request, $journal),
                 'compare_scenarios' => $this->callCompareScenarios($request, $journal, $arguments),
                 'get_self_analysis' => $this->callGetSelfAnalysis($request, $journal, $arguments),
+                'get_ml_status' => $this->callGetMlStatus($request, $journal),
+                'list_ml_models' => $this->callListMlModels($request, $journal),
+                'get_ml_predictions' => $this->callGetMlPredictions($request, $journal),
+                'get_ml_analytics_overlay' => $this->callGetMlAnalyticsOverlay($request, $journal),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -358,6 +380,10 @@ final class McpController extends Controller
                 'update_behavioral_experiment' => $this->callUpdateBehavioralExperiment($request, $journal, $arguments),
                 'create_life_scenario' => $this->callCreateLifeScenario($request, $journal, $arguments),
                 'generate_self_analysis' => $this->callGenerateSelfAnalysis($request, $journal, $arguments),
+                'train_ml_model' => $this->callTrainMlModel($request, $journal, $arguments),
+                'run_ml_inference' => $this->callRunMlInference($request, $journal, $arguments),
+                'submit_ml_feedback' => $this->callSubmitMlFeedback($request, $journal, $arguments),
+                'rollback_ml_model' => $this->callRollbackMlModel($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -2076,6 +2102,30 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_ml_status',
+                'description' => 'Retrieve Unified ML Engine status, CPU-only runtime profile, active models count, and domain readiness/abstention gates.',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'list_ml_models',
+                'description' => 'List registered ML models, active versions, evaluation metrics, and baseline-gate status.',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_ml_predictions',
+                'description' => 'Retrieve recent traceable ML predictions with uncertainty intervals, feature importances, limitations, and validation status.',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_ml_analytics_overlay',
+                'description' => 'Retrieve read-only Analytics ML overlay (normalized feature importances, Isolation Forest multivariate anomalies, K-Means++ clusters).',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2777,6 +2827,68 @@ final class McpController extends Controller
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'train_ml_model',
+                'description' => 'Train a registered local ML model with strict temporal validation and baseline gating.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'model_key' => ['type' => 'string'],
+                        'auto_promote' => ['type' => 'boolean'],
+                    ],
+                    'required' => ['model_key'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'run_ml_inference',
+                'description' => 'Run inference against an active signed ML model artifact with explanations and limitations.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'model_key' => ['type' => 'string'],
+                        'input' => ['type' => 'object'],
+                        'target_date' => ['type' => 'string'],
+                        'persist' => ['type' => 'boolean'],
+                    ],
+                    'required' => ['model_key'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'submit_ml_feedback',
+                'description' => 'Record human validation feedback (confirm, reject, correct, irrelevant, data_issue) on an ML prediction or model.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'feedback_type' => ['type' => 'string', 'enum' => MlFeedback::FEEDBACK_TYPES],
+                        'prediction_id' => ['type' => 'integer'],
+                        'model_id' => ['type' => 'integer'],
+                        'corrected_label' => ['type' => 'string'],
+                        'corrected_value' => ['type' => 'number'],
+                        'note' => ['type' => 'string'],
+                    ],
+                    'required' => ['feedback_type'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'rollback_ml_model',
+                'description' => 'Roll back an ML model to a previous persisted artifact version.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'model_key' => ['type' => 'string'],
+                        'version' => ['type' => 'integer'],
+                    ],
+                    'required' => ['model_key', 'version'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
         );
 
@@ -3634,6 +3746,119 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:generate_self_analysis', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['report' => $report], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetMlStatus(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_ml_status', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'status' => app(MlEngine::class)->status($journal),
+            'domains' => app(DomainMlService::class)->domainReadinessAndInsights($journal, $journal->user),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callListMlModels(Request $request, Journal $journal): string
+    {
+        app(MlEngine::class)->registerDefaultModels($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:list_ml_models', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'models' => MlModel::query()->where('journal_id', $journal->id)->with('activeVersion')->orderBy('model_key')->get(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetMlPredictions(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_ml_predictions', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'predictions' => MlPrediction::query()->where('journal_id', $journal->id)->orderByDesc('predicted_at')->limit(50)->get(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetMlAnalyticsOverlay(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_ml_analytics_overlay', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'overlay' => app(AnalyticsMlService::class)->analyzeOverlay($journal, $journal->user),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callTrainMlModel(Request $request, Journal $journal, array $arguments): string
+    {
+        $modelKey = is_string($arguments['model_key'] ?? null) ? mb_trim($arguments['model_key']) : '';
+        if ($modelKey === '') {
+            throw ValidationException::withMessages(['model_key' => 'model_key is required.']);
+        }
+        $run = app(MlEngine::class)->trainModel($journal, $journal->user, $modelKey, 'mcp', (bool) ($arguments['auto_promote'] ?? true));
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:train_ml_model', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['training_run' => $run], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRunMlInference(Request $request, Journal $journal, array $arguments): string
+    {
+        $modelKey = is_string($arguments['model_key'] ?? null) ? mb_trim($arguments['model_key']) : '';
+        if ($modelKey === '') {
+            throw ValidationException::withMessages(['model_key' => 'model_key is required.']);
+        }
+        $res = app(MlEngine::class)->infer(
+            $journal,
+            $journal->user,
+            $modelKey,
+            is_array($arguments['input'] ?? null) ? $arguments['input'] : [],
+            is_string($arguments['target_date'] ?? null) ? $arguments['target_date'] : null,
+            (bool) ($arguments['persist'] ?? true),
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:run_ml_inference', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['result' => $res], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callSubmitMlFeedback(Request $request, Journal $journal, array $arguments): string
+    {
+        $type = is_string($arguments['feedback_type'] ?? null) ? $arguments['feedback_type'] : '';
+        if (!in_array($type, MlFeedback::FEEDBACK_TYPES, true)) {
+            throw ValidationException::withMessages(['feedback_type' => 'Invalid feedback_type.']);
+        }
+        $fb = app(MlEngine::class)->recordFeedback(
+            $journal,
+            $journal->user,
+            $type,
+            isset($arguments['prediction_id']) ? (int) $arguments['prediction_id'] : null,
+            isset($arguments['model_id']) ? (int) $arguments['model_id'] : null,
+            is_string($arguments['corrected_label'] ?? null) ? $arguments['corrected_label'] : null,
+            isset($arguments['corrected_value']) ? (float) $arguments['corrected_value'] : null,
+            is_string($arguments['note'] ?? null) ? $arguments['note'] : null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:submit_ml_feedback', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['feedback' => $fb], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRollbackMlModel(Request $request, Journal $journal, array $arguments): string
+    {
+        $modelKey = is_string($arguments['model_key'] ?? null) ? mb_trim($arguments['model_key']) : '';
+        $version = (int) ($arguments['version'] ?? 0);
+        $model = MlModel::query()->where('journal_id', $journal->id)->where('model_key', $modelKey)->firstOrFail();
+        $active = app(MlEngine::class)->rollbackModel($model, $version);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:rollback_ml_model', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['active_version' => $active], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

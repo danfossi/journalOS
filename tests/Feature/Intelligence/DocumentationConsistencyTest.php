@@ -69,7 +69,7 @@ final class DocumentationConsistencyTest extends TestCase
 
         /** @var array<int, array{name: string}> $tools */
         $tools = $response->json('result.tools');
-        $this->assertGreaterThanOrEqual(67, count($tools));
+        $this->assertGreaterThanOrEqual(75, count($tools));
 
         $liveMarkdown = LlmModuleSchema::toMarkdown($journal, 'http://localhost');
         $mcpDoc = (string) File::get(base_path('docs/MCP.md'));

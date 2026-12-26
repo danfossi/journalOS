@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\Journals;
+use App\Http\Controllers\Api\MlApiController;
 use App\Http\Controllers\Api\OwnerIntelligenceApiController;
 use App\Http\Controllers\Api\Journals\JournalEntryController;
 use App\Http\Controllers\Api\Journals\Modules\DayType\DayTypeController;
@@ -95,6 +96,22 @@ Route::name('api.')->group(function (): void {
             Route::post('feedback', [OwnerIntelligenceApiController::class, 'feedback'])->name('feedback');
             Route::patch('items/{item}', [OwnerIntelligenceApiController::class, 'updateItem'])->whereNumber('item')->name('items.update');
             Route::delete('items/{item}', [OwnerIntelligenceApiController::class, 'destroyItem'])->whereNumber('item')->name('items.destroy');
+        });
+
+        // Unified ML Engine (global primary or ?journal_id=X)
+        Route::prefix('ml')->name('ml.')->group(function (): void {
+            Route::get('status', [MlApiController::class, 'status'])->name('status');
+            Route::get('models', [MlApiController::class, 'models'])->name('models');
+            Route::get('models/{model}', [MlApiController::class, 'modelShow'])->whereNumber('model')->name('models.show');
+            Route::post('models/{modelKey}/train', [MlApiController::class, 'train'])->name('models.train');
+            Route::post('models/{model}/rollback', [MlApiController::class, 'rollback'])->whereNumber('model')->name('models.rollback');
+            Route::get('training-runs', [MlApiController::class, 'trainingRuns'])->name('training-runs');
+            Route::get('features', [MlApiController::class, 'features'])->name('features');
+            Route::get('predictions', [MlApiController::class, 'predictions'])->name('predictions');
+            Route::post('inference', [MlApiController::class, 'infer'])->name('inference');
+            Route::post('feedback', [MlApiController::class, 'feedback'])->name('feedback');
+            Route::get('monitoring', [MlApiController::class, 'monitoring'])->name('monitoring');
+            Route::patch('settings', [MlApiController::class, 'updateSettings'])->name('settings');
         });
 
         // journals
@@ -201,6 +218,22 @@ Route::name('api.')->group(function (): void {
             // settings
             Route::put('journals/{id}', [Journals\JournalController::class, 'update'])->name('journal.update');
             Route::delete('journals/{id}', [Journals\JournalController::class, 'destroy'])->name('journal.destroy');
+
+            // Unified ML Engine scoped to specific journal
+            Route::prefix('journals/{id}/ml')->name('journal.ml.')->group(function (): void {
+                Route::get('status', [MlApiController::class, 'status'])->name('status');
+                Route::get('models', [MlApiController::class, 'models'])->name('models');
+                Route::get('models/{model}', [MlApiController::class, 'modelShow'])->whereNumber('model')->name('models.show');
+                Route::post('models/{modelKey}/train', [MlApiController::class, 'train'])->name('models.train');
+                Route::post('models/{model}/rollback', [MlApiController::class, 'rollback'])->whereNumber('model')->name('models.rollback');
+                Route::get('training-runs', [MlApiController::class, 'trainingRuns'])->name('training-runs');
+                Route::get('features', [MlApiController::class, 'features'])->name('features');
+                Route::get('predictions', [MlApiController::class, 'predictions'])->name('predictions');
+                Route::post('inference', [MlApiController::class, 'infer'])->name('inference');
+                Route::post('feedback', [MlApiController::class, 'feedback'])->name('feedback');
+                Route::get('monitoring', [MlApiController::class, 'monitoring'])->name('monitoring');
+                Route::patch('settings', [MlApiController::class, 'updateSettings'])->name('settings');
+            });
 
             // Owner Intelligence scoped to specific journal
             Route::prefix('journals/{id}/owner-intelligence')->name('journal.owner-intelligence.')->group(function (): void {

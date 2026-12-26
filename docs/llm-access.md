@@ -83,6 +83,14 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `create_life_scenario` | Write | `scenario_type` | `simulation_method`, `title`, `parameters` | Runs and persists a What-If simulation (8 types, deterministic Monte Carlo bootstrap when sample >= 14) |
 | `get_self_analysis` | Read | *(none)* | `version`, `compare_version` | Reads immutable 20-section Self-Analysis Reports with optional version-to-version diff |
 | `generate_self_analysis` | Write | *(none)* | `period_type`, `period_from`, `period_to`, `use_ai` | Generates a new immutable 20-section Self-Analysis Report consuming Phases 1–6 outputs |
+| `get_ml_status` | Read | *(none)* | *(none)* | Unified ML Engine status, CPU-only runtime profile, and domain readiness/abstention gates |
+| `list_ml_models` | Read | *(none)* | *(none)* | Lists registered ML models, active versions, metrics, and baseline-gate status |
+| `get_ml_predictions` | Read | *(none)* | *(none)* | Recent traceable ML predictions with intervals, explanations, and validation status |
+| `get_ml_analytics_overlay` | Read | *(none)* | *(none)* | Normalized feature importances, Isolation Forest anomalies, and K-Means++ clusters |
+| `train_ml_model` | Write | `model_key` | `auto_promote` | Trains a local ML model using strict temporal validation and baseline gating |
+| `run_ml_inference` | Write | `model_key` | `input`, `target_date`, `persist` | Runs inference against an active HMAC-signed JSON artifact with explanations |
+| `submit_ml_feedback` | Write | `feedback_type` | `prediction_id`, `model_id`, `corrected_label`, `corrected_value`, `note` | Records human validation feedback on ML predictions or models |
+| `rollback_ml_model` | Write | `model_key`, `version` | *(none)* | Rolls back an ML model to a previous persisted artifact version |
 | `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
 | `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
 | `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |

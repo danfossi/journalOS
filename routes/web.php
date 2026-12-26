@@ -193,6 +193,12 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::get('journals/{slug}/owner-intelligence/simulations', [Journals\JournalOwnerIntelligenceController::class, 'simulations'])->name('journal.owner-intelligence.simulations');
             Route::post('journals/{slug}/owner-intelligence/simulations/run', [Journals\JournalOwnerIntelligenceController::class, 'runSimulation'])->name('journal.owner-intelligence.simulations.run');
             Route::delete('journals/{slug}/owner-intelligence/simulations/{scenario}', [Journals\JournalOwnerIntelligenceController::class, 'destroySimulation'])->whereNumber('scenario')->name('journal.owner-intelligence.simulations.destroy');
+            Route::get('journals/{slug}/owner-intelligence/ml', [Journals\JournalMlController::class, 'index'])->name('journal.owner-intelligence.ml');
+            Route::post('journals/{slug}/owner-intelligence/ml/settings', [Journals\JournalMlController::class, 'updateSettings'])->name('journal.owner-intelligence.ml.settings');
+            Route::post('journals/{slug}/owner-intelligence/ml/models/{modelKey}/train', [Journals\JournalMlController::class, 'train'])->name('journal.owner-intelligence.ml.train');
+            Route::post('journals/{slug}/owner-intelligence/ml/models/{model}/rollback', [Journals\JournalMlController::class, 'rollback'])->whereNumber('model')->name('journal.owner-intelligence.ml.rollback');
+            Route::post('journals/{slug}/owner-intelligence/ml/feedback', [Journals\JournalMlController::class, 'feedback'])->name('journal.owner-intelligence.ml.feedback');
+            Route::post('journals/{slug}/owner-intelligence/ml/maintenance', [Journals\JournalMlController::class, 'maintenance'])->name('journal.owner-intelligence.ml.maintenance');
             Route::post('journals/{slug}/owner-intelligence/analyze', [Journals\JournalOwnerIntelligenceController::class, 'analyze'])->name('journal.owner-intelligence.analyze');
             Route::post('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.mirror.generate');
             Route::delete('journals/{slug}/owner-intelligence/mirror/{report}', [Journals\JournalOwnerIntelligenceController::class, 'destroyMirror'])->whereNumber('report')->name('journal.owner-intelligence.mirror.destroy');
