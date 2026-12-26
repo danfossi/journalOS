@@ -52,6 +52,8 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::post('llm/{accessKey}/simulate', [Llm\JournalPlisController::class, 'simulate'])->name('llm.journal.simulate');
     Route::get('llm/{accessKey}/mobile/raw-evidence', [Llm\JournalPlisController::class, 'rawMobileEvidence'])->name('llm.journal.mobile.raw-evidence');
     Route::get('llm/{accessKey}/evidence', [Llm\JournalPlisController::class, 'indexRawEvidence'])->name('llm.journal.evidence.index');
+    Route::get('llm/{accessKey}/attachments', [Llm\JournalAttachmentLlmController::class, 'index'])->name('llm.journal.attachments.index');
+    Route::get('llm/{accessKey}/attachments/{attachment}', [Llm\JournalAttachmentLlmController::class, 'show'])->whereNumber('attachment')->name('llm.journal.attachments.show');
     Route::get('llm/{accessKey}/owner-intelligence', [Llm\JournalPlisController::class, 'ownerIntelligence'])->name('llm.journal.owner-intelligence');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
@@ -128,6 +130,8 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
         ->name('llm.journal.mobile.synthesize');
     Route::post('llm/{accessKey}/evidence', [Llm\JournalPlisController::class, 'storeRawEvidence'])
         ->name('llm.journal.evidence.store');
+    Route::post('llm/{accessKey}/attachments', [Llm\JournalAttachmentLlmController::class, 'store'])
+        ->name('llm.journal.attachments.store');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

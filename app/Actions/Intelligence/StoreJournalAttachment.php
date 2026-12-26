@@ -73,7 +73,7 @@ final readonly class StoreJournalAttachment
             'storage_path' => $relativePath,
             'original_filename' => TextSanitizer::plainText($originalName),
             'mime_type' => $mime,
-            'size_bytes' => mb_strlen($rawBytes),
+            'size_bytes' => mb_strlen($rawBytes, '8bit'),
             'sha256' => hash('sha256', $rawBytes),
             'caption' => $this->caption !== null ? TextSanitizer::nullablePlainText($this->caption) : null,
             'taken_at' => $this->takenAt,

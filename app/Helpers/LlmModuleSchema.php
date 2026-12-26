@@ -1045,9 +1045,9 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`, `get_owner_intelligence`, `get_raw_evidence`, `get_media`, `get_decisions`, `get_knowledge_graph`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`, `get_owner_intelligence`, `get_raw_evidence`, `list_attachments`, `get_media`, `get_decisions`, `get_knowledge_graph`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `record_raw_evidence`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `record_decision`, `record_media`, `upsert_person_dossier`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `record_raw_evidence`, `upload_attachment`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `record_decision`, `record_media`, `upsert_person_dossier`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }
@@ -1146,6 +1146,12 @@ final class LlmModuleSchema
         $lines[] = '  "valid_from": "2023-01-01"';
         $lines[] = '}';
         $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 7. Binary Attachments — Photos, Audio, Screenshots, PDFs (`POST /attachments` & `GET /attachments`)';
+        $lines[] = '- Upload original binary files (max 25 MiB) linked to a journal day (`date`) and/or `life_event_id`. Deduplicated idempotently by `sha256` (re-uploading returns HTTP `200` with `deduplicated: 1` and backfills missing caption/links).';
+        $lines[] = '- **Multipart upload:** `curl -X POST "' . $baseLlmUrl . '/attachments" -F "file=@photo.jpg" -F "date=2026-12-19" -F "caption=Cena al Tablo" -F "source_reference=whatsapp:marco:photo.jpg"`';
+        $lines[] = '- **JSON base64 upload (or MCP `upload_attachment`):** `{ "filename": "note.m4a", "content_base64": "...", "date": "2026-12-19", "caption": "Vocale su progetto" }`';
+        $lines[] = '- **List & deduplicate:** `GET ' . $baseLlmUrl . '/attachments?date=YYYY-MM-DD&sha256=...&mime_type=image/&q=...` (returns `download_url` pointing to `GET ' . $baseLlmUrl . '/attachments/{id}`).';
 
         $lines[] = '';
         $lines[] = '## People Intelligence & Psychological Profiling Instructions';

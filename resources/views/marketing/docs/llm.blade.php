@@ -159,7 +159,9 @@
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/owner-intelligence?domain=... (12 domains, Personal DNA, Self-Analysis Report)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/media?type=...|media_type=... (unfiltered <code>by_type</code>, supports <code>movie</code> &amp; <code>tech</code>)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evidence?date=YYYY-MM-DD&amp;source_type=...&amp;q=...</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/attachments?date=YYYY-MM-DD&amp;sha256=...&amp;mime_type=... &amp; GET /attachments/{id}</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/evidence (immutable raw evidence, single or items[])</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/attachments (multipart <code>file</code> or JSON <code>content_base64</code>, max 25 MiB, SHA-256 dedup)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/events (structured events with provenance &amp; people[])</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/decisions &amp; POST /media &amp; POST /graph/edges</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST|PUT {{ $llmBaseUrl }}/{accessKey}/people (upsert biographical &amp; psychological dossier)</div>

@@ -57,6 +57,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use stdClass;
+use Throwable;
 
 final class McpController extends Controller
 {
@@ -90,6 +91,7 @@ final class McpController extends Controller
         'record_decision',
         'record_media',
         'record_raw_evidence',
+        'upload_attachment',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -120,6 +122,7 @@ final class McpController extends Controller
         'get_people_intelligence',
         'get_owner_intelligence',
         'get_raw_evidence',
+        'list_attachments',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -140,6 +143,7 @@ final class McpController extends Controller
         'record_decision',
         'record_media',
         'record_raw_evidence',
+        'upload_attachment',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -274,6 +278,7 @@ final class McpController extends Controller
                 'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
                 'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
+                'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -294,6 +299,7 @@ final class McpController extends Controller
                 'record_decision' => $this->callRecordDecision($request, $journal, $arguments),
                 'record_media' => $this->callRecordMedia($request, $journal, $arguments),
                 'record_raw_evidence' => $this->callRecordRawEvidence($request, $journal, $arguments),
+                'upload_attachment' => $this->callUploadAttachment($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -1779,6 +1785,26 @@ final class McpController extends Controller
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
             [
+                'name' => 'list_attachments',
+                'description' => 'List uploaded binary attachments (photos, audio recordings, screenshots, PDFs) with SHA-256 checksums, captions, EXIF dates, and download URLs.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'sha256' => ['type' => 'string', 'minLength' => 64, 'maxLength' => 64],
+                        'mime_type' => ['type' => 'string'],
+                        'life_event_id' => ['type' => 'integer'],
+                        'q' => ['type' => 'string'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200],
+                        'page' => ['type' => 'integer', 'minimum' => 1],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
                 'name' => 'get_finance_summary',
                 'description' => 'Retrieve Personal Finance summary (net worth, cash flow, recurring subscriptions, budget adherence) when finance external AI consent is enabled.',
                 'inputSchema' => [
@@ -2382,6 +2408,27 @@ final class McpController extends Controller
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
             [
+                'name' => 'upload_attachment',
+                'description' => 'Upload a binary attachment (photo, audio, screenshot, PDF) as base64, linked to a journal day and/or LifeEvent. Idempotent by SHA-256 (max 25 MiB).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'filename' => ['type' => 'string', 'maxLength' => 255],
+                        'content_base64' => ['type' => 'string'],
+                        'mime_type' => ['type' => 'string'],
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'life_event_id' => ['type' => 'integer'],
+                        'caption' => ['type' => 'string', 'maxLength' => 1000],
+                        'taken_at' => ['type' => 'string'],
+                        'source_reference' => ['type' => 'string', 'maxLength' => 255],
+                        'metadata' => ['type' => 'object'],
+                    ],
+                    'required' => ['filename', 'content_base64'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
                 'name' => 'submit_day_synthesis',
                 'description' => 'Submit a rationalized daily synthesis (1st-person narrative notes, deduced modules, fused life events, decisions, media, assertions) from raw smartphone evidence. Routes either to the user Review Inbox or auto-applies non-destructively based on journal mobile_synthesis_mode.',
                 'inputSchema' => [
@@ -2708,6 +2755,157 @@ final class McpController extends Controller
                 'source_identifier' => $record->source_identifier,
                 'sha256' => $record->sha256,
             ],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callListAttachments(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:list_attachments', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = \App\Models\JournalAttachment::query()
+            ->where('journal_id', $journal->id)
+            ->with('entry:id,year,month,day')
+            ->orderByDesc('taken_at')
+            ->orderByDesc('id');
+
+        if (is_string($arguments['sha256'] ?? null) && $arguments['sha256'] !== '') {
+            $query->where('sha256', mb_strtolower(mb_trim($arguments['sha256'])));
+        }
+        if (is_string($arguments['mime_type'] ?? null) && $arguments['mime_type'] !== '') {
+            $mimePrefix = mb_strtolower(mb_trim($arguments['mime_type']));
+            $query->whereRaw('LOWER(mime_type) LIKE ?', [$mimePrefix . '%']);
+        }
+        if (isset($arguments['life_event_id'])) {
+            $query->where('life_event_id', (int) $arguments['life_event_id']);
+        }
+        if (is_string($arguments['q'] ?? null) && mb_trim($arguments['q']) !== '') {
+            $term = '%' . mb_trim($arguments['q']) . '%';
+            $query->where(static function ($sub) use ($term): void {
+                $sub->where('original_filename', 'like', $term)
+                    ->orWhere('caption', 'like', $term)
+                    ->orWhere('source_reference', 'like', $term);
+            });
+        }
+        if (is_string($arguments['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['date']) === 1) {
+            $d = $arguments['date'];
+            [$yy, $mm, $dd] = array_map('intval', explode('-', $d));
+            $query->where(static function ($sub) use ($d, $yy, $mm, $dd): void {
+                $sub->whereDate('taken_at', $d)
+                    ->orWhereHas('entry', static function ($eq) use ($yy, $mm, $dd): void {
+                        $eq->where('year', $yy)->where('month', $mm)->where('day', $dd);
+                    });
+            });
+        } else {
+            if (is_string($arguments['from'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['from']) === 1) {
+                $fromStr = $arguments['from'];
+                $fromInt = (int) str_replace('-', '', $fromStr);
+                $query->where(static function ($sub) use ($fromStr, $fromInt): void {
+                    $sub->whereDate('taken_at', '>=', $fromStr)
+                        ->orWhereHas('entry', static function ($eq) use ($fromInt): void {
+                            $eq->whereRaw('(year * 10000 + month * 100 + day) >= ?', [$fromInt]);
+                        });
+                });
+            }
+            if (is_string($arguments['to'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['to']) === 1) {
+                $toStr = $arguments['to'];
+                $toInt = (int) str_replace('-', '', $toStr);
+                $query->where(static function ($sub) use ($toStr, $toInt): void {
+                    $sub->whereDate('taken_at', '<=', $toStr)
+                        ->orWhereHas('entry', static function ($eq) use ($toInt): void {
+                            $eq->whereRaw('(year * 10000 + month * 100 + day) <= ?', [$toInt]);
+                        });
+                });
+            }
+        }
+
+        $limit = max(1, min(200, (int) ($arguments['limit'] ?? 50)));
+        $page = max(1, (int) ($arguments['page'] ?? 1));
+        $total = (clone $query)->count();
+        $rows = $query->forPage($page, $limit)->get();
+        $accessKey = (string) ($journal->llm_access_key ?? '');
+
+        return (string) json_encode([
+            'total' => $total,
+            'page' => $page,
+            'limit' => $limit,
+            'has_more' => ($page * $limit) < $total,
+            'data' => $rows->map(static fn(\App\Models\JournalAttachment $att): array => JournalAttachmentLlmController::serialize($att, $accessKey))->values()->all(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callUploadAttachment(Request $request, Journal $journal, array $arguments): string
+    {
+        $filename = is_string($arguments['filename'] ?? null) ? mb_trim($arguments['filename']) : '';
+        $b64 = is_string($arguments['content_base64'] ?? null) ? $arguments['content_base64'] : '';
+        if ($filename === '' || $b64 === '') {
+            throw ValidationException::withMessages([
+                'attachment' => 'filename and content_base64 are required.',
+            ]);
+        }
+
+        $rawBytes = base64_decode($b64, true);
+        if ($rawBytes === false || $rawBytes === '') {
+            throw ValidationException::withMessages([
+                'content_base64' => 'Invalid or empty base64 payload.',
+            ]);
+        }
+        if (mb_strlen($rawBytes, '8bit') > JournalAttachmentLlmController::MAX_BYTES) {
+            throw ValidationException::withMessages([
+                'content_base64' => 'Attachment exceeds 25 MiB limit.',
+            ]);
+        }
+
+        $dateStr = is_string($arguments['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $arguments['date']) === 1
+            ? $arguments['date']
+            : null;
+
+        $takenAt = null;
+        if (is_string($arguments['taken_at'] ?? null) && $arguments['taken_at'] !== '') {
+            try {
+                $takenAt = \Carbon\Carbon::parse($arguments['taken_at']);
+            } catch (Throwable) {
+                throw ValidationException::withMessages(['taken_at' => 'Invalid taken_at timestamp.']);
+            }
+        }
+
+        $targetDateStr = $dateStr ?? $takenAt?->toDateString();
+        if (!$journal->can_edit_past && $targetDateStr !== null && Date::parse($targetDateStr)->lt(Date::today()->subDays(7))) {
+            throw new AuthorizationException('This journal does not allow editing entries older than 7 days.');
+        }
+
+        $mimeType = is_string($arguments['mime_type'] ?? null) && mb_trim($arguments['mime_type']) !== ''
+            ? mb_trim($arguments['mime_type'])
+            : JournalAttachmentLlmController::detectMimeType($rawBytes);
+
+        $result = JournalAttachmentLlmController::storeIdempotent(
+            journal: $journal,
+            rawBytes: $rawBytes,
+            filename: $filename,
+            mimeType: $mimeType,
+            date: $dateStr,
+            lifeEventId: isset($arguments['life_event_id']) ? (int) $arguments['life_event_id'] : null,
+            caption: is_string($arguments['caption'] ?? null) ? $arguments['caption'] : null,
+            takenAt: $takenAt,
+            sourceReference: is_string($arguments['source_reference'] ?? null) ? $arguments['source_reference'] : null,
+            metadata: is_array($arguments['metadata'] ?? null) ? $arguments['metadata'] : null,
+        );
+
+        $att = $result['attachment']->loadMissing('entry:id,year,month,day');
+        $y = $att->entry?->year;
+        $m = $att->entry?->month;
+        $d = $att->entry?->day;
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:upload_attachment', $y, $m, $d, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode([
+            'created' => $result['created'],
+            'deduplicated' => !$result['created'],
+            'data' => JournalAttachmentLlmController::serialize($att, (string) ($journal->llm_access_key ?? '')),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 

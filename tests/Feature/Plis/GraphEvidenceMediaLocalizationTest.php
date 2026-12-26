@@ -723,4 +723,94 @@ final class GraphEvidenceMediaLocalizationTest extends TestCase
         $this->assertCount(1, $snap['edges']);
         $this->assertSame('participated_in', $snap['edges'][0]['relation_type']);
     }
+
+    #[Test]
+    public function llm_and_mcp_attachments_support_multipart_base64_dedup_listing_and_download(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'llm_access_mode' => LlmAccessMode::READ_WRITE,
+            'llm_access_key' => 'att-test-key-' . $user->id,
+            'can_edit_past' => true,
+        ]);
+
+        $rawContent = 'FAKE_PNG_BINARY_CONTENT_FOR_TEST_12345';
+        $sha = hash('sha256', $rawContent);
+        $uploadedFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('dinner.png', $rawContent);
+
+        // 1. Multipart upload -> 201 created
+        $r1 = $this->post("/llm/{$journal->llm_access_key}/attachments", [
+            'file' => $uploadedFile,
+            'date' => '2024-06-15',
+            'source_reference' => 'whatsapp:marco:dinner.png',
+        ])->assertCreated()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('deduplicated', 0)
+            ->assertJsonPath('data.sha256', $sha)
+            ->assertJsonPath('data.date', '2024-06-15')
+            ->assertJsonPath('data.size_bytes', mb_strlen($rawContent, '8bit'));
+
+        $attId = (int) $r1->json('data.id');
+
+        // 2. Duplicate upload via JSON base64 -> 200 deduplicated + backfills caption
+        $this->postJson("/llm/{$journal->llm_access_key}/attachments", [
+            'filename' => 'dinner_copy.png',
+            'content_base64' => base64_encode($rawContent),
+            'date' => '2024-06-15',
+            'caption' => 'Cena al Tablo',
+        ])->assertOk()
+            ->assertJsonPath('created', 0)
+            ->assertJsonPath('deduplicated', 1)
+            ->assertJsonPath('data.id', $attId)
+            ->assertJsonPath('data.caption', 'Cena al Tablo');
+
+        // 3. List with sha256 and date filters
+        $this->getJson("/llm/{$journal->llm_access_key}/attachments?sha256={$sha}&date=2024-06-15")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $attId);
+
+        // 4. Download streams exact bytes
+        $dl = $this->get("/llm/{$journal->llm_access_key}/attachments/{$attId}")->assertOk();
+        $this->assertSame($rawContent, $dl->streamedContent());
+
+        // 5. MCP upload_attachment (new file) & list_attachments
+        $audioBytes = 'FAKE_AUDIO_BYTES_999';
+        $this->postJson("/llm/{$journal->llm_access_key}/mcp", [
+            'jsonrpc' => '2.0',
+            'id' => 10,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'upload_attachment',
+                'arguments' => [
+                    'filename' => 'voice.m4a',
+                    'content_base64' => base64_encode($audioBytes),
+                    'date' => '2024-06-16',
+                    'caption' => 'Nota vocale',
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        $mcpList = $this->postJson("/llm/{$journal->llm_access_key}/mcp", [
+            'jsonrpc' => '2.0',
+            'id' => 11,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'list_attachments',
+                'arguments' => ['from' => '2024-06-01', 'to' => '2024-06-30'],
+            ],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        $this->assertStringContainsString('voice.m4a', (string) $mcpList->json('result.content.0.text'));
+        $this->assertStringContainsString('dinner.png', (string) $mcpList->json('result.content.0.text'));
+
+        // 6. Live guide documents POST /attachments and upload_attachment
+        $guide = $this->get("/llm/{$journal->llm_access_key}")->assertOk()->getContent();
+        $this->assertStringContainsString('POST /attachments', (string) $guide);
+        $this->assertStringContainsString('upload_attachment', (string) $guide);
+        $this->assertStringContainsString('list_attachments', (string) $guide);
+    }
 }
