@@ -9,6 +9,7 @@ use App\Jobs\RecalculateOwnerIntelligenceJob;
 use App\Models\IntelligenceBehavioralExperiment;
 use App\Models\IntelligenceModelEvaluation;
 use App\Models\IntelligencePredictionRecord;
+use App\Models\IntelligenceScenario;
 use App\Models\Journal;
 use App\Models\KnowledgeValidationIssue;
 use App\Models\OwnerIntelligenceAnomaly;
@@ -22,6 +23,7 @@ use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\KnowledgeValidationService;
+use App\Services\Intelligence\LifeSimulationService;
 use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
@@ -452,6 +454,57 @@ final class OwnerIntelligenceApiController extends Controller
                 $validated['attribute_key'] ?? null,
             ),
         ], 201);
+    }
+
+    public function scenarios(Request $request): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'scenarios' => IntelligenceScenario::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get(),
+        ]);
+    }
+
+    public function runScenario(Request $request, LifeSimulationService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $validated = $request->validate([
+            'scenario_type' => ['required', 'string', 'in:' . implode(',', LifeSimulationService::SCENARIO_TYPES)],
+            'simulation_method' => ['nullable', 'string', 'in:' . implode(',', IntelligenceScenario::METHODS)],
+            'title' => ['nullable', 'string', 'max:255'],
+            'parameters' => ['nullable', 'array'],
+        ]);
+
+        $scenario = $service->runAndPersist(
+            journal: $journal,
+            owner: $request->user(),
+            scenarioType: $validated['scenario_type'],
+            params: $validated['parameters'] ?? [],
+            title: $validated['title'] ?? null,
+            method: $validated['simulation_method'] ?? 'statistical_model',
+        );
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'scenario' => $scenario,
+        ], 201);
+    }
+
+    public function compareScenarios(Request $request, LifeSimulationService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $rawIds = $request->query('ids', []);
+        $ids = is_string($rawIds) ? explode(',', $rawIds) : (is_array($rawIds) ? $rawIds : []);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $service->compareScenarios($journal, $ids),
+        ]);
     }
 
     public function mirror(Request $request, TheMirrorService $mirrorService): JsonResponse

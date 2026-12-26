@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\IntelligenceBehavioralExperiment;
 use App\Models\IntelligenceModelEvaluation;
 use App\Models\IntelligencePredictionRecord;
+use App\Models\IntelligenceScenario;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\KnowledgeValidationIssue;
@@ -18,6 +19,7 @@ use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\KnowledgeValidationService;
+use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\TimelineHeadlineService;
 use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
@@ -655,5 +657,95 @@ final class JournalOwnerIntelligenceController extends Controller
         );
 
         return back()->with('status', __('Experiment updated (:status).', ['status' => $validated['status']]));
+    }
+
+    public function simulations(Request $request, LifeSimulationService $service): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $scenarios = IntelligenceScenario::query()
+            ->where('journal_id', $journal->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        $rawCompare = $request->query('compare', []);
+        $selectedCompareIds = is_array($rawCompare)
+            ? array_values(array_filter(array_map('intval', $rawCompare), static fn(int $id): bool => $id > 0))
+            : [];
+
+        $comparison = count($selectedCompareIds) >= 2
+            ? $service->compareScenarios($journal, $selectedCompareIds)
+            : null;
+
+        return view('app.journal.owner-intelligence.simulations', [
+            'journal' => $journal,
+            'scenarios' => $scenarios,
+            'comparison' => $comparison,
+            'selectedCompareIds' => $selectedCompareIds,
+        ]);
+    }
+
+    public function runSimulation(Request $request, LifeSimulationService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $validated = $request->validate([
+            'scenario_type' => ['required', 'string', 'in:' . implode(',', LifeSimulationService::SCENARIO_TYPES)],
+            'simulation_method' => ['nullable', 'string', 'in:' . implode(',', IntelligenceScenario::METHODS)],
+            'title' => ['nullable', 'string', 'max:255'],
+            'horizon_weeks' => ['nullable', 'integer', 'min:1', 'max:520'],
+            'target_days_per_week' => ['nullable', 'integer', 'min:0', 'max:7'],
+            'target_sleep_hours' => ['nullable', 'numeric', 'min:4.5', 'max:10'],
+            'max_heavy_days_per_week' => ['nullable', 'integer', 'min:0', 'max:7'],
+            'hours_per_week' => ['nullable', 'numeric', 'min:1', 'max:35'],
+            'reduction_percent' => ['nullable', 'numeric', 'min:5', 'max:80'],
+            'goal_title' => ['nullable', 'string', 'max:120'],
+            'focus_area' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $params = array_filter([
+            'horizon_weeks' => $validated['horizon_weeks'] ?? 12,
+            'target_days_per_week' => $validated['target_days_per_week'] ?? null,
+            'target_social_days_per_week' => $validated['target_days_per_week'] ?? null,
+            'target_sleep_hours' => $validated['target_sleep_hours'] ?? null,
+            'max_heavy_days_per_week' => $validated['max_heavy_days_per_week'] ?? null,
+            'hours_per_week' => $validated['hours_per_week'] ?? null,
+            'reduction_percent' => $validated['reduction_percent'] ?? null,
+            'goal_title' => $validated['goal_title'] ?? null,
+            'focus_area' => $validated['focus_area'] ?? null,
+        ], static fn(mixed $v): bool => $v !== null);
+
+        $scenario = $service->runAndPersist(
+            journal: $journal,
+            owner: $request->user(),
+            scenarioType: $validated['scenario_type'],
+            params: $params,
+            title: $validated['title'] ?? null,
+            method: $validated['simulation_method'] ?? 'statistical_model',
+        );
+
+        return redirect()
+            ->route('journal.owner-intelligence.simulations', ['slug' => $journal->slug])
+            ->with('status', __('Scenario saved: :title.', ['title' => $scenario->title]));
+    }
+
+    public function destroySimulation(Request $request, string $slug, int $scenario): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        IntelligenceScenario::query()
+            ->where('journal_id', $journal->id)
+            ->whereKey($scenario)
+            ->firstOrFail()
+            ->delete();
+
+        return redirect()
+            ->route('journal.owner-intelligence.simulations', ['slug' => $journal->slug])
+            ->with('status', __('Saved scenario deleted.'));
     }
 }

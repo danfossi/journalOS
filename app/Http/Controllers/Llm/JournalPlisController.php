@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Decision;
 use App\Models\IntelligenceModelEvaluation;
 use App\Models\IntelligencePredictionRecord;
+use App\Models\IntelligenceScenario;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\KnowledgeGraphEdge;
@@ -825,6 +826,60 @@ final class JournalPlisController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'analysis' => $decisionService->analyzeQualityAndBiases($journal),
+        ]);
+    }
+
+    public function scenarios(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'scenarios' => IntelligenceScenario::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get(),
+        ]);
+    }
+
+    public function storeScenario(Request $request, LifeSimulationService $simulator): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'scenario_type' => ['required', 'string', 'in:' . implode(',', LifeSimulationService::SCENARIO_TYPES)],
+            'simulation_method' => ['nullable', 'string', 'in:' . implode(',', IntelligenceScenario::METHODS)],
+            'title' => ['nullable', 'string', 'max:255'],
+            'parameters' => ['nullable', 'array'],
+        ]);
+
+        $scenario = $simulator->runAndPersist(
+            journal: $journal,
+            owner: $journal->user,
+            scenarioType: $validated['scenario_type'],
+            params: $validated['parameters'] ?? [],
+            title: $validated['title'] ?? null,
+            method: $validated['simulation_method'] ?? 'statistical_model',
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'scenario' => $scenario], 201);
+    }
+
+    public function compareScenarios(Request $request, LifeSimulationService $simulator): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $rawIds = $request->query('ids', []);
+        $ids = is_string($rawIds) ? explode(',', $rawIds) : (is_array($rawIds) ? $rawIds : []);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $simulator->compareScenarios($journal, $ids),
         ]);
     }
 }

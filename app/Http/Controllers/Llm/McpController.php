@@ -34,6 +34,7 @@ use App\Models\HistoricalReport;
 use App\Models\IntelligenceBehavioralExperiment;
 use App\Models\IntelligenceModelEvaluation;
 use App\Models\IntelligencePredictionRecord;
+use App\Models\IntelligenceScenario;
 use App\Models\Journal;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
@@ -109,6 +110,7 @@ final class McpController extends Controller
         'generate_predictions',
         'evaluate_predictions',
         'update_behavioral_experiment',
+        'create_life_scenario',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -144,6 +146,8 @@ final class McpController extends Controller
         'get_predictions',
         'get_behavioral_intelligence',
         'get_decision_analysis',
+        'list_scenarios',
+        'compare_scenarios',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -174,6 +178,7 @@ final class McpController extends Controller
         'generate_predictions',
         'evaluate_predictions',
         'update_behavioral_experiment',
+        'create_life_scenario',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -313,6 +318,8 @@ final class McpController extends Controller
                 'get_predictions' => $this->callGetPredictions($request, $journal),
                 'get_behavioral_intelligence' => $this->callGetBehavioralIntelligence($request, $journal),
                 'get_decision_analysis' => $this->callGetDecisionAnalysis($request, $journal),
+                'list_scenarios' => $this->callListScenarios($request, $journal),
+                'compare_scenarios' => $this->callCompareScenarios($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -343,6 +350,7 @@ final class McpController extends Controller
                 'generate_predictions' => $this->callGeneratePredictions($request, $journal, $arguments),
                 'evaluate_predictions' => $this->callEvaluatePredictions($request, $journal),
                 'update_behavioral_experiment' => $this->callUpdateBehavioralExperiment($request, $journal, $arguments),
+                'create_life_scenario' => $this->callCreateLifeScenario($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -2026,6 +2034,28 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'list_scenarios',
+                'description' => 'List persisted hypothetical life simulation scenarios with baseline metrics, assumptions, constraints, and uncertainty bounds.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'compare_scenarios',
+                'description' => 'Compare up to 6 persisted life simulation scenarios side by side by expected outcomes, uncertainty levels, sample size, and trade-offs.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2696,6 +2726,22 @@ final class McpController extends Controller
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'create_life_scenario',
+                'description' => 'Run and persist a hypothetical life simulation scenario (supports workout, sleep, workload, expenses, project time, social shift, goal reallocation, composite lifestyle) with explicit assumptions and uncertainty bounds.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'scenario_type' => ['type' => 'string', 'enum' => LifeSimulationService::SCENARIO_TYPES],
+                        'simulation_method' => ['type' => 'string', 'enum' => IntelligenceScenario::METHODS],
+                        'title' => ['type' => 'string'],
+                        'parameters' => ['type' => 'object'],
+                    ],
+                    'required' => ['scenario_type'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
             ],
         );
 
@@ -3447,6 +3493,59 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:update_behavioral_experiment', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['experiment' => $updated], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callListScenarios(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:list_scenarios', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'scenarios' => IntelligenceScenario::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callCompareScenarios(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:compare_scenarios', null, null, null, LlmAccessAction::READ)->execute();
+        $ids = is_array($arguments['ids'] ?? null) ? $arguments['ids'] : [];
+
+        return (string) json_encode([
+            'comparison' => app(LifeSimulationService::class)->compareScenarios($journal, $ids),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callCreateLifeScenario(Request $request, Journal $journal, array $arguments): string
+    {
+        $type = is_string($arguments['scenario_type'] ?? null) ? $arguments['scenario_type'] : '';
+        if (!in_array($type, LifeSimulationService::SCENARIO_TYPES, true)) {
+            throw ValidationException::withMessages(['scenario_type' => 'Invalid scenario_type.']);
+        }
+        $method = is_string($arguments['simulation_method'] ?? null) && in_array($arguments['simulation_method'], IntelligenceScenario::METHODS, true)
+            ? $arguments['simulation_method']
+            : 'statistical_model';
+        $params = is_array($arguments['parameters'] ?? null) ? $arguments['parameters'] : [];
+
+        $scenario = app(LifeSimulationService::class)->runAndPersist(
+            journal: $journal,
+            owner: $journal->user,
+            scenarioType: $type,
+            params: $params,
+            title: is_string($arguments['title'] ?? null) ? $arguments['title'] : null,
+            method: $method,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:create_life_scenario', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['scenario' => $scenario], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

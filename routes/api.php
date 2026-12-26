@@ -76,6 +76,9 @@ Route::name('api.')->group(function (): void {
             Route::get('behavioral', [OwnerIntelligenceApiController::class, 'behavioral'])->name('behavioral');
             Route::post('behavioral/analyze', [OwnerIntelligenceApiController::class, 'analyzeBehavioral'])->name('behavioral.analyze');
             Route::patch('behavioral/experiments/{experiment}', [OwnerIntelligenceApiController::class, 'updateExperiment'])->whereNumber('experiment')->name('behavioral.experiments.update');
+            Route::get('scenarios', [OwnerIntelligenceApiController::class, 'scenarios'])->name('scenarios');
+            Route::post('scenarios', [OwnerIntelligenceApiController::class, 'runScenario'])->name('scenarios.store');
+            Route::get('scenarios/compare', [OwnerIntelligenceApiController::class, 'compareScenarios'])->name('scenarios.compare');
             Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
             Route::post('evolution/snapshot', [OwnerIntelligenceApiController::class, 'captureEvolutionSnapshot'])->name('evolution.snapshot');
             Route::post('evolution/beliefs', [OwnerIntelligenceApiController::class, 'storeBelief'])->name('evolution.beliefs.store');
@@ -215,6 +218,9 @@ Route::name('api.')->group(function (): void {
                 Route::get('behavioral', [OwnerIntelligenceApiController::class, 'behavioral'])->name('behavioral');
                 Route::post('behavioral/analyze', [OwnerIntelligenceApiController::class, 'analyzeBehavioral'])->name('behavioral.analyze');
                 Route::patch('behavioral/experiments/{experiment}', [OwnerIntelligenceApiController::class, 'updateExperiment'])->whereNumber('experiment')->name('behavioral.experiments.update');
+                Route::get('scenarios', [OwnerIntelligenceApiController::class, 'scenarios'])->name('scenarios');
+                Route::post('scenarios', [OwnerIntelligenceApiController::class, 'runScenario'])->name('scenarios.store');
+                Route::get('scenarios/compare', [OwnerIntelligenceApiController::class, 'compareScenarios'])->name('scenarios.compare');
                 Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
                 Route::post('evolution/snapshot', [OwnerIntelligenceApiController::class, 'captureEvolutionSnapshot'])->name('evolution.snapshot');
                 Route::post('evolution/beliefs', [OwnerIntelligenceApiController::class, 'storeBelief'])->name('evolution.beliefs.store');
