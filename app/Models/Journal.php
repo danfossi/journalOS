@@ -36,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $ai_fallback_model
  * @property string|null $ai_fallback_endpoint
  * @property bool $allow_finance_in_external_ai
+ * @property bool $ml_enabled
+ * @property array<string, mixed>|null $ml_settings
  * @property array<string, string>|null $ai_provider_credentials
  * @property Carbon $created_at
  * @property Carbon|null $updated_at
@@ -76,6 +78,8 @@ final class Journal extends Model
         'ai_fallback_model',
         'ai_fallback_endpoint',
         'allow_finance_in_external_ai',
+        'ml_enabled',
+        'ml_settings',
         'mobile_synthesis_mode',
         'ai_provider_credentials',
     ];
@@ -98,6 +102,8 @@ final class Journal extends Model
             'local_llm_timeout' => 'integer',
             'ai_task_models' => 'array',
             'allow_finance_in_external_ai' => 'boolean',
+            'ml_enabled' => 'boolean',
+            'ml_settings' => 'array',
             'ai_provider_credentials' => 'encrypted:array',
         ];
     }
