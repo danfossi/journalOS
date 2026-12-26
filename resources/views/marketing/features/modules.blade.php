@@ -1,45 +1,95 @@
 <?php
 
 /**
- * No view data.
+ * @var array<int, array{key: string, name: string, emoji: string, represents: string, brings: string, count: int}> $categories
+ * @var array<int, array{
+ *   key: string,
+ *   title: string,
+ *   label: string,
+ *   emoji: string,
+ *   category_key: string,
+ *   category_name: string,
+ *   category_emoji: string,
+ *   summary: string,
+ *   encrypted: bool,
+ *   fields: array<string, array{
+ *     type: string,
+ *     values?: array<int, string>,
+ *     min?: int,
+ *     max?: int,
+ *     description: string
+ *   }>
+ * }> $modules
  */
 ?>
 
+@php
+  $filterCategories = array_merge(
+      [[
+          'key' => 'all',
+          'name' => __('All'),
+          'emoji' => '📋',
+          'count' => count($modules),
+      ]],
+      array_map(static fn (array $cat): array => [
+          'key' => $cat['key'],
+          'name' => $cat['name'],
+          'emoji' => $cat['emoji'],
+          'count' => $cat['count'],
+      ], $categories),
+  );
+@endphp
+
 <x-marketing-layout :breadcrumbItems="[
-  ['label' => 'Home', 'route' => route('marketing.index')],
-  ['label' => 'Modules'],
+  ['label' => __('Home'), 'route' => route('marketing.index')],
+  ['label' => __('Modules')],
 ]">
-  <div class="relative bg-white dark:bg-gray-900" x-data="{
-    selectedCategory: 'All',
-    searchQuery: '',
-    categories: [
-      { name: 'All', emoji: '📋', count: 20 },
-      { name: 'Body & Health', emoji: '💪', count: 5 },
-      { name: 'Mind & Emotions', emoji: '🧠', count: 4 },
-      { name: 'Work', emoji: '💼', count: 3 },
-      { name: 'Social', emoji: '👥', count: 4 },
-      { name: 'Places', emoji: '📍', count: 4 },
-    ],
-  }">
-    <div class="mx-auto max-w-7xl px-6 py-8 sm:pt-20 sm:pb-8 lg:px-8 xl:px-0">
-      <!-- title -->
-      <div class="mb-20 text-center">
-        <h2 class="mb-6 text-4xl font-semibold tracking-tight text-gray-900 sm:text-6xl dark:text-gray-100">All the modules you can use in your journal</h2>
-        <p class="mt-6 text-lg leading-8 text-gray-600 dark:text-gray-400">We have 20 modules to track different aspects of your daily life.</p>
+  <div
+    class="relative bg-white dark:bg-gray-900"
+    x-data="{
+      selectedCategory: 'all',
+      searchQuery: '',
+      categories: @js($filterCategories),
+      matches(categoryKey, haystack) {
+        if (this.selectedCategory !== 'all' && this.selectedCategory !== categoryKey) {
+          return false;
+        }
+        const q = this.searchQuery.trim().toLowerCase();
+        if (q === '') {
+          return true;
+        }
+        return haystack.includes(q);
+      }
+    }"
+  >
+    <div class="mx-auto max-w-7xl px-6 py-8 sm:pt-20 sm:pb-16 lg:px-8 xl:px-0">
+      <!-- Title -->
+      <div class="mb-14 text-center">
+        <h2 class="mb-6 text-4xl font-semibold tracking-tight text-gray-900 sm:text-6xl dark:text-gray-100">
+          {{ __('All the modules you can use in your journal') }}
+        </h2>
+        <p class="mx-auto mt-4 max-w-2xl text-lg leading-8 text-gray-600 dark:text-gray-400">
+          {{ __('We have :count daily modules across 5 core categories, plus 6 structured PLIS tracking domains.', ['count' => count($modules)]) }}
+        </p>
+        <div class="mt-6">
+          <a href="{{ route('marketing.docs.concepts.modules') }}#features" class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-500">
+            {{ __('Read full modules & features documentation') }} &rarr;
+          </a>
+        </div>
       </div>
 
-      <!-- tabs filter + search field -->
-      <div class="mb-12 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-        <!-- tabs containing categories -->
+      <!-- Tabs filter + search field -->
+      <div class="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap gap-2">
-          <template x-for="category in categories" :key="category.name">
+          <template x-for="category in categories" :key="category.key">
             <button
-              @click="selectedCategory = category.name"
-              :class="{
-                'bg-blue-600 text-white dark:bg-blue-500': selectedCategory === category.name,
-                'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700': selectedCategory !== category.name
-              }"
-              class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition-colors">
+              type="button"
+              @click="selectedCategory = category.key"
+              :class="selectedCategory === category.key
+                ? 'bg-blue-600 text-white dark:bg-blue-500'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'"
+              class="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+            >
               <span x-text="category.emoji" class="mr-1"></span>
               <span x-text="category.name"></span>
               <span x-text="'(' + category.count + ')'" class="ml-1 opacity-70"></span>
@@ -47,299 +97,48 @@
           </template>
         </div>
 
-        <!-- search field -->
         <div class="relative w-full sm:w-80">
-          <input type="text" x-model="searchQuery" placeholder="Search modules..." class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 pl-10 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-400" />
+          <input
+            type="text"
+            x-model="searchQuery"
+            placeholder="{{ __('Search modules or fields...') }}"
+            class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 pl-10 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-400"
+          />
           <x-phosphor-magnifying-glass class="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-400" />
         </div>
       </div>
 
-      <!-- module list -->
-      <div class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        <!-- first row -->
-        <div class="space-y-4">
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Body & Health') &&
-              (searchQuery === '' || 'sleep'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="😴" name="Sleep">
+      <!-- Dynamic module list -->
+      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        @foreach ($modules as $module)
+          @php
+            $searchTokens = mb_strtolower(implode(' ', [
+                $module['key'],
+                $module['title'],
+                $module['summary'],
+                $module['category_name'],
+                implode(' ', array_keys($module['fields'])),
+            ]));
+          @endphp
+          <div x-show="matches(@js($module['category_key']), @js($searchTokens))" x-transition>
+            <x-marketing.module :emoji="$module['emoji']" :name="$module['title']" :category="$module['category_name']">
               <x-slot:trackedData>
-                <li>Bedtime</li>
-                <li>Wake up time</li>
-                <li>Sleep duration</li>
+                @foreach (array_slice(array_keys($module['fields']), 0, 6) as $fieldName)
+                  <li>
+                    <code class="text-xs text-gray-700 dark:text-gray-300">{{ $fieldName }}</code>
+                  </li>
+                @endforeach
+                @if (count($module['fields']) > 6)
+                  <li class="pt-1 text-xs">
+                    <a href="{{ route('marketing.docs.concepts.modules') }}#module-{{ $module['key'] }}" class="text-blue-600 hover:underline dark:text-blue-400">
+                      {{ __('+:count more fields →', ['count' => count($module['fields']) - 6]) }}
+                    </a>
+                  </li>
+                @endif
               </x-slot>
-              <x-slot:category>Body & Health</x-slot>
             </x-marketing.module>
           </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Mind & Emotions') &&
-              (searchQuery === '' || 'mood'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="😊" name="Mood">
-              <x-slot:trackedData>
-                <li>Overall mood</li>
-              </x-slot>
-              <x-slot:category>Mind & Emotions</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Mind & Emotions') &&
-              (searchQuery === '' || 'energy'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="⚡" name="Energy">
-              <x-slot:trackedData>
-                <li>Energy level</li>
-              </x-slot>
-              <x-slot:category>Mind & Emotions</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Mind & Emotions') &&
-              (searchQuery === '' || 'reading'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="📚" name="Reading">
-              <x-slot:trackedData>
-                <li>Books read</li>
-                <li>Reading amount</li>
-                <li>Mental state</li>
-                <li>Reading feel</li>
-                <li>Reading limits</li>
-              </x-slot>
-              <x-slot:category>Mind & Emotions</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Work') &&
-              (searchQuery === '' || 'work'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="💼" name="Work">
-              <x-slot:trackedData>
-                <li>Did you work?</li>
-                <li>Work mode (remote/on-site/hybrid)</li>
-                <li>Workload</li>
-                <li>Did you procrastinate?</li>
-              </x-slot>
-              <x-slot:category>Work</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Places') &&
-              (searchQuery === '' || 'weather'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🌤️" name="Weather">
-              <x-slot:trackedData>
-                <li>Weather condition</li>
-                <li>Temperature range</li>
-                <li>Precipitation</li>
-                <li>Daylight duration</li>
-              </x-slot>
-              <x-slot:category>Places</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Places') &&
-              (searchQuery === '' ||
-                'weather influence'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🌦️" name="Weather Influence">
-              <x-slot:trackedData>
-                <li>Mood effect</li>
-                <li>Energy effect</li>
-                <li>Plans influence</li>
-                <li>Time spent outside</li>
-              </x-slot>
-              <x-slot:category>Places</x-slot>
-            </x-marketing.module>
-          </div>
-        </div>
-
-        <!-- second row -->
-        <div class="space-y-4">
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Places') &&
-              (searchQuery === '' || 'shopping'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🛒" name="Shopping">
-              <x-slot:trackedData>
-                <li>Did you shop?</li>
-                <li>Shopping type</li>
-                <li>Shopping intent (planned/impulse)</li>
-                <li>Shopping context</li>
-                <li>Shopping for whom</li>
-              </x-slot>
-              <x-slot:category>Places</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Body & Health') &&
-              (searchQuery === '' || 'meals'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🍽️" name="Meals">
-              <x-slot:trackedData>
-                <li>Meal presence</li>
-                <li>Meal type</li>
-                <li>Social context</li>
-                <li>Notes</li>
-              </x-slot>
-              <x-slot:category>Body & Health</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Social') &&
-              (searchQuery === '' || 'kids'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="👶" name="Kids">
-              <x-slot:trackedData>
-                <li>Had kids today?</li>
-              </x-slot>
-              <x-slot:category>Social</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Work') &&
-              (searchQuery === '' || 'day type'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="📅" name="Day Type">
-              <x-slot:trackedData>
-                <li>Type of day (workday/weekend/vacation/sick)</li>
-              </x-slot>
-              <x-slot:category>Work</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Work') &&
-              (searchQuery === '' ||
-                'primary obligation'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🎯" name="Primary Obligation">
-              <x-slot:trackedData>
-                <li>What demanded most attention</li>
-              </x-slot>
-              <x-slot:category>Work</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Body & Health') &&
-              (searchQuery === '' ||
-                'physical activity'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🏃" name="Physical Activity">
-              <x-slot:trackedData>
-                <li>Did physical activity?</li>
-                <li>Activity type</li>
-                <li>Activity intensity</li>
-              </x-slot>
-              <x-slot:category>Body & Health</x-slot>
-            </x-marketing.module>
-          </div>
-        </div>
-
-        <!-- third row -->
-        <div class="space-y-4">
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Body & Health') &&
-              (searchQuery === '' || 'health'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🏥" name="Health">
-              <x-slot:trackedData>
-                <li>Health status</li>
-              </x-slot>
-              <x-slot:category>Body & Health</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Body & Health') &&
-              (searchQuery === '' || 'hygiene'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🧼" name="Hygiene">
-              <x-slot:trackedData>
-                <li>Showered?</li>
-                <li>Brushed teeth?</li>
-                <li>Skincare?</li>
-              </x-slot>
-              <x-slot:category>Body & Health</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Social') &&
-              (searchQuery === '' || 'sexual activity'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="❤️" name="Sexual Activity">
-              <x-slot:trackedData>
-                <li>Had sexual activity?</li>
-                <li>Sexual activity type</li>
-              </x-slot>
-              <x-slot:category>Social</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Mind & Emotions') &&
-              (searchQuery === '' || 'cognitive load'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🧠" name="Cognitive Load">
-              <x-slot:trackedData>
-                <li>Cognitive load level</li>
-                <li>Primary source</li>
-                <li>Load quality</li>
-              </x-slot>
-              <x-slot:category>Mind & Emotions</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Social') &&
-              (searchQuery === '' || 'social density'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="👥" name="Social Density">
-              <x-slot:trackedData>
-                <li>Social density level</li>
-              </x-slot>
-              <x-slot:category>Social</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Social') &&
-              (searchQuery === '' || 'social events'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="🤝" name="Social Events">
-              <x-slot:trackedData>
-                <li>Event type</li>
-                <li>Tone</li>
-                <li>Duration</li>
-              </x-slot>
-              <x-slot:category>Social</x-slot>
-            </x-marketing.module>
-          </div>
-
-          <div x-show="
-            (selectedCategory === 'All' || selectedCategory === 'Places') &&
-              (searchQuery === '' || 'travel'.includes(searchQuery.toLowerCase()))
-          " x-transition>
-            <x-marketing.module emoji="✈️" name="Travel">
-              <x-slot:trackedData>
-                <li>Did you travel?</li>
-                <li>Travel details</li>
-                <li>Travel mode</li>
-              </x-slot>
-              <x-slot:category>Places</x-slot>
-            </x-marketing.module>
-          </div>
-        </div>
+        @endforeach
       </div>
     </div>
   </div>

@@ -36,7 +36,7 @@
           class="bg-light dark:bg-dark z-10 pt-16">
           <!-- concepts -->
           <div @click="conceptsDocumentation = !conceptsDocumentation" class="mb-2 flex cursor-pointer items-center justify-between rounded-md border border-transparent px-2 py-1 hover:border-gray-200 hover:bg-blue-50 dark:hover:border-gray-700 dark:hover:bg-gray-800">
-            <h3>Concepts</h3>
+            <h3>{{ __('Concepts') }}</h3>
             <x-phosphor-caret-right x-bind:class="conceptsDocumentation ? 'rotate-90' : ''" class="h-4 w-4 text-gray-500 transition-transform duration-300" />
           </div>
 
@@ -44,17 +44,17 @@
           <div x-show="conceptsDocumentation" x-cloak class="mb-2 ml-3">
             <div class="mb-3 flex flex-col gap-y-2">
               <div>
-                <a href="{{ route('marketing.docs.concepts.modules') }}" class="{{ request()->routeIs('marketing.docs.concepts.modules') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">Modules</a>
+                <a href="{{ route('marketing.docs.concepts.modules') }}" class="{{ request()->routeIs('marketing.docs.concepts.modules') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">{{ __('Modules & Features') }}</a>
               </div>
               <div>
-                <a href="{{ route('marketing.docs.concepts.llm') }}" class="{{ request()->routeIs('marketing.docs.concepts.llm') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">LLM access &amp; MCP</a>
+                <a href="{{ route('marketing.docs.concepts.llm') }}" class="{{ request()->routeIs('marketing.docs.concepts.llm') ? 'border-l-blue-400' : 'border-l-transparent' }} block border-l-3 pl-3 hover:border-l-blue-400 hover:underline">{{ __('LLM access & MCP') }}</a>
               </div>
             </div>
           </div>
 
           <!-- api documentation -->
           <div @click="openApiDocumentation = !openApiDocumentation" class="mb-2 flex cursor-pointer items-center justify-between rounded-md border border-transparent px-2 py-1 hover:border-gray-200 hover:bg-blue-50 dark:hover:border-gray-700 dark:hover:bg-gray-800">
-            <h3>API documentation</h3>
+            <h3>{{ __('API documentation') }}</h3>
             <x-phosphor-caret-right x-bind:class="openApiDocumentation ? 'rotate-90' : ''" class="h-4 w-4 text-gray-500 transition-transform duration-300" />
           </div>
 
