@@ -9,9 +9,11 @@ use App\Enums\LlmAccessAction;
 use App\Http\Controllers\Controller;
 use App\Models\Decision;
 use App\Models\Journal;
+use App\Models\JournalEntry;
 use App\Models\KnowledgeGraphEdge;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
+use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
 use App\Services\Intelligence\KnowledgeGraphService;
@@ -162,9 +164,19 @@ final class JournalPlisController extends Controller
         $journal = $request->attributes->get('journal');
         new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
 
-        $type = is_string($request->query('media_type')) ? $request->query('media_type') : null;
+        $rawType = $request->query('media_type');
+        if (!is_string($rawType) || mb_trim($rawType) === '') {
+            $rawType = $request->query('type');
+        }
+        $type = is_string($rawType) && mb_trim($rawType) !== '' ? mb_trim($rawType) : null;
 
-        return response()->json($service->analyze($journal, $type));
+        $rawTopic = $request->query('topic');
+        if (!is_string($rawTopic) || mb_trim($rawTopic) === '') {
+            $rawTopic = $request->query('interest');
+        }
+        $topic = is_string($rawTopic) && mb_trim($rawTopic) !== '' ? mb_trim($rawTopic) : null;
+
+        return response()->json($service->analyze($journal, $type, $topic));
     }
 
     public function storeMedia(Request $request): JsonResponse
@@ -392,5 +404,148 @@ final class JournalPlisController extends Controller
         return response()->json([
             'owner_intelligence' => $engine->getOverview($journal),
         ]);
+    }
+
+    public function indexRawEvidence(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = RawEvidence::query()->where('journal_id', $journal->id);
+
+        if (is_string($request->query('date')) && $request->query('date') !== '') {
+            $query->whereDate('entry_date', $request->query('date'));
+        }
+        if (is_string($request->query('from')) && $request->query('from') !== '') {
+            $query->whereDate('entry_date', '>=', $request->query('from'));
+        }
+        if (is_string($request->query('to')) && $request->query('to') !== '') {
+            $query->whereDate('entry_date', '<=', $request->query('to'));
+        }
+        if (is_string($request->query('source_type')) && $request->query('source_type') !== '') {
+            $query->where('source_type', $request->query('source_type'));
+        }
+        if (is_string($request->query('q')) && mb_trim($request->query('q')) !== '') {
+            $term = '%' . mb_trim($request->query('q')) . '%';
+            $query->where(static function ($q) use ($term): void {
+                $q->where('raw_excerpt_or_transcript', 'like', $term)
+                    ->orWhere('source_identifier', 'like', $term);
+            });
+        }
+
+        $limit = max(1, min(200, (int) $request->query('limit', 50)));
+        $paginator = $query->orderByDesc('entry_date')->orderByDesc('id')->paginate($limit);
+
+        return response()->json([
+            'data' => array_map(static fn(RawEvidence $e): array => [
+                'id' => $e->id,
+                'date' => $e->entry_date->toDateString(),
+                'journal_entry_id' => $e->journal_entry_id,
+                'source_type' => $e->source_type,
+                'source_identifier' => $e->source_identifier,
+                'sha256' => $e->sha256,
+                'raw_excerpt_or_transcript' => $e->raw_excerpt_or_transcript,
+                'metadata_json' => $e->metadata_json,
+                'created_at' => $e->created_at?->toIso8601String(),
+            ], $paginator->items()),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function storeRawEvidence(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $payloadItems = $request->has('items') && is_array($request->input('items'))
+            ? $request->validate([
+                'items' => ['required', 'array', 'min:1', 'max:100'],
+                'items.*.date' => ['required', 'date_format:Y-m-d'],
+                'items.*.source_type' => ['required', 'string', 'in:' . implode(',', RawEvidence::SOURCE_TYPES)],
+                'items.*.source_identifier' => ['required', 'string', 'max:255'],
+                'items.*.raw_excerpt_or_transcript' => ['required', 'string', 'max:200000'],
+                'items.*.sha256' => ['nullable', 'string', 'size:64'],
+                'items.*.metadata_json' => ['nullable', 'array'],
+            ])['items']
+            : [$request->validate([
+                'date' => ['required', 'date_format:Y-m-d'],
+                'source_type' => ['required', 'string', 'in:' . implode(',', RawEvidence::SOURCE_TYPES)],
+                'source_identifier' => ['required', 'string', 'max:255'],
+                'raw_excerpt_or_transcript' => ['required', 'string', 'max:200000'],
+                'sha256' => ['nullable', 'string', 'size:64'],
+                'metadata_json' => ['nullable', 'array'],
+            ])];
+
+        $created = 0;
+        $deduplicated = 0;
+        $stored = [];
+
+        foreach ($payloadItems as $item) {
+            $dateStr = $item['date'];
+            [$y, $m, $d] = array_map('intval', explode('-', $dateStr));
+            $entry = JournalEntry::query()
+                ->where('journal_id', $journal->id)
+                ->where('year', $y)
+                ->where('month', $m)
+                ->where('day', $d)
+                ->first();
+
+            $sha = isset($item['sha256']) && $item['sha256'] !== ''
+                ? mb_strtolower($item['sha256'])
+                : RawEvidence::computeSha256(
+                    $item['source_type'],
+                    $item['source_identifier'],
+                    $dateStr,
+                    $item['raw_excerpt_or_transcript'],
+                );
+
+            $record = RawEvidence::query()->firstOrCreate(
+                [
+                    'journal_id' => $journal->id,
+                    'sha256' => $sha,
+                ],
+                [
+                    'journal_entry_id' => $entry?->id,
+                    'entry_date' => $dateStr,
+                    'source_type' => $item['source_type'],
+                    'source_identifier' => $item['source_identifier'],
+                    'raw_excerpt_or_transcript' => $item['raw_excerpt_or_transcript'],
+                    'metadata_json' => $item['metadata_json'] ?? null,
+                ],
+            );
+
+            if ($record->wasRecentlyCreated) {
+                $created++;
+            } else {
+                $deduplicated++;
+            }
+
+            $stored[] = [
+                'id' => $record->id,
+                'date' => $record->entry_date->toDateString(),
+                'journal_entry_id' => $record->journal_entry_id,
+                'source_type' => $record->source_type,
+                'source_identifier' => $record->source_identifier,
+                'sha256' => $record->sha256,
+                'raw_excerpt_or_transcript' => $record->raw_excerpt_or_transcript,
+                'metadata_json' => $record->metadata_json,
+                'created_at' => $record->created_at?->toIso8601String(),
+                'was_created' => $record->wasRecentlyCreated,
+            ];
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json([
+            'created' => $created,
+            'deduplicated' => $deduplicated,
+            'items' => $stored,
+        ], 201);
     }
 }

@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Plis;
+
+use App\Enums\EventStatus;
+use App\Enums\InferenceLevel;
+use App\Enums\LlmAccessMode;
+use App\Enums\TemporalPrecision;
+use App\Enums\VerificationStatus;
+use App\Models\Journal;
+use App\Models\JournalEntity;
+use App\Models\JournalEntry;
+use App\Models\JournalPerson;
+use App\Models\KnowledgeGraphEdge;
+use App\Models\LifeEvent;
+use App\Models\RawEvidence;
+use App\Models\User;
+use App\Services\Backup\JournalBackupService;
+use App\Services\Intelligence\KnowledgeGraphService;
+use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+final class GraphEvidenceMediaLocalizationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    #[Test]
+    public function graph_builder_never_creates_person_edges_from_day_cooccurrence_only_from_events_dossiers_and_confirmed(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Dennis']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+
+        $alice = JournalPerson::query()->create(['journal_id' => $journal->id, 'name' => 'Alice', 'normalized_name' => 'alice']);
+        $bob = JournalPerson::query()->create(['journal_id' => $journal->id, 'name' => 'Bob', 'normalized_name' => 'bob']);
+        $carol = JournalPerson::query()->create(['journal_id' => $journal->id, 'name' => 'Carol', 'normalized_name' => 'carol']);
+
+        // Day-only co-occurrence in people_tags MUST NOT create person <-> person edges
+        $entry = JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2026,
+            'month' => 12,
+            'day' => 19,
+        ]);
+        $entry->people()->sync([$alice->id, $bob->id, $carol->id]);
+
+        // Confirmed manual edge MUST survive re-sync
+        KnowledgeGraphEdge::query()->create([
+            'journal_id' => $journal->id,
+            'source_node_type' => 'person',
+            'source_node_id' => 9991,
+            'source_label' => 'Alice',
+            'relation_type' => 'colleague_of',
+            'target_node_type' => 'person',
+            'target_node_id' => 9992,
+            'target_label' => 'ManualFriend',
+            'weight' => 1.0,
+            'inference_level' => 'extracted',
+            'verification_status' => 'verified',
+            'confidence' => 1.0,
+        ]);
+
+        // Structural relationship from People Intelligence dossier
+        JournalEntity::query()->create([
+            'journal_id' => $journal->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Alice',
+            'normalized_name' => 'alice',
+            'journal_person_id' => $alice->id,
+            'metadata' => [
+                'dossier' => [
+                    'biographical' => [
+                        'spouse_or_partner' => 'Dave',
+                        'parents' => ['Elena'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $graph = new KnowledgeGraphService();
+        $graph->syncGraphFromJournal($journal);
+
+        // No shared_experiences_with from day-level people_tags!
+        $this->assertSame(
+            0,
+            KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('relation_type', 'shared_experiences_with')
+                ->count(),
+        );
+        // Dossier edges created!
+        $this->assertTrue(
+            KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('relation_type', 'partner_of')
+                ->exists(),
+        );
+        $this->assertTrue(
+            KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('relation_type', 'parent_of')
+                ->exists(),
+        );
+        // Confirmed edge preserved!
+        $this->assertTrue(
+            KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('relation_type', 'colleague_of')
+                ->where('verification_status', 'verified')
+                ->exists(),
+        );
+
+        // Single LifeEvent with Bob + Carol DOES create shared_experiences_with
+        $entBob = JournalEntity::query()->create(['journal_id' => $journal->id, 'entity_type' => 'person', 'canonical_name' => 'Bob', 'normalized_name' => 'bob']);
+        $entCarol = JournalEntity::query()->create(['journal_id' => $journal->id, 'entity_type' => 'person', 'canonical_name' => 'Carol', 'normalized_name' => 'carol']);
+        $ev = LifeEvent::query()->create([
+            'journal_id' => $journal->id,
+            'journal_entry_id' => $entry->id,
+            'event_type' => 'dinner',
+            'name' => 'Cena insieme',
+            'event_date' => '2026-12-19',
+            'temporal_precision' => TemporalPrecision::Day,
+            'status' => EventStatus::Actual,
+            'inference_level' => InferenceLevel::Observed,
+            'verification_status' => VerificationStatus::Verified,
+            'confidence' => 0.95,
+        ]);
+        $ev->entities()->sync([$entBob->id, $entCarol->id]);
+
+        $graph->syncGraphFromJournal($journal);
+        $this->assertSame(
+            1,
+            KnowledgeGraphEdge::query()
+                ->where('journal_id', $journal->id)
+                ->where('relation_type', 'shared_experiences_with')
+                ->count(),
+        );
+    }
+
+    #[Test]
+    public function raw_evidence_rest_mcp_daily_markdown_and_live_docs_contract_work(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'llm_access_mode' => LlmAccessMode::READ_WRITE,
+            'llm_access_key' => 'ev-test-key-' . $user->id,
+        ]);
+        JournalEntry::factory()->create([
+            'journal_id' => $journal->id,
+            'year' => 2026,
+            'month' => 12,
+            'day' => 19,
+        ]);
+
+        // POST single + idempotent retry
+        $payload = [
+            'date' => '2026-12-19',
+            'source_type' => 'whatsapp',
+            'source_identifier' => 'whatsapp:+393481234567:2026-12-19',
+            'raw_excerpt_or_transcript' => '[21:14] Marco: Ci vediamo alle 21:30 al Tablo.',
+            'metadata_json' => ['chat' => 'Marco'],
+        ];
+        $this->postJson("/llm/{$journal->llm_access_key}/evidence", $payload)
+            ->assertCreated()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('deduplicated', 0);
+
+        $this->postJson("/llm/{$journal->llm_access_key}/evidence", $payload)
+            ->assertCreated()
+            ->assertJsonPath('created', 0)
+            ->assertJsonPath('deduplicated', 1);
+
+        // GET filter
+        $this->getJson("/llm/{$journal->llm_access_key}/evidence?date=2026-12-19&source_type=whatsapp")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1);
+
+        // Daily entry Markdown includes Raw Evidence reference
+        $md = $this->get("/llm/{$journal->llm_access_key}/2026/12/19")->assertOk()->getContent();
+        $this->assertStringContainsString('## Raw Evidence (1 records)', (string) $md);
+        $this->assertStringContainsString('GET /evidence?date=2026-12-19', (string) $md);
+
+        // MCP read + write tools
+        $this->postJson("/llm/{$journal->llm_access_key}/mcp", [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'record_raw_evidence',
+                'arguments' => [
+                    'date' => '2026-12-19',
+                    'source_type' => 'audio_transcript',
+                    'source_identifier' => 'voice-note-001',
+                    'raw_excerpt_or_transcript' => 'Trascrizione vocale integrale di prova.',
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        $this->postJson("/llm/{$journal->llm_access_key}/mcp", [
+            'jsonrpc' => '2.0',
+            'id' => 2,
+            'method' => 'tools/call',
+            'params' => [
+                'name' => 'get_raw_evidence',
+                'arguments' => ['date' => '2026-12-19'],
+            ],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        // Live guide includes Evidence & Provenance Contract + write schemas
+        $guide = $this->get("/llm/{$journal->llm_access_key}")->assertOk()->getContent();
+        $this->assertStringContainsString('Evidence & Provenance Contract', (string) $guide);
+        $this->assertStringContainsString('evidence_excerpt', (string) $guide);
+        $this->assertStringContainsString('POST /evidence', (string) $guide);
+        $this->assertStringContainsString('POST /events', (string) $guide);
+        $this->assertStringContainsString('POST /decisions', (string) $guide);
+        $this->assertStringContainsString('POST /media', (string) $guide);
+        $this->assertStringContainsString('POST /graph/edges', (string) $guide);
+    }
+
+    #[Test]
+    public function backup_export_and_import_restores_raw_evidence_dossiers_events_edges_and_owner_intelligence_idempotently(): void
+    {
+        $user = User::factory()->create();
+        $src = Journal::factory()->create(['user_id' => $user->id]);
+        $dst = Journal::factory()->create(['user_id' => $user->id]);
+
+        RawEvidence::query()->create([
+            'journal_id' => $src->id,
+            'entry_date' => '2026-12-19',
+            'source_type' => 'whatsapp',
+            'source_identifier' => 'wa:test',
+            'sha256' => RawEvidence::computeSha256('whatsapp', 'wa:test', '2026-12-19', 'Ciao test'),
+            'raw_excerpt_or_transcript' => 'Ciao test',
+        ]);
+        JournalEntity::query()->create([
+            'journal_id' => $src->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Marco Rossi',
+            'normalized_name' => 'marco rossi',
+            'metadata' => ['dossier' => ['biographical' => ['occupation' => 'Engineer']]],
+        ]);
+        app(OwnerIntelligenceEngine::class)->runAnalysis($src, $user, 'full', null, null, true);
+
+        $svc = new JournalBackupService();
+        $exported = $svc->exportJournal($src, $user, false);
+        $rawJson = (string) file_get_contents(\Illuminate\Support\Facades\Storage::disk('local')->path($exported['backup']->file_path));
+
+        $res1 = $svc->importJournal($dst, $user, $rawJson, null, false);
+        $res2 = $svc->importJournal($dst, $user, $rawJson, null, false);
+
+        $this->assertSame(1, $res1['stats']['raw_evidence_restored']);
+        $this->assertSame(1, RawEvidence::query()->where('journal_id', $dst->id)->count());
+        $this->assertSame(1, $res2['stats']['raw_evidence_restored']);
+        $this->assertSame('Engineer', JournalEntity::query()->where('journal_id', $dst->id)->where('normalized_name', 'marco rossi')->firstOrFail()->metadata['dossier']['biographical']['occupation']);
+        $this->assertGreaterThan(0, $res1['stats']['owner_intelligence_restored']);
+    }
+
+    #[Test]
+    public function media_filters_accept_type_and_media_type_keep_unfiltered_by_type_and_support_tech_and_movie(): void
+    {
+        $user = User::factory()->create();
+        $journal = Journal::factory()->create([
+            'user_id' => $user->id,
+            'llm_access_mode' => LlmAccessMode::READ_WRITE,
+            'llm_access_key' => 'media-test-key-' . $user->id,
+        ]);
+
+        // POST movie & tech & series
+        $this->postJson("/llm/{$journal->llm_access_key}/media", ['media_type' => 'movie', 'title' => 'Heat'])->assertCreated();
+        $this->postJson("/llm/{$journal->llm_access_key}/media", ['media_type' => 'series', 'title' => 'Severance'])->assertCreated();
+        $this->postJson("/llm/{$journal->llm_access_key}/media", ['media_type' => 'tech', 'title' => 'Proxmox VE 9', 'topics' => ['homelab']])->assertCreated();
+
+        // Both ?type=series and ?media_type=series filter items AND keep FULL unfiltered by_type counts!
+        $r1 = $this->getJson("/llm/{$journal->llm_access_key}/media?type=series")->assertOk();
+        $r1->assertJsonPath('total_items', 3)
+            ->assertJsonPath('filtered_total', 1)
+            ->assertJsonPath('by_type.movie', 1)
+            ->assertJsonPath('by_type.series', 1)
+            ->assertJsonPath('by_type.tech', 1)
+            ->assertJsonCount(1, 'items');
+
+        $r2 = $this->getJson("/llm/{$journal->llm_access_key}/media?media_type=tech")->assertOk();
+        $r2->assertJsonPath('total_items', 3)
+            ->assertJsonPath('filtered_total', 1)
+            ->assertJsonPath('by_type.movie', 1)
+            ->assertJsonPath('by_type.series', 1)
+            ->assertJsonPath('by_type.tech', 1);
+
+        // Web view renders stable pill counts & movie/tech labels
+        $this->actingAs($user)
+            ->get(route('journal.media.index', ['slug' => $journal->slug, 'type' => 'series']))
+            ->assertOk()
+            ->assertSee('Severance')
+            ->assertSee('Movie (1)')
+            ->assertSee('Tech (1)');
+    }
+
+    #[Test]
+    public function italian_locale_translates_owner_intelligence_media_and_places_owner_intelligence_under_life_os(): void
+    {
+        $user = User::factory()->create(['locale' => 'it']);
+        $journal = Journal::factory()->create(['user_id' => $user->id]);
+        app()->setLocale('it');
+
+        $oiHtml = $this->actingAs($user)
+            ->get(route('journal.owner-intelligence.index', ['slug' => $journal->slug]))
+            ->assertOk()
+            ->assertSee('12 Domini Funzionali')
+            ->assertSee('Allora vs. Oggi')
+            ->getContent();
+
+        // Owner Intelligence MUST be inside the Life OS dropdown (not duplicated outside before it)
+        $lifeOsPos = mb_strpos((string) $oiHtml, 'lifeOsOpen');
+        $desktopOiPos = mb_strpos((string) $oiHtml, route('journal.owner-intelligence.index', ['slug' => $journal->slug]));
+        $this->assertNotFalse($lifeOsPos);
+        $this->assertNotFalse($desktopOiPos);
+        $this->assertGreaterThan($lifeOsPos, $desktopOiPos);
+
+        $this->actingAs($user)
+            ->get(route('journal.media.index', ['slug' => $journal->slug]))
+            ->assertOk()
+            ->assertSee('Film (0)')
+            ->assertSee('Serie TV (0)');
+    }
+}

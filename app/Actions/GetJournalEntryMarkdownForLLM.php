@@ -9,6 +9,8 @@ use App\Helpers\TextSanitizer;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\Layout;
+use App\Models\RawEvidence;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -167,6 +169,34 @@ final readonly class GetJournalEntryMarkdownForLLM
         $content = self::entryContent($entry, $moduleKeys);
         if ($content !== '') {
             $lines[] = $content;
+        }
+
+        if (Schema::hasTable('raw_evidence')) {
+            $dateStr = sprintf('%04d-%02d-%02d', $entry->year, $entry->month, $entry->day);
+            $evidences = RawEvidence::query()
+                ->where('journal_id', $journal->id)
+                ->whereDate('entry_date', $dateStr)
+                ->orderBy('id')
+                ->limit(20)
+                ->get();
+
+            if ($evidences->isNotEmpty()) {
+                $lines[] = '';
+                $lines[] = sprintf('## Raw Evidence (%d records)', $evidences->count());
+                foreach ($evidences as $ev) {
+                    $preview = mb_substr(str_replace(["\r", "\n"], ' ', $ev->raw_excerpt_or_transcript), 0, 240);
+                    $suffix = mb_strlen($ev->raw_excerpt_or_transcript) > 240 ? '…' : '';
+                    $lines[] = sprintf(
+                        '- `[%s | %s | sha256:%s]`: %s%s',
+                        $ev->source_type,
+                        $ev->source_identifier,
+                        mb_substr($ev->sha256, 0, 12),
+                        $preview,
+                        $suffix,
+                    );
+                }
+                $lines[] = sprintf('_Fetch full verbatim transcripts via `GET /evidence?date=%s`._', $dateStr);
+            }
         }
 
         return mb_rtrim(implode("\n", $lines)) . "\n";

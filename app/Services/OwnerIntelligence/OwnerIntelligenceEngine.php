@@ -311,7 +311,7 @@ final readonly class OwnerIntelligenceEngine
                 'item_count' => (int) ($row ? $row->item_count : 0),
                 'pending_review_count' => (int) ($row ? $row->pending_review_count : 0),
                 'data_coverage_pct' => (float) ($row ? $row->data_coverage_pct : 0.0),
-                'summary_text' => ($row !== null && $row->summary_text !== null) ? $row->summary_text : 'Not analyzed yet — click Run Analysis.',
+                'summary_text' => ($row !== null && $row->summary_text !== null) ? $row->summary_text : __('Not analyzed yet — click Run Analysis.'),
                 'last_analyzed_at' => $row?->last_analyzed_at?->toIso8601String(),
                 'url' => route('journal.owner-intelligence.domain', ['slug' => $journal->slug, 'domain' => $key]),
                 'analytics_url' => route('journal.analytics.index', ['slug' => $journal->slug]) . '#' . $def['analytics_anchor'],
@@ -431,7 +431,7 @@ final readonly class OwnerIntelligenceEngine
                 'procrastination_rate_pct' => $diff($sA['procrastination_rate_pct'] ?? null, $sB['procrastination_rate_pct'] ?? null),
             ],
             'missing_data_note' => ($periodA['entries_count'] === 0 || $periodB['entries_count'] === 0)
-                ? 'One or both periods have zero recorded entries — missing periods are never imputed as zero/negative.'
+                ? __('One or both periods have zero recorded entries — missing periods are never imputed as zero/negative.')
                 : null,
         ];
     }

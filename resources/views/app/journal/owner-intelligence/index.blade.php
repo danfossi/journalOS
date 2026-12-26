@@ -128,9 +128,9 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
               @endif
             </p>
           </div>
-          @if (!empty($dna->behavioral_tendencies['life_phase']))
+              @if (!empty($dna->behavioral_tendencies['life_phase']))
             <span class="rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-gray-950 dark:text-indigo-300">
-              {{ __('Phase') }}: {{ $dna->behavioral_tendencies['life_phase'] }}
+              {{ __('Phase') }}: {{ __($dna->behavioral_tendencies['life_phase']) }}
             </span>
           @endif
         </div>
@@ -183,18 +183,18 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
           <div class="flex flex-col justify-between rounded-xl border border-l-4 border-gray-200 {{ $colorBorder[$d['color']] ?? 'border-l-gray-400' }} bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-900">
             <div class="space-y-2">
               <div class="flex items-start justify-between gap-2">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $d['label'] }}</h3>
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __($d['label']) }}</h3>
                 @if ($d['pending_review_count'] > 0)
                   <span class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                     {{ $d['pending_review_count'] }} {{ __('review') }}
                   </span>
                 @endif
               </div>
-              <p class="line-clamp-3 text-xs text-gray-600 dark:text-gray-300">{{ $d['summary_text'] }}</p>
+              <p class="line-clamp-3 text-xs text-gray-600 dark:text-gray-300">{{ __($d['summary_text']) }}</p>
 
               <div class="space-y-1 pt-1">
                 <div class="flex items-center justify-between text-[10px] text-gray-500">
-                  <span>{{ __('Data Coverage') }} ({{ $d['item_count'] }} items)</span>
+                  <span>{{ __('Data Coverage') }} ({{ $d['item_count'] }} {{ __('items') }})</span>
                   <span class="font-mono font-semibold">{{ number_format((float) $d['data_coverage_pct'], 0) }}%</span>
                 </div>
                 <div class="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
@@ -295,7 +295,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
             <div class="rounded-lg border border-violet-200/70 bg-violet-50/50 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ $p->title }}</span>
-                <span class="rounded bg-violet-100 px-1.5 py-0.5 font-mono text-[10px] text-violet-800 dark:bg-violet-900/60 dark:text-violet-200">hypothesis</span>
+            <span class="rounded bg-violet-100 px-1.5 py-0.5 font-mono text-[10px] text-violet-800 dark:bg-violet-900/60 dark:text-violet-200">{{ __('hypothesis') }}</span>
               </div>
               <p class="mt-1 text-xs text-gray-700 dark:text-gray-300">{{ $p->description }}</p>
             </div>
@@ -354,19 +354,19 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
 
       <form method="GET" action="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div>
-          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Then — From</label>
+              {{ __('Then — From') }}
           <input type="date" name="from_a" value="{{ $compareInputs['from_a'] }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
         <div>
-          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Then — To</label>
+          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">{{ __('Then — To') }}</label>
           <input type="date" name="to_a" value="{{ $compareInputs['to_a'] }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
         <div>
-          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Now — From</label>
+          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">{{ __('Now — From') }}</label>
           <input type="date" name="from_b" value="{{ $compareInputs['from_b'] }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
         <div>
-          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Now — To</label>
+          <label class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">{{ __('Now — To') }}</label>
           <input type="date" name="to_b" value="{{ $compareInputs['to_b'] }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
         </div>
         <div class="flex items-end">
@@ -380,12 +380,12 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
         @endif
         <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           @foreach ([
-              ['Mood Δ', $comparison['deltas']['mood'] ?? null],
-              ['Energy Δ', $comparison['deltas']['energy'] ?? null],
-              ['Sleep (h) Δ', $comparison['deltas']['sleep_hours'] ?? null],
-              ['Workouts Δ', $comparison['deltas']['workout_days'] ?? null],
-              ['Hobbies Δ', $comparison['deltas']['hobbies_days'] ?? null],
-              ['Procrast. % Δ', $comparison['deltas']['procrastination_rate_pct'] ?? null],
+              [__('Mood Δ'), $comparison['deltas']['mood'] ?? null],
+              [__('Energy Δ'), $comparison['deltas']['energy'] ?? null],
+              [__('Sleep (h) Δ'), $comparison['deltas']['sleep_hours'] ?? null],
+              [__('Workouts Δ'), $comparison['deltas']['workout_days'] ?? null],
+              [__('Hobbies Δ'), $comparison['deltas']['hobbies_days'] ?? null],
+              [__('Procrast. % Δ'), $comparison['deltas']['procrastination_rate_pct'] ?? null],
           ] as [$lbl, $val])
             <div class="rounded-lg bg-gray-50 p-3 text-center dark:bg-gray-950/60">
               <p class="text-[10px] font-medium text-gray-500">{{ $lbl }}</p>

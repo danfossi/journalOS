@@ -172,6 +172,36 @@ final class PeopleGraphTimelineEnhancementsTest extends TestCase
         $entry->save();
         $entry->people()->sync([$p1->id, $p2->id]);
 
+        $ent1 = \App\Models\JournalEntity::query()->create([
+            'journal_id' => $journal->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Giovanni',
+            'normalized_name' => 'giovanni',
+            'journal_person_id' => $p1->id,
+        ]);
+        $ent2 = \App\Models\JournalEntity::query()->create([
+            'journal_id' => $journal->id,
+            'entity_type' => 'person',
+            'canonical_name' => 'Ilaria',
+            'normalized_name' => 'ilaria',
+            'journal_person_id' => $p2->id,
+        ]);
+        $ev = LifeEvent::query()->create([
+            'journal_id' => $journal->id,
+            'journal_entry_id' => $entry->id,
+            'event_type' => 'dinner',
+            'name' => 'Cena Tablo in zona Corso Spezia',
+            'description' => 'Cena al Tablo con Giovanni e Ilaria.',
+            'event_date' => '2026-12-18',
+            'temporal_precision' => TemporalPrecision::Day,
+            'status' => EventStatus::Actual,
+            'inference_level' => InferenceLevel::Observed,
+            'verification_status' => VerificationStatus::Verified,
+            'confidence' => 1.0,
+            'extraction_method' => 'life_event',
+        ]);
+        $ev->entities()->sync([$ent1->id, $ent2->id]);
+
         $service = new KnowledgeGraphService();
         $service->syncGraphFromJournal($journal);
         $snapshot = $service->getGraphSnapshot($journal, 'person');
@@ -187,7 +217,7 @@ final class PeopleGraphTimelineEnhancementsTest extends TestCase
         $this->assertNotEmpty($edge['occurrences']);
         $this->assertSame('2026-12-18', $edge['occurrences'][0]['date']);
         $this->assertStringContainsString('Cena Tablo', $edge['occurrences'][0]['title']);
-        $this->assertContains('Diario', $edge['provenance_sources']);
+        $this->assertContains('Life Event', $edge['provenance_sources']);
 
         $this->actingAs($user)
             ->get(route('journal.graph.index', ['slug' => $journal->slug]))

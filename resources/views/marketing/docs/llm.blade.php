@@ -33,6 +33,7 @@
       ['id' => 'live-discovery', 'title' => 'Live self-describing guide'],
       ['id' => 'mcp', 'title' => 'MCP (Streamable HTTP)'],
       ['id' => 'http-endpoints', 'title' => 'Direct HTTP endpoints (Read & Write)'],
+      ['id' => 'evidence-provenance', 'title' => 'Evidence & Provenance Contract'],
       ['id' => 'modules', 'title' => 'Writable modules & allowed values'],
     ]" />
 
@@ -126,6 +127,9 @@
         <li><code>search_entries</code> — full-text search in notes + combinable filters (`query`, `from`, `to`, `mood`, `energy`, `health`, `day_type`, `work_*`, `physical_activity`, `sexual_activity`, `hobbies`, `weather`, `people`, `tags`)</li>
         <li><code>get_stats</code> — multi-horizon analytics, averages, streaks, distributions, multi-year comparison, and automatic correlations</li>
         <li><code>get_people_intelligence</code> — People Intelligence directory (multi-year day/event/interaction counts &amp; completeness) or full person dossier with paginated history</li>
+        <li><code>get_owner_intelligence</code> — evidence-based Owner Intelligence overview (Personal DNA, 12 domains, patterns, correlations, predictions) or single domain detail</li>
+        <li><code>get_raw_evidence</code> — immutable verbatim raw source evidence (WhatsApp/SMS excerpts, audio transcripts, photo OCR, email, PDF) for fact-checking</li>
+        <li><code>get_media</code> — cultural &amp; media history (`media_type` / `type`, `topic`) with unfiltered `by_type` counters (includes `movie` and `tech`)</li>
       </ul>
 
       <p class="mb-2 text-sm font-semibold">Write tools (exposed only in `read_write` mode)</p>
@@ -138,6 +142,7 @@
         <li><code>manage_reading_books</code> — add (`add_books`) or remove (`remove_books`) books on a date</li>
         <li><code>bulk_update_entries</code> — batch create or update up to 100 entries in one call (`entries`, optional `atomic`)</li>
         <li><code>upsert_person_dossier</code> — merge biographical facts (spouse/partner, children, parents, pets, job, aliases) and 6-dimension psychological profiles (writing style, behavioral patterns, words vs actions, external influences, values/needs/fears, interaction playbook)</li>
+        <li><code>record_raw_evidence</code> — store immutable verbatim excerpts/transcripts deduplicated idempotently by SHA-256</li>
       </ul>
     </div>
 
@@ -151,6 +156,10 @@
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/search?q=...&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;mood=...&amp;people=...&amp;tags=...</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/stats?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/people &amp; GET /people/{id_or_name}?year=YYYY&amp;page=1</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evidence?date=YYYY-MM-DD&amp;source_type=...&amp;q=...</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/evidence (immutable raw evidence, single or items[])</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/events (structured events with provenance &amp; people[])</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/decisions &amp; POST /media &amp; POST /graph/edges</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST|PUT {{ $llmBaseUrl }}/{accessKey}/people (upsert biographical &amp; psychological dossier)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/bulk (up to 100 entries + optional people_profiles)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">PUT|POST {{ $llmBaseUrl }}/{accessKey}/{year}/{month}/{day}</div>
@@ -175,6 +184,27 @@
     "reset_modules": ["travel"],
     "add_books": [{ "name": "Dune", "status": "continued" }]
   }'</pre>
+    </div>
+
+    <div class="mb-10 border-b border-gray-200 pb-10 dark:border-gray-700">
+      <x-marketing.docs.h2 id="evidence-provenance" title="Evidence &amp; Provenance Contract" />
+      <p class="mb-3 text-sm">
+        Store primary verbatim excerpts and transcripts in <code>raw_evidence</code> separately from synthesized diary <code>notes</code> so local models can perform independent fact-checking and counter-analysis.
+      </p>
+      <pre class="mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-4 font-mono text-xs dark:border-gray-700 dark:bg-gray-800">POST {{ $llmBaseUrl }}/{accessKey}/evidence
+{
+  "date": "2026-12-19",
+  "source_type": "whatsapp",
+  "source_identifier": "whatsapp:+393481234567:2026-12-19",
+  "raw_excerpt_or_transcript": "[21:14] Marco: Ci vediamo alle 21:30 al Tablo.",
+  "metadata_json": { "chat": "Marco Rossi" }
+}</pre>
+      <p class="mb-2 text-xs text-gray-600 dark:text-gray-300">
+        Supported <code>source_type</code>: <code>whatsapp</code>, <code>sms</code>, <code>audio_transcript</code>, <code>photo_ocr</code>, <code>pdf</code>, <code>email</code>, <code>csv</code>, <code>note_raw</code>, <code>other</code>. Deduplication is idempotent by <code>sha256</code>. Attach <code>provenance</code> (<code>source_type</code>, <code>source_identifier</code>, <code>evidence_excerpt</code>, <code>inference_level</code>, <code>confidence</code>) to <code>POST /events</code> and <code>POST /assertions</code>.
+      </p>
+      <p class="text-xs text-gray-600 dark:text-gray-300">
+        <strong>Knowledge Graph:</strong> <code>person &harr; person</code> edges are generated only from co-participation in the same single <code>LifeEvent</code> (<code>people[]</code>), declared relationships in People dossiers, or explicit <code>POST /graph/edges</code> — never from same-day <code>people_tags</code> co-occurrence.
+      </p>
     </div>
 
     <div>

@@ -58,6 +58,11 @@ use App\Models\ModuleWeatherInfluence;
 use App\Models\ModuleWork;
 use App\Models\NetWorthSnapshot;
 use App\Models\NutritionItem;
+use App\Models\OwnerIntelligenceEvidence;
+use App\Models\OwnerIntelligenceItem;
+use App\Models\OwnerIntelligenceReport;
+use App\Models\OwnerIntelligenceSnapshot;
+use App\Models\RawEvidence;
 use App\Models\SocialInteraction;
 use App\Models\SourceRecord;
 use App\Models\User;
@@ -285,6 +290,8 @@ final class JournalBackupService
             'attachments_restored' => 0,
             'mobile_devices_restored' => 0,
             'mobile_evidence_restored' => 0,
+            'raw_evidence_restored' => 0,
+            'owner_intelligence_restored' => 0,
         ];
 
         DB::transaction(function () use ($targetJournal, $user, $decoded, &$stats): void {
@@ -318,12 +325,17 @@ final class JournalBackupService
                 if (!is_array($ent) || !is_string($ent['canonical_name'] ?? null)) {
                     continue;
                 }
-                $entity = JournalEntity::query()->firstOrCreate([
+                $normEntName = $ent['normalized_name'] ?? mb_strtolower(mb_trim($ent['canonical_name']));
+                $matchedPerson = ($ent['entity_type'] ?? 'person') === 'person'
+                    ? JournalPerson::query()->where('journal_id', $targetJournal->id)->where('normalized_name', $normEntName)->first()
+                    : null;
+                $entity = JournalEntity::query()->updateOrCreate([
                     'journal_id' => $targetJournal->id,
                     'entity_type' => $ent['entity_type'] ?? 'person',
-                    'normalized_name' => $ent['normalized_name'] ?? mb_strtolower(mb_trim($ent['canonical_name'])),
+                    'normalized_name' => $normEntName,
                 ], [
                     'canonical_name' => $ent['canonical_name'],
+                    'journal_person_id' => $matchedPerson?->id,
                     'description' => $ent['description'] ?? null,
                     'metadata' => $ent['metadata'] ?? null,
                 ]);
@@ -421,7 +433,7 @@ final class JournalBackupService
                 if (!is_array($ev) || !is_string($ev['name'] ?? null)) {
                     continue;
                 }
-                LifeEvent::query()->firstOrCreate([
+                $eventModel = LifeEvent::query()->firstOrCreate([
                     'journal_id' => $targetJournal->id,
                     'name' => $ev['name'],
                     'event_date' => $ev['event_date'] ?? null,
@@ -435,6 +447,21 @@ final class JournalBackupService
                     'confidence' => $ev['confidence'] ?? null,
                     'related_modules' => $ev['related_modules'] ?? null,
                 ]);
+                foreach ((array) ($ev['entities'] ?? []) as $evEnt) {
+                    if (!is_array($evEnt) || !is_string($evEnt['canonical_name'] ?? null)) {
+                        continue;
+                    }
+                    $entType = is_string($evEnt['entity_type'] ?? null) ? $evEnt['entity_type'] : 'person';
+                    $normName = mb_strtolower(mb_trim($evEnt['canonical_name']));
+                    $linkedEnt = JournalEntity::query()->firstOrCreate([
+                        'journal_id' => $targetJournal->id,
+                        'entity_type' => $entType,
+                        'normalized_name' => $normName,
+                    ], [
+                        'canonical_name' => mb_trim($evEnt['canonical_name']),
+                    ]);
+                    $eventModel->entities()->syncWithoutDetaching([$linkedEnt->id => ['role' => $evEnt['role'] ?? 'participant']]);
+                }
                 $stats['events_restored']++;
             }
 
@@ -611,6 +638,8 @@ final class JournalBackupService
                         'inference_level' => $edge['inference_level'] ?? 'observed',
                         'verification_status' => $edge['verification_status'] ?? 'verified',
                         'confidence' => $edge['confidence'] ?? null,
+                        'source_record_id' => isset($edge['source_record_id']) && is_numeric($edge['source_record_id']) ? ($sourceIdMap[(int) $edge['source_record_id']] ?? null) : null,
+                        'metadata' => is_array($edge['metadata'] ?? null) ? $edge['metadata'] : null,
                     ]);
                     $stats['graph_edges_restored']++;
                 }
@@ -815,6 +844,134 @@ final class JournalBackupService
                         'last_synced_at' => $cp['last_synced_at'] ?? now(),
                         'records_synced_total' => (int) ($cp['records_synced_total'] ?? 0),
                         'metadata' => $cp['metadata'] ?? null,
+                    ]);
+                }
+            }
+
+            if (Schema::hasTable('raw_evidence')) {
+                foreach ((array) ($decoded['raw_evidence'] ?? []) as $re) {
+                    if (!is_array($re) || !is_string($re['sha256'] ?? null) || !is_string($re['entry_date'] ?? null) || !is_string($re['raw_excerpt_or_transcript'] ?? null)) {
+                        continue;
+                    }
+                    $parts = explode('-', $re['entry_date']);
+                    $linkedEntry = count($parts) === 3
+                        ? JournalEntry::query()
+                            ->where('journal_id', $targetJournal->id)
+                            ->where('year', (int) $parts[0])
+                            ->where('month', (int) $parts[1])
+                            ->where('day', (int) $parts[2])
+                            ->first()
+                        : null;
+                    RawEvidence::query()->firstOrCreate([
+                        'journal_id' => $targetJournal->id,
+                        'sha256' => $re['sha256'],
+                    ], [
+                        'journal_entry_id' => $linkedEntry?->id,
+                        'entry_date' => $re['entry_date'],
+                        'source_type' => $re['source_type'] ?? 'other',
+                        'source_identifier' => $re['source_identifier'] ?? 'imported',
+                        'raw_excerpt_or_transcript' => $re['raw_excerpt_or_transcript'],
+                        'metadata_json' => is_array($re['metadata_json'] ?? null) ? $re['metadata_json'] : null,
+                    ]);
+                    $stats['raw_evidence_restored']++;
+                }
+            }
+
+            if (Schema::hasTable('owner_intelligence_items')) {
+                foreach ((array) ($decoded['owner_intelligence_items'] ?? []) as $oi) {
+                    if (!is_array($oi) || !is_string($oi['domain_key'] ?? null) || !is_string($oi['attribute_key'] ?? null)) {
+                        continue;
+                    }
+                    $oiItem = OwnerIntelligenceItem::query()->firstOrCreate([
+                        'journal_id' => $targetJournal->id,
+                        'domain_key' => $oi['domain_key'],
+                        'attribute_key' => $oi['attribute_key'],
+                        'version' => (int) ($oi['version'] ?? 1),
+                    ], [
+                        'user_id' => $user->id,
+                        'category' => $oi['category'] ?? 'general',
+                        'title' => $oi['title'] ?? $oi['attribute_key'],
+                        'summary' => $oi['summary'] ?? null,
+                        'structured_value' => is_array($oi['structured_value'] ?? null) ? $oi['structured_value'] : null,
+                        'classification' => $oi['classification'] ?? 'inferred',
+                        'missing_state' => $oi['missing_state'] ?? 'true',
+                        'confidence' => $oi['confidence'] ?? null,
+                        'verification_status' => $oi['verification_status'] ?? 'unverified',
+                        'sensitivity' => $oi['sensitivity'] ?? 'personal',
+                        'sample_size' => (int) ($oi['sample_size'] ?? 0),
+                        'is_current' => (bool) ($oi['is_current'] ?? true),
+                        'is_hidden' => (bool) ($oi['is_hidden'] ?? false),
+                        'change_reason' => $oi['change_reason'] ?? null,
+                        'first_observed_at' => $oi['first_observed_at'] ?? null,
+                        'last_observed_at' => $oi['last_observed_at'] ?? null,
+                        'valid_from' => $oi['valid_from'] ?? null,
+                        'valid_until' => $oi['valid_until'] ?? null,
+                        'analytics_ref' => $oi['analytics_ref'] ?? null,
+                    ]);
+                    foreach ((array) ($oi['evidence'] ?? []) as $evRow) {
+                        if (!is_array($evRow)) {
+                            continue;
+                        }
+                        OwnerIntelligenceEvidence::query()->firstOrCreate([
+                            'journal_id' => $targetJournal->id,
+                            'item_id' => $oiItem->id,
+                            'reference_type' => $evRow['reference_type'] ?? 'journal_entry',
+                            'reference_date' => $evRow['reference_date'] ?? null,
+                            'source_label' => $evRow['source_label'] ?? null,
+                        ], [
+                            'stance' => $evRow['stance'] ?? 'supporting',
+                            'excerpt' => $evRow['excerpt'] ?? null,
+                            'reference_url' => $evRow['reference_url'] ?? null,
+                            'metadata' => is_array($evRow['metadata'] ?? null) ? $evRow['metadata'] : null,
+                        ]);
+                    }
+                    $stats['owner_intelligence_restored']++;
+                }
+
+                foreach ((array) ($decoded['owner_intelligence_reports'] ?? []) as $rep) {
+                    if (!is_array($rep) || !is_string($rep['report_type'] ?? null)) {
+                        continue;
+                    }
+                    OwnerIntelligenceReport::query()->firstOrCreate([
+                        'journal_id' => $targetJournal->id,
+                        'report_type' => $rep['report_type'],
+                        'version' => (int) ($rep['version'] ?? 1),
+                    ], [
+                        'user_id' => $user->id,
+                        'title' => $rep['title'] ?? 'The Mirror',
+                        'period_from' => $rep['period_from'] ?? null,
+                        'period_to' => $rep['period_to'] ?? null,
+                        'generation_mode' => $rep['generation_mode'] ?? 'deterministic',
+                        'model_identifier' => $rep['model_identifier'] ?? null,
+                        'sections' => is_array($rep['sections'] ?? null) ? $rep['sections'] : [],
+                        'evidence_references' => is_array($rep['evidence_references'] ?? null) ? $rep['evidence_references'] : [],
+                        'narrative_summary' => $rep['narrative_summary'] ?? null,
+                        'metadata' => is_array($rep['metadata'] ?? null) ? $rep['metadata'] : null,
+                        'generated_at' => $rep['generated_at'] ?? now(),
+                    ]);
+                }
+
+                foreach ((array) ($decoded['owner_intelligence_snapshots'] ?? []) as $sn) {
+                    if (!is_array($sn) || !is_string($sn['snapshot_type'] ?? null)) {
+                        continue;
+                    }
+                    OwnerIntelligenceSnapshot::query()->firstOrCreate([
+                        'journal_id' => $targetJournal->id,
+                        'snapshot_type' => $sn['snapshot_type'],
+                        'version' => (int) ($sn['version'] ?? 1),
+                    ], [
+                        'user_id' => $user->id,
+                        'period_label' => $sn['period_label'] ?? null,
+                        'period_from' => $sn['period_from'] ?? null,
+                        'period_to' => $sn['period_to'] ?? null,
+                        'overall_coverage_pct' => (float) ($sn['overall_coverage_pct'] ?? 0.0),
+                        'domain_summaries' => is_array($sn['domain_summaries'] ?? null) ? $sn['domain_summaries'] : [],
+                        'key_characteristics' => is_array($sn['key_characteristics'] ?? null) ? $sn['key_characteristics'] : [],
+                        'recurring_patterns' => is_array($sn['recurring_patterns'] ?? null) ? $sn['recurring_patterns'] : [],
+                        'strengths' => is_array($sn['strengths'] ?? null) ? $sn['strengths'] : [],
+                        'vulnerabilities' => is_array($sn['vulnerabilities'] ?? null) ? $sn['vulnerabilities'] : [],
+                        'behavioral_tendencies' => is_array($sn['behavioral_tendencies'] ?? null) ? $sn['behavioral_tendencies'] : [],
+                        'important_changes' => is_array($sn['important_changes'] ?? null) ? $sn['important_changes'] : [],
                     ]);
                 }
             }
@@ -1098,7 +1255,7 @@ final class JournalBackupService
 
         usort($exportedEntries, static fn(array $a, array $b): int => [$a['year'], $a['month'], $a['day']] <=> [$b['year'], $b['month'], $b['day']]);
 
-        $lifeEvents = LifeEvent::query()->where('journal_id', $journal->id)->get()->map(static fn(LifeEvent $e): array => [
+        $lifeEvents = LifeEvent::query()->where('journal_id', $journal->id)->with('entities')->get()->map(static fn(LifeEvent $e): array => [
             'event_type' => $e->event_type,
             'name' => $e->name,
             'description' => $e->description,
@@ -1109,6 +1266,10 @@ final class JournalBackupService
             'verification_status' => $e->verification_status->value,
             'confidence' => $e->confidence,
             'related_modules' => $e->related_modules,
+            'entities' => $e->entities->map(static fn(JournalEntity $ent): array => [
+                'entity_type' => $ent->entity_type->value,
+                'canonical_name' => $ent->canonical_name,
+            ])->all(),
         ])->all();
 
         $goals = Goal::query()->where('journal_id', $journal->id)->with(['milestones', 'progressLogs'])->get()->map(static fn(Goal $g): array => [
@@ -1370,6 +1531,61 @@ final class JournalBackupService
             ])->all()
             : [];
 
+        $rawEvidence = Schema::hasTable('raw_evidence')
+            ? RawEvidence::query()->where('journal_id', $journal->id)->get()->map(static fn(RawEvidence $re): array => [
+                'entry_date' => $re->entry_date->toDateString(),
+                'source_type' => $re->source_type,
+                'source_identifier' => $re->source_identifier,
+                'sha256' => $re->sha256,
+                'raw_excerpt_or_transcript' => $re->raw_excerpt_or_transcript,
+                'metadata_json' => $re->metadata_json,
+                'created_at' => $re->created_at?->toIso8601String(),
+            ])->all()
+            : [];
+
+        $ownerIntelligenceItems = Schema::hasTable('owner_intelligence_items')
+            ? OwnerIntelligenceItem::query()->where('journal_id', $journal->id)->with('evidence')->get()->map(static fn(OwnerIntelligenceItem $oi): array => [
+                'domain_key' => $oi->domain_key,
+                'category' => $oi->category,
+                'attribute_key' => $oi->attribute_key,
+                'title' => $oi->title,
+                'summary' => $oi->summary,
+                'structured_value' => $oi->structured_value,
+                'classification' => $oi->classification,
+                'missing_state' => $oi->missing_state,
+                'confidence' => $oi->confidence,
+                'verification_status' => $oi->verification_status,
+                'sensitivity' => $oi->sensitivity,
+                'sample_size' => $oi->sample_size,
+                'is_current' => $oi->is_current,
+                'is_hidden' => $oi->is_hidden,
+                'version' => $oi->version,
+                'change_reason' => $oi->change_reason,
+                'first_observed_at' => $oi->first_observed_at?->toDateString(),
+                'last_observed_at' => $oi->last_observed_at?->toDateString(),
+                'valid_from' => $oi->valid_from?->toDateString(),
+                'valid_until' => $oi->valid_until?->toDateString(),
+                'analytics_ref' => $oi->analytics_ref,
+                'evidence' => $oi->evidence->map(static fn(OwnerIntelligenceEvidence $ev): array => [
+                    'stance' => $ev->stance,
+                    'reference_type' => $ev->reference_type,
+                    'reference_date' => $ev->reference_date?->toDateString(),
+                    'source_label' => $ev->source_label,
+                    'excerpt' => $ev->excerpt,
+                    'reference_url' => $ev->reference_url,
+                    'metadata' => $ev->metadata,
+                ])->all(),
+            ])->all()
+            : [];
+
+        $ownerIntelligenceReports = Schema::hasTable('owner_intelligence_reports')
+            ? OwnerIntelligenceReport::query()->where('journal_id', $journal->id)->get()->toArray()
+            : [];
+
+        $ownerIntelligenceSnapshots = Schema::hasTable('owner_intelligence_snapshots')
+            ? OwnerIntelligenceSnapshot::query()->where('journal_id', $journal->id)->get()->toArray()
+            : [];
+
         return [
             'format' => self::PORTABLE_FORMAT,
             'exported_at' => now()->toIso8601String(),
@@ -1394,18 +1610,25 @@ final class JournalBackupService
                 'attachments' => count($attachments),
                 'mobile_devices' => count($mobileDevices),
                 'mobile_evidence_items' => count($mobileEvidence),
+                'raw_evidence' => count($rawEvidence),
+                'owner_intelligence_items' => count($ownerIntelligenceItems),
+                'owner_intelligence_reports' => count($ownerIntelligenceReports),
                 'health_metrics' => HealthMetric::query()->where('journal_id', $journal->id)->count(),
                 'nutrition_items' => NutritionItem::query()->where('journal_id', $journal->id)->count(),
                 'social_interactions' => SocialInteraction::query()->where('journal_id', $journal->id)->count(),
                 'budgets' => FinancialBudget::query()->where('journal_id', $journal->id)->count(),
             ],
             'source_records' => $sourceRecords,
+            'raw_evidence' => $rawEvidence,
             'journal_entities' => $entities,
             'data_assertions' => $assertions,
             'journal_attachments' => $attachments,
             'mobile_devices' => $mobileDevices,
             'mobile_evidence_items' => $mobileEvidence,
             'mobile_sync_checkpoints' => $mobileCheckpoints,
+            'owner_intelligence_items' => $ownerIntelligenceItems,
+            'owner_intelligence_reports' => $ownerIntelligenceReports,
+            'owner_intelligence_snapshots' => $ownerIntelligenceSnapshots,
             'entries' => $exportedEntries,
             'life_events' => $lifeEvents,
             'goals' => $goals,

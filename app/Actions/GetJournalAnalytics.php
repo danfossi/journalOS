@@ -595,8 +595,8 @@ final readonly class GetJournalAnalytics
         return [
             'range' => 'all',
             'label' => $availableYears !== []
-                ? sprintf('All-Time (%d–%d)', min($availableYears), max($availableYears))
-                : 'All-Time',
+                ? __('All-Time (:min–:max)', ['min' => min($availableYears), 'max' => max($availableYears)])
+                : __('All-Time'),
             'from_date' => null,
             'to_date' => null,
             'selected_year' => $defaultYear,
@@ -2361,18 +2361,20 @@ final readonly class GetJournalAnalytics
         if ($workout['workout']['n'] >= 2 && $workout['rest']['n'] >= 2 && $workout['mood_delta'] !== null) {
             $delta = (float) $workout['mood_delta'];
             $energyPart = $workout['energy_delta'] !== null
-                ? sprintf(', energy %+.2f', (float) $workout['energy_delta'])
+                ? sprintf(', %s %+.2f', __('energy'), (float) $workout['energy_delta'])
                 : '';
             $insights[] = [
-                'title' => 'Workout impact',
-                'detail' => sprintf(
-                    'On workout days (n=%d) avg mood is %.2f vs %.2f on non-workout days (n=%d): %+.2f mood%s.',
-                    $workout['workout']['n'],
-                    $workout['workout']['avg_mood'],
-                    $workout['rest']['avg_mood'],
-                    $workout['rest']['n'],
-                    $delta,
-                    $energyPart,
+                'title' => (string) __('Workout impact'),
+                'detail' => (string) __(
+                    'On workout days (n=:wn) avg mood is :wm vs :rm on non-workout days (n=:rn): :delta mood:energy.',
+                    [
+                        'wn' => $workout['workout']['n'],
+                        'wm' => number_format((float) $workout['workout']['avg_mood'], 2),
+                        'rm' => number_format((float) $workout['rest']['avg_mood'], 2),
+                        'rn' => $workout['rest']['n'],
+                        'delta' => sprintf('%+.2f', $delta),
+                        'energy' => $energyPart,
+                    ],
                 ),
                 'tone' => $delta >= 0.15 ? 'positive' : ($delta <= -0.15 ? 'negative' : 'neutral'),
             ];
@@ -2382,15 +2384,17 @@ final readonly class GetJournalAnalytics
         $worstSleep = $this->worstGroupByMood($sleepBuckets);
         if ($bestSleep !== null && $worstSleep !== null && $bestSleep['label'] !== $worstSleep['label']) {
             $insights[] = [
-                'title' => 'Sleep sweet spot',
-                'detail' => sprintf(
-                    'Highest mood with %s sleep (%.2f/5, n=%d) vs lowest with %s (%.2f/5, n=%d).',
-                    $bestSleep['label'],
-                    $bestSleep['avg_mood'],
-                    $bestSleep['n'],
-                    $worstSleep['label'],
-                    $worstSleep['avg_mood'],
-                    $worstSleep['n'],
+                'title' => (string) __('Sleep sweet spot'),
+                'detail' => (string) __(
+                    'Highest mood with :best sleep (:bm/5, n=:bn) vs lowest with :worst (:wm/5, n=:wn).',
+                    [
+                        'best' => __($bestSleep['label']),
+                        'bm' => number_format((float) $bestSleep['avg_mood'], 2),
+                        'bn' => $bestSleep['n'],
+                        'worst' => __($worstSleep['label']),
+                        'wm' => number_format((float) $worstSleep['avg_mood'], 2),
+                        'wn' => $worstSleep['n'],
+                    ],
                 ),
                 'tone' => 'positive',
             ];
@@ -2424,16 +2428,18 @@ final readonly class GetJournalAnalytics
         }
 
         $insights[] = [
-            'title' => $title,
-            'detail' => sprintf(
-                '%s averages %.2f/5 mood (n=%d) vs %s at %.2f/5 (n=%d, %+.2f delta).',
-                $best['label'],
-                $best['avg_mood'],
-                $best['n'],
-                $worst['label'],
-                $worst['avg_mood'],
-                $worst['n'],
-                $diff,
+            'title' => (string) __($title),
+            'detail' => (string) __(
+                ':best averages :bm/5 mood (n=:bn) vs :worst at :wm/5 (n=:wn, :delta delta).',
+                [
+                    'best' => __($best['label']),
+                    'bm' => number_format((float) $best['avg_mood'], 2),
+                    'bn' => $best['n'],
+                    'worst' => __($worst['label']),
+                    'wm' => number_format((float) $worst['avg_mood'], 2),
+                    'wn' => $worst['n'],
+                    'delta' => sprintf('%+.2f', $diff),
+                ],
             ),
             'tone' => $diff > 0 ? 'positive' : 'neutral',
         ];

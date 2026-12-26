@@ -921,6 +921,12 @@ final class LlmModuleSchema
             'stats' => 'GET ' . $baseLlmUrl . '/stats?from=YYYY-MM-DD&to=YYYY-MM-DD',
             'people_directory' => 'GET ' . $baseLlmUrl . '/people',
             'person_dossier' => 'GET ' . $baseLlmUrl . '/people/{id_or_name}?year=YYYY&month=M&page=1',
+            'evidence_read' => 'GET ' . $baseLlmUrl . '/evidence?date=YYYY-MM-DD&from=...&to=...&source_type=...&q=...',
+            'events_read' => 'GET ' . $baseLlmUrl . '/events?from=YYYY-MM-DD&to=YYYY-MM-DD',
+            'decisions_read' => 'GET ' . $baseLlmUrl . '/decisions',
+            'media_read' => 'GET ' . $baseLlmUrl . '/media?media_type=... (alias: ?type=...&topic=...)',
+            'graph_read' => 'GET ' . $baseLlmUrl . '/graph',
+            'owner_intelligence' => 'GET ' . $baseLlmUrl . '/owner-intelligence?domain=...',
             'mcp' => 'POST ' . $baseLlmUrl . '/mcp',
         ];
 
@@ -931,6 +937,12 @@ final class LlmModuleSchema
             $endpoints['write_module'] = 'PUT|POST ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
             $endpoints['reset_module'] = 'DELETE ' . $baseLlmUrl . '/{year}/{month}/{day}/modules/{module}';
             $endpoints['bulk_write'] = 'POST ' . $baseLlmUrl . '/bulk';
+            $endpoints['evidence_write'] = 'POST ' . $baseLlmUrl . '/evidence';
+            $endpoints['events_write'] = 'POST ' . $baseLlmUrl . '/events';
+            $endpoints['assertions_write'] = 'POST ' . $baseLlmUrl . '/assertions';
+            $endpoints['decisions_write'] = 'POST ' . $baseLlmUrl . '/decisions';
+            $endpoints['media_write'] = 'POST ' . $baseLlmUrl . '/media';
+            $endpoints['graph_edges_write'] = 'POST ' . $baseLlmUrl . '/graph/edges';
             $endpoints['upsert_people_dossiers'] = 'POST|PUT ' . $baseLlmUrl . '/people (or /people/{id_or_name})';
         }
 
@@ -1033,12 +1045,106 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`, `get_owner_intelligence`, `get_raw_evidence`, `get_media`, `get_decisions`, `get_knowledge_graph`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `upsert_person_dossier`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `record_raw_evidence`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `record_decision`, `record_media`, `upsert_person_dossier`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }
+
+        $lines[] = '';
+        $lines[] = '## Evidence & Provenance Contract';
+        $lines[] = 'Keep **primary verbatim sources** separate from synthesized diary `notes` so local models can always perform fact-checking and counter-analysis.';
+        $lines[] = '';
+        $lines[] = '### 1. Immutable Raw Evidence (`POST /evidence` & `GET /evidence`)';
+        $lines[] = '- Supported `source_type`: `whatsapp`, `sms`, `audio_transcript`, `photo_ocr`, `pdf`, `email`, `csv`, `note_raw`, `other`.';
+        $lines[] = '- Accepts either a single JSON object or `{"items": [ ... ]}` (up to 100 items per call). Deduplicated idempotently by `sha256` (auto-computed if omitted).';
+        $lines[] = '- Query params for `GET ' . $baseLlmUrl . '/evidence`: `date`, `from`, `to`, `source_type`, `q`, `limit` (1–200), `page`.';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "date": "2026-12-19",';
+        $lines[] = '  "source_type": "whatsapp",';
+        $lines[] = '  "source_identifier": "whatsapp:+393481234567:2026-12-19",';
+        $lines[] = '  "raw_excerpt_or_transcript": "[21:14] Marco: Ci vediamo alle 21:30 al Tablo.",';
+        $lines[] = '  "metadata_json": { "chat": "Marco Rossi", "message_count": 1 }';
+        $lines[] = '}';
+        $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 2. Life Events with Provenance (`POST /events`)';
+        $lines[] = '- Attach `source_type`, `source_identifier`, `source_timestamp`, and `evidence_excerpt` directly to every extracted event.';
+        $lines[] = '- **Knowledge Graph rule:** `person <-> person` edges are created ONLY from co-participation in the same single `LifeEvent` (`people[]`), declared family/partner relationships in People dossiers, or explicit `POST /graph/edges` — NEVER from mere same-day `people_tags` co-occurrence.';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "event_type": "dinner",';
+        $lines[] = '  "name": "Cena al Tablo con Giovanni e Ilaria",';
+        $lines[] = '  "event_date": "2026-12-19",';
+        $lines[] = '  "people": ["Giovanni", "Ilaria"],';
+        $lines[] = '  "locations": ["Tablo, Corso Spezia"],';
+        $lines[] = '  "source_type": "whatsapp",';
+        $lines[] = '  "source_identifier": "whatsapp:gruppo-amici:2026-12-19",';
+        $lines[] = '  "evidence_excerpt": "Prenotato al Tablo alle 21:00 per 3",';
+        $lines[] = '  "inference_level": "extracted",';
+        $lines[] = '  "confidence": 0.95';
+        $lines[] = '}';
+        $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 3. Structured Assertions with Provenance (`POST /assertions`)';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "domain": "health",';
+        $lines[] = '  "attribute_key": "resting_heart_rate",';
+        $lines[] = '  "value": 54,';
+        $lines[] = '  "unit": "bpm",';
+        $lines[] = '  "observed_at": "2026-12-19",';
+        $lines[] = '  "inference_level": "observed",';
+        $lines[] = '  "source_type": "wearable",';
+        $lines[] = '  "source_identifier": "garmin:2026-12-19",';
+        $lines[] = '  "evidence_excerpt": "RHR daily summary: 54 bpm"';
+        $lines[] = '}';
+        $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 4. Decisions (`POST /decisions`)';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "title": "Switch homelab storage to ZFS mirror",';
+        $lines[] = '  "decided_at": "2026-12-19",';
+        $lines[] = '  "domain": "personal",';
+        $lines[] = '  "context": "Frequent SMART warnings on single disk",';
+        $lines[] = '  "alternatives": ["Single NVMe", "ZFS mirror"],';
+        $lines[] = '  "selected_option": "ZFS mirror",';
+        $lines[] = '  "expected_outcomes": "Zero downtime on disk failure",';
+        $lines[] = '  "related_project": "homelab"';
+        $lines[] = '}';
+        $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 5. Media & Cultural Intelligence (`POST /media` & `GET /media`)';
+        $lines[] = '- Allowed `media_type` values: `movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`.';
+        $lines[] = '- `GET ' . $baseLlmUrl . '/media` accepts both `?media_type=` and alias `?type=` (plus optional `?topic=`), and **always returns unfiltered `by_type` counts** alongside `filtered_total`.';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "media_type": "movie",';
+        $lines[] = '  "title": "Heat",';
+        $lines[] = '  "creator": "Michael Mann",';
+        $lines[] = '  "consumed_at": "2026-12-19",';
+        $lines[] = '  "completion_status": "completed",';
+        $lines[] = '  "rating": 9,';
+        $lines[] = '  "topics": ["cinema", "thriller"],';
+        $lines[] = '  "related_people": ["Marco"]';
+        $lines[] = '}';
+        $lines[] = '```';
+        $lines[] = '';
+        $lines[] = '### 6. Explicit Knowledge Graph Edges (`POST /graph/edges`)';
+        $lines[] = '- Use this to record confirmed relationships (`person <-> person`, `person <-> project`, etc.) directly.';
+        $lines[] = '```json';
+        $lines[] = '{';
+        $lines[] = '  "source_node_type": "person",';
+        $lines[] = '  "source_label": "Marco Rossi",';
+        $lines[] = '  "relation_type": "colleague_of",';
+        $lines[] = '  "target_node_type": "person",';
+        $lines[] = '  "target_label": "Luca Bianchi",';
+        $lines[] = '  "valid_from": "2023-01-01"';
+        $lines[] = '}';
+        $lines[] = '```';
 
         $lines[] = '';
         $lines[] = '## People Intelligence & Psychological Profiling Instructions';

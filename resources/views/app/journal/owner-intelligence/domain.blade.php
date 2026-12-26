@@ -22,7 +22,7 @@ $badgeClass = [
 
 <x-app-layout :journal="$journal">
   <x-slot:title>
-    {{ $def['label'] }} — {{ __('Owner Intelligence') }}
+    {{ __($def['label']) }} — {{ __('Owner Intelligence') }}
   </x-slot>
 
   <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -38,8 +38,8 @@ $badgeClass = [
         <a href="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400">
           ← {{ __('Back to Owner Intelligence') }}
         </a>
-        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ $def['label'] }}</h1>
-        <p class="max-w-2xl text-xs text-gray-500 dark:text-gray-400">{{ $def['short_description'] }}</p>
+        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __($def['label']) }}</h1>
+        <p class="max-w-2xl text-xs text-gray-500 dark:text-gray-400">{{ __($def['short_description']) }}</p>
       </div>
       <div class="flex items-center gap-2">
         <a href="{{ $detail['analytics_url'] }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800">
@@ -52,7 +52,7 @@ $badgeClass = [
     <div class="flex flex-wrap gap-1.5">
       @foreach ($allDomains as $d)
         <a href="{{ $d['url'] }}" class="rounded-md px-2.5 py-1 text-[11px] font-medium transition {{ $d['domain_key'] === $domainKey ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' }}">
-          {{ $d['label'] }}
+          {{ __($d['label']) }}
         </a>
       @endforeach
     </div>
@@ -60,7 +60,7 @@ $badgeClass = [
     <!-- Disclaimer Banner -->
     @if (!empty($def['disclaimer']))
       <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-        <strong>{{ __('Methodology Note') }}:</strong> {{ $def['disclaimer'] }}
+        <strong>{{ __('Methodology Note') }}:</strong> {{ __($def['disclaimer']) }}
       </div>
     @endif
 
@@ -71,19 +71,19 @@ $badgeClass = [
         <p class="mt-1 text-lg font-semibold text-indigo-600 dark:text-indigo-400">{{ number_format((float) ($record?->data_coverage_pct ?? 0), 1) }}%</p>
       </div>
       <div class="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-900">
-        <p class="text-[10px] font-medium text-gray-500">Observed / Declared</p>
+        <p class="text-[10px] font-medium text-gray-500">{{ __('Observed / Declared') }}</p>
         <p class="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{{ (int) ($record?->observed_count ?? 0) + (int) ($record?->declared_count ?? 0) }}</p>
       </div>
       <div class="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-900">
-        <p class="text-[10px] font-medium text-gray-500">Calculated</p>
+        <p class="text-[10px] font-medium text-gray-500">{{ __('Calculated') }}</p>
         <p class="mt-1 text-lg font-semibold text-sky-600 dark:text-sky-400">{{ (int) ($record?->calculated_count ?? 0) }}</p>
       </div>
       <div class="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-900">
-        <p class="text-[10px] font-medium text-gray-500">Inferred</p>
+        <p class="text-[10px] font-medium text-gray-500">{{ __('Inferred') }}</p>
         <p class="mt-1 text-lg font-semibold text-amber-600 dark:text-amber-400">{{ (int) ($record?->inferred_count ?? 0) }}</p>
       </div>
       <div class="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-900">
-        <p class="text-[10px] font-medium text-gray-500">Validated</p>
+        <p class="text-[10px] font-medium text-gray-500">{{ __('Validated') }}</p>
         <p class="mt-1 text-lg font-semibold text-teal-600 dark:text-teal-400">{{ (int) ($record?->validated_count ?? 0) }}</p>
       </div>
     </div>
@@ -96,23 +96,23 @@ $badgeClass = [
         <form method="POST" action="{{ route('journal.owner-intelligence.identity.store', ['slug' => $journal->slug]) }}" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
           @csrf
           <div>
-            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">Category</label>
+            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">{{ __('Category') }}</label>
             <select name="category" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
-              <option value="value">Personal Value</option>
-              <option value="principle">Principle / Belief</option>
-              <option value="profession">Profession</option>
-              <option value="interest">Interest / Hobby</option>
-              <option value="aspiration">Aspiration</option>
-              <option value="self_perception">Self-Perception</option>
+              <option value="value">{{ __('Personal Value') }}</option>
+              <option value="principle">{{ __('Principle / Belief') }}</option>
+              <option value="profession">{{ __('Profession') }}</option>
+              <option value="interest">{{ __('Interest / Hobby') }}</option>
+              <option value="aspiration">{{ __('Aspiration') }}</option>
+              <option value="self_perception">{{ __('Self-Perception') }}</option>
             </select>
           </div>
           <div>
-            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">Title</label>
-            <input type="text" name="title" required placeholder="e.g. Core value: Autonomy" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">{{ __('Title') }}</label>
+            <input type="text" name="title" required placeholder="{{ __('e.g. Core value: Autonomy') }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
           </div>
           <div>
-            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">Declaration</label>
-            <input type="text" name="value_text" required placeholder="State clearly in your own words..." class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            <label class="mb-1 block text-[11px] font-medium text-gray-700 dark:text-gray-300">{{ __('Declaration') }}</label>
+            <input type="text" name="value_text" required placeholder="{{ __('State clearly in your own words...') }}" class="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
           </div>
           <div class="flex items-end">
             <button type="submit" class="w-full cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">{{ __('Save Declaration') }}</button>
@@ -194,7 +194,7 @@ $badgeClass = [
               <input type="text" name="corrected_title" value="{{ $item->title }}" class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
               <textarea name="corrected_summary" rows="2" class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">{{ $item->summary }}</textarea>
               <input type="text" name="note" placeholder="Optional reason for correction..." class="w-full rounded border border-gray-200 bg-white px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
-              <button type="submit" class="cursor-pointer rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500">Save Correction (creates new version)</button>
+              <button type="submit" class="cursor-pointer rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500">{{ __('Save Correction (creates new version)') }}</button>
             </form>
           </div>
 

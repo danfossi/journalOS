@@ -42,6 +42,7 @@ final class MediaItem extends Model
         'documentary',
         'course',
         'article',
+        'tech',
     ];
 
     public const array COMPLETION_STATUSES = [

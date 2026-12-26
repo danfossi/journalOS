@@ -791,7 +791,7 @@
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
               @foreach ([$corr['workout_vs_rest']['workout'], $corr['workout_vs_rest']['rest']] as $row)
                 <tr>
-                  <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ $row['label'] }}</td>
+                  <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ __($row['label']) }}</td>
                   <td class="py-1.5 text-right text-gray-500">{{ $row['n'] }}</td>
                   <td class="py-1.5 text-right font-semibold text-gray-900 dark:text-gray-100">{{ $row['avg_mood'] !== null ? number_format($row['avg_mood'], 2) : '—' }}</td>
                   <td class="py-1.5 text-right text-gray-700 dark:text-gray-300">{{ $row['avg_energy'] !== null ? number_format($row['avg_energy'], 2) : '—' }}</td>
@@ -818,7 +818,7 @@
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
               @foreach ($corr['sleep_buckets'] as $row)
                 <tr>
-                  <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ $row['label'] }}</td>
+                  <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ __($row['label']) }}</td>
                   <td class="py-1.5 text-right text-gray-500">{{ $row['n'] }}</td>
                   <td class="py-1.5 text-right font-semibold text-gray-900 dark:text-gray-100">{{ $row['avg_mood'] !== null ? number_format($row['avg_mood'], 2) : '—' }}</td>
                   <td class="py-1.5 text-right text-gray-700 dark:text-gray-300">{{ $row['avg_energy'] !== null ? number_format($row['avg_energy'], 2) : '—' }}</td>
@@ -855,7 +855,7 @@
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                   @foreach ($corr[$cKey] as $row)
                     <tr>
-                      <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ $row['label'] }}</td>
+                      <td class="py-1.5 font-medium text-gray-800 dark:text-gray-200">{{ __($row['label']) }}</td>
                       <td class="py-1.5 text-right text-gray-500">{{ $row['n'] }}</td>
                       <td class="py-1.5 text-right font-semibold text-gray-900 dark:text-gray-100">{{ $row['avg_mood'] !== null ? number_format($row['avg_mood'], 2) : '—' }}</td>
                       <td class="py-1.5 text-right text-gray-700 dark:text-gray-300">{{ $row['avg_energy'] !== null ? number_format($row['avg_energy'], 2) : '—' }}</td>
@@ -891,7 +891,7 @@
               @foreach ($dist[$dKey] as $row)
                 <div>
                   <div class="mb-0.5 flex justify-between text-xs">
-                    <span class="text-gray-700 dark:text-gray-300">{{ $row['label'] }}</span>
+                    <span class="text-gray-700 dark:text-gray-300">{{ __($row['label']) }}</span>
                     <span class="font-medium text-gray-900 dark:text-gray-100">{{ $row['count'] }} ({{ $row['pct'] }}%)</span>
                   </div>
                   <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
@@ -1252,7 +1252,7 @@
                 @foreach ($adv['patterns'] as $pat)
                   <div class="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-2.5 py-2 text-xs dark:bg-gray-800/60">
                     <div>
-                      <div class="font-medium text-gray-800 dark:text-gray-200">{{ $pat['label'] }}</div>
+                      <div class="font-medium text-gray-800 dark:text-gray-200">{{ __($pat['label']) }}</div>
                       <div class="text-[11px] text-gray-500 dark:text-gray-400">
                         n={{ $pat['sample_size'] }} &middot; {{ $pat['high_mood_rate_pct'] }}% {{ __('vs baseline') }} {{ $pat['baseline_rate_pct'] }}%
                       </div>

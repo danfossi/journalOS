@@ -70,13 +70,13 @@
             </p>
           </div>
           <span class="rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
-            Coverage: {{ number_format((float) ($activeReport->metadata['overall_coverage_pct'] ?? 0), 1) }}%
+            {{ __('Coverage') }}: {{ number_format((float) ($activeReport->metadata['overall_coverage_pct'] ?? 0), 1) }}%
           </span>
         </div>
 
         @if ($activeReport->narrative_summary)
-          <p class="mt-3 rounded-lg bg-gray-50 p-3.5 text-sm leading-relaxed text-gray-800 dark:bg-gray-950/60 dark:text-gray-200">
-            {{ $activeReport->narrative_summary }}
+        <p class="mt-3 rounded-lg bg-gray-50 p-3.5 text-sm leading-relaxed text-gray-800 dark:bg-gray-950/60 dark:text-gray-200">
+            {{ __($activeReport->narrative_summary) }}
           </p>
         @endif
 
@@ -85,7 +85,7 @@
             <article class="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
               <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
                 <span class="mr-1.5 font-mono text-indigo-600 dark:text-indigo-400">{{ $sec['number'] ?? '' }}.</span>
-                {{ $sec['question'] ?? '' }}
+                {{ __($sec['question'] ?? '') }}
               </h3>
 
               <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -100,7 +100,7 @@
                       <p class="text-[10px] font-semibold uppercase tracking-wide {{ $titleCls }}">{{ $label }}</p>
                       <ul class="mt-1 space-y-1 text-xs text-gray-700 dark:text-gray-300">
                         @foreach ((array) $sec[$key] as $line)
-                          <li>• {{ $line }}</li>
+                          <li>• {{ __($line) }}</li>
                         @endforeach
                       </ul>
                     </div>

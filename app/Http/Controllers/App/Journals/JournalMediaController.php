@@ -19,12 +19,16 @@ final class JournalMediaController extends Controller
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
 
-        $type = is_string($request->query('type')) ? $request->query('type') : 'all';
+        $typeParam = $request->query('media_type', $request->query('type', 'all'));
+        $type = is_string($typeParam) && mb_trim($typeParam) !== '' ? mb_trim($typeParam) : 'all';
+        $topicParam = $request->query('topic', $request->query('interest'));
+        $topic = is_string($topicParam) && mb_trim($topicParam) !== '' ? mb_trim($topicParam) : null;
 
         return view('app.journal.media.index', [
             'journal' => $journal,
-            'analysis' => $service->analyze($journal, $type),
+            'analysis' => $service->analyze($journal, $type, $topic),
             'selectedType' => $type,
+            'selectedTopic' => $topic,
             'mediaTypes' => MediaItem::MEDIA_TYPES,
             'statuses' => MediaItem::COMPLETION_STATUSES,
         ]);

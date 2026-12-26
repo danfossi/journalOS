@@ -37,6 +37,7 @@ use App\Models\JournalEntry;
 use App\Models\LifeEvent;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
+use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
 use App\Services\Intelligence\KnowledgeGraphService;
@@ -88,6 +89,7 @@ final class McpController extends Controller
         'delete_report',
         'record_decision',
         'record_media',
+        'record_raw_evidence',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -117,6 +119,7 @@ final class McpController extends Controller
         'get_pending_raw_evidence',
         'get_people_intelligence',
         'get_owner_intelligence',
+        'get_raw_evidence',
         'update_entry',
         'update_notes',
         'reset_notes',
@@ -136,6 +139,7 @@ final class McpController extends Controller
         'delete_report',
         'record_decision',
         'record_media',
+        'record_raw_evidence',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -269,6 +273,7 @@ final class McpController extends Controller
                 'get_pending_raw_evidence' => $this->callGetPendingRawEvidence($request, $journal, $arguments),
                 'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
                 'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
+                'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
                 'update_notes' => $this->callUpdateNotes($request, $journal, $arguments),
                 'reset_notes' => $this->callResetNotes($request, $journal, $arguments),
@@ -288,6 +293,7 @@ final class McpController extends Controller
                 'delete_report' => $this->callDeleteReport($request, $journal, $arguments),
                 'record_decision' => $this->callRecordDecision($request, $journal, $arguments),
                 'record_media' => $this->callRecordMedia($request, $journal, $arguments),
+                'record_raw_evidence' => $this->callRecordRawEvidence($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -730,9 +736,12 @@ final class McpController extends Controller
     {
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_media', null, null, null, LlmAccessAction::READ)->execute();
 
-        $type = is_string($arguments['media_type'] ?? null) ? $arguments['media_type'] : null;
+        $rawType = $arguments['media_type'] ?? $arguments['type'] ?? null;
+        $type = is_string($rawType) && mb_trim($rawType) !== '' ? mb_trim($rawType) : null;
+        $rawTopic = $arguments['topic'] ?? $arguments['interest'] ?? null;
+        $topic = is_string($rawTopic) && mb_trim($rawTopic) !== '' ? mb_trim($rawTopic) : null;
 
-        return (string) json_encode(app(MediaIntelligenceService::class)->analyze($journal, $type), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return (string) json_encode(app(MediaIntelligenceService::class)->analyze($journal, $type, $topic), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -1740,11 +1749,30 @@ final class McpController extends Controller
             ],
             [
                 'name' => 'get_media',
-                'description' => 'Retrieve cultural & media consumption history (movies, series, books, music, podcasts, videogames, courses) and multi-year interest evolution.',
+                'description' => 'Retrieve cultural & media consumption history (movies, series, books, music, podcasts, videogames, courses, tech) and multi-year interest evolution. by_type always reflects unfiltered totals.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
                         'media_type' => ['type' => 'string', 'enum' => MediaItem::MEDIA_TYPES],
+                        'type' => ['type' => 'string', 'enum' => MediaItem::MEDIA_TYPES, 'description' => 'Alias of media_type.'],
+                        'topic' => ['type' => 'string', 'description' => 'Optional topic/interest filter.'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_raw_evidence',
+                'description' => 'Retrieve immutable verbatim raw evidence records (WhatsApp/SMS excerpts, audio transcripts, photo OCR, email, PDF) stored separately from diary notes for fact-checking and counter-analysis.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'from' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'to' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'source_type' => ['type' => 'string', 'enum' => RawEvidence::SOURCE_TYPES],
+                        'q' => ['type' => 'string'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200],
                     ],
                     'additionalProperties' => false,
                 ],
@@ -2315,7 +2343,7 @@ final class McpController extends Controller
             ],
             [
                 'name' => 'record_media',
-                'description' => 'Record a cultural/media entry (movie, series, book, audiobook, music, album, podcast, videogame, documentary, course, article).',
+                'description' => 'Record a cultural/media entry (movie, series, book, audiobook, music, album, podcast, videogame, documentary, course, article, tech).',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -2334,6 +2362,24 @@ final class McpController extends Controller
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'record_raw_evidence',
+                'description' => 'Store one immutable verbatim raw source evidence record (WhatsApp/SMS excerpt, audio transcript, OCR text, email, PDF) deduplicated idempotently by SHA-256.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'date' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}-\d{2}$'],
+                        'source_type' => ['type' => 'string', 'enum' => RawEvidence::SOURCE_TYPES],
+                        'source_identifier' => ['type' => 'string'],
+                        'raw_excerpt_or_transcript' => ['type' => 'string'],
+                        'sha256' => ['type' => 'string', 'minLength' => 64, 'maxLength' => 64],
+                        'metadata_json' => ['type' => 'object'],
+                    ],
+                    'required' => ['date', 'source_type', 'source_identifier', 'raw_excerpt_or_transcript'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
             [
                 'name' => 'submit_day_synthesis',
@@ -2563,6 +2609,106 @@ final class McpController extends Controller
             : ['owner_intelligence' => $engine->getOverview($journal)];
 
         return (string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetRawEvidence(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_raw_evidence', null, null, null, LlmAccessAction::READ)->execute();
+
+        $query = RawEvidence::query()->where('journal_id', $journal->id);
+        if (is_string($arguments['date'] ?? null) && $arguments['date'] !== '') {
+            $query->whereDate('entry_date', $arguments['date']);
+        }
+        if (is_string($arguments['from'] ?? null) && $arguments['from'] !== '') {
+            $query->whereDate('entry_date', '>=', $arguments['from']);
+        }
+        if (is_string($arguments['to'] ?? null) && $arguments['to'] !== '') {
+            $query->whereDate('entry_date', '<=', $arguments['to']);
+        }
+        if (is_string($arguments['source_type'] ?? null) && $arguments['source_type'] !== '') {
+            $query->where('source_type', $arguments['source_type']);
+        }
+        if (is_string($arguments['q'] ?? null) && mb_trim($arguments['q']) !== '') {
+            $term = '%' . mb_trim($arguments['q']) . '%';
+            $query->where(static function ($q) use ($term): void {
+                $q->where('raw_excerpt_or_transcript', 'like', $term)
+                    ->orWhere('source_identifier', 'like', $term);
+            });
+        }
+
+        $limit = max(1, min(200, (int) ($arguments['limit'] ?? 50)));
+        $rows = $query->orderByDesc('entry_date')->orderByDesc('id')->limit($limit)->get();
+
+        return (string) json_encode([
+            'count' => $rows->count(),
+            'data' => $rows->map(static fn(RawEvidence $e): array => [
+                'id' => $e->id,
+                'date' => $e->entry_date->toDateString(),
+                'source_type' => $e->source_type,
+                'source_identifier' => $e->source_identifier,
+                'sha256' => $e->sha256,
+                'raw_excerpt_or_transcript' => $e->raw_excerpt_or_transcript,
+                'metadata_json' => $e->metadata_json,
+                'created_at' => $e->created_at?->toIso8601String(),
+            ])->all(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordRawEvidence(Request $request, Journal $journal, array $arguments): string
+    {
+        $dateStr = is_string($arguments['date'] ?? null) ? mb_trim($arguments['date']) : '';
+        $sourceType = is_string($arguments['source_type'] ?? null) ? mb_trim($arguments['source_type']) : '';
+        $sourceIdentifier = is_string($arguments['source_identifier'] ?? null) ? mb_trim($arguments['source_identifier']) : '';
+        $rawText = is_string($arguments['raw_excerpt_or_transcript'] ?? null) ? $arguments['raw_excerpt_or_transcript'] : '';
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateStr) || !in_array($sourceType, RawEvidence::SOURCE_TYPES, true) || $sourceIdentifier === '' || $rawText === '') {
+            throw ValidationException::withMessages([
+                'raw_evidence' => 'date (YYYY-MM-DD), valid source_type, source_identifier, and raw_excerpt_or_transcript are required.',
+            ]);
+        }
+
+        [$y, $m, $d] = array_map('intval', explode('-', $dateStr));
+        $entry = JournalEntry::query()
+            ->where('journal_id', $journal->id)
+            ->where('year', $y)
+            ->where('month', $m)
+            ->where('day', $d)
+            ->first();
+
+        $sha = is_string($arguments['sha256'] ?? null) && mb_strlen($arguments['sha256']) === 64
+            ? mb_strtolower($arguments['sha256'])
+            : RawEvidence::computeSha256($sourceType, $sourceIdentifier, $dateStr, $rawText);
+
+        $record = RawEvidence::query()->firstOrCreate(
+            ['journal_id' => $journal->id, 'sha256' => $sha],
+            [
+                'journal_entry_id' => $entry?->id,
+                'entry_date' => $dateStr,
+                'source_type' => $sourceType,
+                'source_identifier' => $sourceIdentifier,
+                'raw_excerpt_or_transcript' => $rawText,
+                'metadata_json' => is_array($arguments['metadata_json'] ?? null) ? $arguments['metadata_json'] : null,
+            ],
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_raw_evidence', $y, $m, $d, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode([
+            'was_created' => $record->wasRecentlyCreated,
+            'evidence' => [
+                'id' => $record->id,
+                'date' => $record->entry_date->toDateString(),
+                'source_type' => $record->source_type,
+                'source_identifier' => $record->source_identifier,
+                'sha256' => $record->sha256,
+            ],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**

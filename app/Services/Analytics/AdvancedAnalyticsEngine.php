@@ -127,7 +127,7 @@ final readonly class AdvancedAnalyticsEngine
         return [
             'methodology_version' => self::METHODOLOGY_VERSION,
             'min_correlation_sample' => self::MIN_CORRELATION_SAMPLE,
-            'causation_disclaimer' => 'Statistical associations, lagged correlations, and patterns are exploratory and do not establish causation.',
+            'causation_disclaimer' => __('Statistical associations, lagged correlations, and patterns are exploratory and do not establish causation.'),
             'data_coverage' => [
                 'date_from' => $rangeStart?->format('Y-m-d'),
                 'date_to' => $rangeEnd?->format('Y-m-d'),
@@ -580,20 +580,20 @@ final readonly class AdvancedAnalyticsEngine
     private function computeDescriptiveStats(array $series, int $daysSpan, ?Carbon $from, ?Carbon $to): array
     {
         $metrics = [
-            'mood' => ['label' => 'Mood (1–5)', 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
-            'energy' => ['label' => 'Energy (1–5)', 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
-            'health' => ['label' => 'Health (1–3)', 'method' => 'ordinal_score_1_3', 'default_kind' => 'observed'],
-            'sleep_hours' => ['label' => 'Sleep duration (h)', 'method' => 'minutes_divided_by_60', 'default_kind' => 'observed'],
-            'sleep_quality' => ['label' => 'Sleep quality (1–5)', 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
-            'workout_minutes' => ['label' => 'Workout duration (min)', 'method' => 'explicit_duration_only', 'default_kind' => 'observed'],
-            'focus_minutes' => ['label' => 'Deep focus (min)', 'method' => 'logged_focus_minutes', 'default_kind' => 'observed'],
-            'caffeine_cups' => ['label' => 'Caffeine (cups)', 'method' => 'explicit_count', 'default_kind' => 'observed'],
-            'screen_time_minutes' => ['label' => 'Screen time (min)', 'method' => 'measured_usage_minutes', 'default_kind' => 'measured'],
-            'resting_heart_rate' => ['label' => 'Resting HR (bpm)', 'method' => 'wearable_or_manual_metric', 'default_kind' => 'measured'],
-            'hrv' => ['label' => 'HRV (ms)', 'method' => 'wearable_or_manual_metric', 'default_kind' => 'measured'],
-            'body_weight' => ['label' => 'Body weight', 'method' => 'scale_or_manual_metric', 'default_kind' => 'measured'],
-            'daily_calories' => ['label' => 'Daily calories (kcal)', 'method' => 'daily_sum_or_module_total', 'default_kind' => 'estimated'],
-            'daily_expense' => ['label' => 'Confirmed daily expenses', 'method' => 'sum_confirmed_pending_tx', 'default_kind' => 'measured'],
+            'mood' => ['label' => __('Mood (1–5)'), 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
+            'energy' => ['label' => __('Energy (1–5)'), 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
+            'health' => ['label' => __('Health (1–3)'), 'method' => 'ordinal_score_1_3', 'default_kind' => 'observed'],
+            'sleep_hours' => ['label' => __('Sleep duration (h)'), 'method' => 'minutes_divided_by_60', 'default_kind' => 'observed'],
+            'sleep_quality' => ['label' => __('Sleep quality (1–5)'), 'method' => 'ordinal_score_1_5', 'default_kind' => 'observed'],
+            'workout_minutes' => ['label' => __('Workout duration (min)'), 'method' => 'explicit_duration_only', 'default_kind' => 'observed'],
+            'focus_minutes' => ['label' => __('Deep focus (min)'), 'method' => 'logged_focus_minutes', 'default_kind' => 'observed'],
+            'caffeine_cups' => ['label' => __('Caffeine (cups)'), 'method' => 'explicit_count', 'default_kind' => 'observed'],
+            'screen_time_minutes' => ['label' => __('Screen time (min)'), 'method' => 'measured_usage_minutes', 'default_kind' => 'measured'],
+            'resting_heart_rate' => ['label' => __('Resting HR (bpm)'), 'method' => 'wearable_or_manual_metric', 'default_kind' => 'measured'],
+            'hrv' => ['label' => __('HRV (ms)'), 'method' => 'wearable_or_manual_metric', 'default_kind' => 'measured'],
+            'body_weight' => ['label' => __('Body weight'), 'method' => 'scale_or_manual_metric', 'default_kind' => 'measured'],
+            'daily_calories' => ['label' => __('Daily calories (kcal)'), 'method' => 'daily_sum_or_module_total', 'default_kind' => 'estimated'],
+            'daily_expense' => ['label' => __('Confirmed daily expenses'), 'method' => 'sum_confirmed_pending_tx', 'default_kind' => 'measured'],
         ];
 
         $out = [];
