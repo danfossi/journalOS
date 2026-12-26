@@ -34,6 +34,7 @@ use App\Models\HistoricalReport;
 use App\Models\Journal;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
+use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeEvent;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
@@ -41,6 +42,7 @@ use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
 use App\Services\Intelligence\KnowledgeGraphService;
+use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
@@ -92,6 +94,7 @@ final class McpController extends Controller
         'record_media',
         'record_raw_evidence',
         'upload_attachment',
+        'resolve_validation_issue',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -121,6 +124,7 @@ final class McpController extends Controller
         'get_pending_raw_evidence',
         'get_people_intelligence',
         'get_owner_intelligence',
+        'get_data_quality',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -144,6 +148,7 @@ final class McpController extends Controller
         'record_media',
         'record_raw_evidence',
         'upload_attachment',
+        'resolve_validation_issue',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -277,6 +282,7 @@ final class McpController extends Controller
                 'get_pending_raw_evidence' => $this->callGetPendingRawEvidence($request, $journal, $arguments),
                 'get_people_intelligence' => $this->callGetPeopleIntelligence($request, $journal, $arguments),
                 'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
+                'get_data_quality' => $this->callGetDataQuality($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -300,6 +306,7 @@ final class McpController extends Controller
                 'record_media' => $this->callRecordMedia($request, $journal, $arguments),
                 'record_raw_evidence' => $this->callRecordRawEvidence($request, $journal, $arguments),
                 'upload_attachment' => $this->callUploadAttachment($request, $journal, $arguments),
+                'resolve_validation_issue' => $this->callResolveValidationIssue($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -1898,11 +1905,26 @@ final class McpController extends Controller
             ],
             [
                 'name' => 'get_owner_intelligence',
-                'description' => 'Retrieve the evidence-based Owner Intelligence overview (Personal DNA snapshot, 12 domain summaries, cross-domain patterns, correlations, anomalies, predictions, latest The Mirror report) or a specific domain detail with provenance and supporting evidence.',
+                'description' => 'Retrieve the evidence-based Owner Intelligence overview (Personal DNA snapshot, 12 domain summaries, cross-domain patterns, correlations, anomalies, predictions, latest Self-Analysis report) or a specific domain detail with provenance and supporting evidence.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
                         'domain' => ['type' => 'string', 'description' => 'Optional domain key (identity, psychological, behavioral, emotional, social, cognitive, physical_health, productivity, goals_aspirations, personal_evolution, strengths_vulnerabilities, predictive).'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_data_quality',
+                'description' => 'Retrieve explainable Knowledge Validation snapshots (separating Completeness, Validation, and Consistency scores) and validation issues (conflicts, duplicates, impossible/stale values, low-confidence inferences).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'status' => ['type' => 'string', 'enum' => ['open', 'confirmed', 'resolved', 'rejected', 'deferred', 'all']],
+                        'type' => ['type' => 'string'],
+                        'severity' => ['type' => 'string', 'enum' => ['low', 'medium', 'high', 'critical', 'all']],
+                        'scan' => ['type' => 'boolean', 'description' => 'If true and write mode is enabled, runs an idempotent scan first.'],
                     ],
                     'additionalProperties' => false,
                 ],
@@ -2424,6 +2446,22 @@ final class McpController extends Controller
                         'metadata' => ['type' => 'object'],
                     ],
                     'required' => ['filename', 'content_base64'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'resolve_validation_issue',
+                'description' => 'Confirm, resolve, reject, or defer a Knowledge Validation issue without destroying original assertions or evidence.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'issue_id' => ['type' => 'integer'],
+                        'action' => ['type' => 'string', 'enum' => KnowledgeValidationIssue::RESOLUTION_ACTIONS],
+                        'note' => ['type' => 'string', 'maxLength' => 2000],
+                        'winning_assertion_id' => ['type' => 'integer'],
+                    ],
+                    'required' => ['issue_id', 'action'],
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
@@ -2990,6 +3028,61 @@ final class McpController extends Controller
             ],
             'isError' => true,
         ], $protocolVersion);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetDataQuality(Request $request, Journal $journal, array $arguments): string
+    {
+        $service = app(KnowledgeValidationService::class);
+        $shouldScan = ($arguments['scan'] ?? false) === true;
+
+        if ($shouldScan && $journal->canLlmWrite()) {
+            $service->scan($journal, $journal->user);
+        }
+
+        $status = is_string($arguments['status'] ?? null) ? $arguments['status'] : 'open';
+        $type = is_string($arguments['type'] ?? null) ? $arguments['type'] : 'all';
+        $severity = is_string($arguments['severity'] ?? null) ? $arguments['severity'] : 'all';
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_data_quality', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode(
+            $service->dashboardData($journal, $status, $type, $severity),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callResolveValidationIssue(Request $request, Journal $journal, array $arguments): string
+    {
+        $issueId = (int) ($arguments['issue_id'] ?? 0);
+        $action = is_string($arguments['action'] ?? null) ? mb_trim($arguments['action']) : '';
+
+        if (!in_array($action, KnowledgeValidationIssue::RESOLUTION_ACTIONS, true)) {
+            throw ValidationException::withMessages([
+                'action' => 'Invalid action. Allowed: ' . implode(', ', KnowledgeValidationIssue::RESOLUTION_ACTIONS),
+            ]);
+        }
+
+        $issue = KnowledgeValidationIssue::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($issueId);
+
+        $resolved = app(KnowledgeValidationService::class)->resolveIssue(
+            issue: $issue,
+            user: $journal->user,
+            action: $action,
+            note: is_string($arguments['note'] ?? null) ? $arguments['note'] : null,
+            winningAssertionId: isset($arguments['winning_assertion_id']) ? (int) $arguments['winning_assertion_id'] : null,
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:resolve_validation_issue', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['issue' => $resolved], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

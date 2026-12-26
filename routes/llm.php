@@ -55,6 +55,7 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/attachments', [Llm\JournalAttachmentLlmController::class, 'index'])->name('llm.journal.attachments.index');
     Route::get('llm/{accessKey}/attachments/{attachment}', [Llm\JournalAttachmentLlmController::class, 'show'])->whereNumber('attachment')->name('llm.journal.attachments.show');
     Route::get('llm/{accessKey}/owner-intelligence', [Llm\JournalPlisController::class, 'ownerIntelligence'])->name('llm.journal.owner-intelligence');
+    Route::get('llm/{accessKey}/quality', [Llm\JournalPlisController::class, 'quality'])->name('llm.journal.quality');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -132,6 +133,11 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
         ->name('llm.journal.evidence.store');
     Route::post('llm/{accessKey}/attachments', [Llm\JournalAttachmentLlmController::class, 'store'])
         ->name('llm.journal.attachments.store');
+    Route::post('llm/{accessKey}/quality/scan', [Llm\JournalPlisController::class, 'scanQuality'])
+        ->name('llm.journal.quality.scan');
+    Route::post('llm/{accessKey}/quality/issues/{issue}/resolve', [Llm\JournalPlisController::class, 'resolveQualityIssue'])
+        ->whereNumber('issue')
+        ->name('llm.journal.quality.issues.resolve');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

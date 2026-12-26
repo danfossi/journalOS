@@ -12,8 +12,8 @@
 | Phase | Title | Status | Checkpoint | Notes |
 |---|---|---|---|---|
 | **Phase 0** | Repository & Architecture Audit | Complete | [`phase-00-audit.md`](CHECKPOINTS/phase-00-audit.md) | Baseline tests verified (`22 passed / 333 assertions`), gap analysis & ADR-001..004 recorded |
-| **Phase 1** | Knowledge Quality & Validation Foundation | Next | `phase-01-knowledge-quality.md` | Conflict detection, duplicate events, impossible/stale checks, explainable scores, Web/API/LLM/MCP |
-| **Phase 2** | Autonomous Life Patterns Discovery | Pending | `phase-02-life-patterns.md` | Extend `owner_intelligence_patterns` with 10 categories, sequences, lifecycle, novelty & contradictions |
+| **Phase 1** | Knowledge Quality & Validation Foundation | Complete | [`phase-01-knowledge-quality.md`](CHECKPOINTS/phase-01-knowledge-quality.md) | `knowledge_validation_issues`, `knowledge_quality_snapshots`, `KnowledgeValidationService`, Web/API/LLM/MCP, EN/IT/FR |
+| **Phase 2** | Autonomous Life Patterns Discovery | Next | `phase-02-life-patterns.md` | Extend `owner_intelligence_patterns` with 10 categories, sequences, lifecycle, novelty & contradictions |
 | **Phase 3** | Personal Evolution Intelligence | Pending | `phase-03-personal-evolution.md` | Longitudinal snapshots, Then vs Now enhancements, values/beliefs temporal tracking |
 | **Phase 4** | Predictive Intelligence | Pending | `phase-04-predictive-intelligence.md` | Immutable prediction history, calibrated uncertainty, post-horizon outcome validation & drift |
 | **Phase 5** | Advanced Behavioral & Decision Intelligence | Pending | `phase-05-behavioral-decision.md` | Behavioral loops, habit models, cognitive bias hypotheses, interventions |

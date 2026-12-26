@@ -14,3 +14,9 @@ Every intelligence record preserves:
 - **PLIS Domains:** `goals`, `goal_milestones`, `goal_progress_logs`, `decisions`, `decision_reviews`, `media_items`, `financial_transactions`, `financial_budgets`, `financial_accounts`, `net_worth_snapshots`, `health_metrics`, `nutrition_items`, `social_interactions`.
 - **AI, Connectors, Reports & Backups:** `ai_memory_items`, `ai_memory_items_fts`, `ai_usage_logs`, `life_insights`, `journal_connectors`, `connector_sync_logs`, `historical_reports`, `historical_report_versions`, `journal_backups`.
 - **Mobile Agent:** `mobile_devices`, `mobile_sync_batches`, `mobile_evidence_items`, `mobile_sync_checkpoints`, `mobile_media_uploads`, `mobile_device_diagnostics`.
+
+
+## Personal Predictive Intelligence — Phase 1 (Knowledge Quality)
+
+- `knowledge_validation_issues`: Idempotent validation queue (`issue_key` unique per journal) storing `conflicting_assertions`, `duplicate_event`, `impossible_value`, `temporal_inconsistency`, `low_confidence_inference`, `stale_assertion`, `unverified_assumption`, `missing_critical_data`, `inconsistent_measurement`, and `entity_association`. Preserves both original assertions/events and `resolution_history` inside `evidence_snapshot`. Statuses: `open`, `confirmed`, `resolved`, `rejected`, `deferred`.
+- `knowledge_quality_snapshots`: Explainable quality snapshots at `knowledge_base`, `domain`, and `period` scopes — strictly separating `completeness_score` (data presence), `validation_score` (verified/observed ratio), and `consistency_score` (conflict/impossible penalty).

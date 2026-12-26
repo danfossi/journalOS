@@ -7,10 +7,12 @@ namespace App\Http\Controllers\App\Journals;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\KnowledgeValidationIssue;
 use App\Models\OwnerIntelligenceFeedback;
 use App\Models\OwnerIntelligenceItem;
 use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
+use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\TimelineHeadlineService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
@@ -309,5 +311,75 @@ final class JournalOwnerIntelligenceController extends Controller
         $store->recordFeedback($journal, $owner, $record, 'delete', 'Deleted from Owner Intelligence UI');
 
         return back()->with('status', __('Intelligence item and its supporting evidence deleted.'));
+    }
+
+    public function validation(Request $request, KnowledgeValidationService $service): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $status = is_string($request->query('status')) ? $request->query('status') : 'open';
+        $type = is_string($request->query('type')) ? $request->query('type') : 'all';
+        $severity = is_string($request->query('severity')) ? $request->query('severity') : 'all';
+
+        $data = $service->dashboardData($journal, $status, $type, $severity);
+
+        return view('app.journal.owner-intelligence.validation', [
+            'journal' => $journal,
+            'data' => $data,
+            'filters' => [
+                'status' => $status,
+                'type' => $type,
+                'severity' => $severity,
+            ],
+        ]);
+    }
+
+    public function scanValidation(Request $request, KnowledgeValidationService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $request->user();
+
+        $result = $service->scan($journal, $owner);
+
+        return back()->with('status', __('Validation scan complete: :created new, :updated updated, :open open issues.', [
+            'created' => $result['created'],
+            'updated' => $result['updated'],
+            'open' => $result['open_issues_count'],
+        ]));
+    }
+
+    public function resolveValidation(
+        Request $request,
+        string $slug,
+        int $issue,
+        KnowledgeValidationService $service,
+    ): RedirectResponse {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $request->user();
+
+        $record = KnowledgeValidationIssue::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($issue);
+
+        $validated = $request->validate([
+            'action' => ['required', 'string', 'in:' . implode(',', KnowledgeValidationIssue::RESOLUTION_ACTIONS)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'winning_assertion_id' => ['nullable', 'integer'],
+        ]);
+
+        $service->resolveIssue(
+            issue: $record,
+            user: $owner,
+            action: $validated['action'],
+            note: $validated['note'] ?? null,
+            winningAssertionId: isset($validated['winning_assertion_id']) ? (int) $validated['winning_assertion_id'] : null,
+        );
+
+        return back()->with('status', __('Validation issue updated (:action). Original evidence preserved.', [
+            'action' => $validated['action'],
+        ]));
     }
 }

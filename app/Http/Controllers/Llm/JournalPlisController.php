@@ -11,12 +11,14 @@ use App\Models\Decision;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\KnowledgeGraphEdge;
+use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
 use App\Services\Intelligence\KnowledgeGraphService;
+use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\LifeInsightsEngine;
 use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
@@ -547,5 +549,68 @@ final class JournalPlisController extends Controller
             'deduplicated' => $deduplicated,
             'items' => $stored,
         ], 201);
+    }
+
+    public function quality(Request $request, KnowledgeValidationService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $status = is_string($request->query('status')) ? $request->query('status') : 'open';
+        $type = is_string($request->query('type')) ? $request->query('type') : 'all';
+        $severity = is_string($request->query('severity')) ? $request->query('severity') : 'all';
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $service->dashboardData($journal, $status, $type, $severity),
+        ]);
+    }
+
+    public function scanQuality(Request $request, KnowledgeValidationService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $journal->user;
+
+        $result = $service->scan($journal, $owner);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'result' => $result,
+        ]);
+    }
+
+    public function resolveQualityIssue(Request $request, string $accessKey, int $issue, KnowledgeValidationService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $journal->user;
+
+        $record = KnowledgeValidationIssue::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($issue);
+
+        $validated = $request->validate([
+            'action' => ['required', 'string', 'in:' . implode(',', KnowledgeValidationIssue::RESOLUTION_ACTIONS)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'winning_assertion_id' => ['nullable', 'integer'],
+        ]);
+
+        $resolved = $service->resolveIssue(
+            issue: $record,
+            user: $owner,
+            action: $validated['action'],
+            note: $validated['note'] ?? null,
+            winningAssertionId: isset($validated['winning_assertion_id']) ? (int) $validated['winning_assertion_id'] : null,
+        );
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'issue' => $resolved,
+        ]);
     }
 }

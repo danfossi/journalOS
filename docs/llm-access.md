@@ -65,6 +65,8 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_raw_evidence` | Read | *(none)* | `date`, `from`, `to`, `source_type`, `q`, `limit`, `page` | Reads immutable verbatim source transcripts (`whatsapp`, `sms`, `audio_transcript`, `photo_ocr`, `pdf`, `email`, `csv`) |
 | `list_attachments` | Read | *(none)* | `date`, `from`, `to`, `sha256`, `mime_type`, `life_event_id`, `q`, `limit`, `page` | Lists uploaded binary attachments (photos, audio, screenshots, PDFs) with SHA-256 checksums and download URLs |
 | `get_owner_intelligence` | Read | *(none)* | `domain` | Reads Owner Intelligence overview (Personal DNA, 12 domains, patterns, correlations, anomalies, predictions, latest Self-Analysis Report) |
+| `get_data_quality` | Read | *(none)* | `status`, `type`, `severity`, `scan` | Reads Knowledge Validation snapshots (Completeness / Validation / Consistency) and open issues |
+| `resolve_validation_issue` | Write | `issue_id`, `action` | `note`, `winning_assertion_id` | Confirms, resolves, rejects, or defers a validation issue without destroying original evidence |
 | `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
 | `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
 | `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |

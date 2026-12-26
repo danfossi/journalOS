@@ -157,6 +157,8 @@
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/stats?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/people &amp; GET /people/{id_or_name}?year=YYYY&amp;page=1</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/owner-intelligence?domain=... (12 domains, Personal DNA, Self-Analysis Report)</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/quality?status=open&amp;type=... (Knowledge Validation scores &amp; issues)</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/quality/scan &amp; POST /quality/issues/{id}/resolve</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/media?type=...|media_type=... (unfiltered <code>by_type</code>, supports <code>movie</code> &amp; <code>tech</code>)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evidence?date=YYYY-MM-DD&amp;source_type=...&amp;q=...</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/attachments?date=YYYY-MM-DD&amp;sha256=...&amp;mime_type=... &amp; GET /attachments/{id}</div>

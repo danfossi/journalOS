@@ -1045,9 +1045,9 @@ final class LlmModuleSchema
         $lines[] = '## MCP (Streamable HTTP JSON-RPC 2.0)';
         $lines[] = '- Endpoint: `POST ' . $baseLlmUrl . '/mcp` (`Content-Type: application/json`)';
         $lines[] = '- Methods: `initialize`, `notifications/initialized` (HTTP `202`), `ping`, `tools/list`, `tools/call`.';
-        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`, `get_owner_intelligence`, `get_raw_evidence`, `list_attachments`, `get_media`, `get_decisions`, `get_knowledge_graph`.';
+        $lines[] = '- Read tools: `get_journal_schema`, `get_entry`, `get_entries`, `search_entries`, `get_stats`, `get_assertions`, `get_events`, `get_entities`, `get_timeline`, `get_goals`, `ask_life_intelligence`, `list_reports`, `get_people_intelligence`, `get_owner_intelligence`, `get_data_quality`, `get_raw_evidence`, `list_attachments`, `get_media`, `get_decisions`, `get_knowledge_graph`.';
         if ($journalInfo['can_write']) {
-            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `record_raw_evidence`, `upload_attachment`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `record_decision`, `record_media`, `upsert_person_dossier`.';
+            $lines[] = '- Write tools: `update_entry`, `update_notes`, `reset_notes`, `update_module`, `reset_module`, `manage_reading_books`, `bulk_update_entries`, `record_assertion`, `record_event`, `record_raw_evidence`, `upload_attachment`, `resolve_validation_issue`, `log_health_metric`, `log_nutrition_item`, `log_social_interaction`, `log_financial_transaction`, `log_digital_activity`, `manage_goal`, `generate_report`, `record_decision`, `record_media`, `upsert_person_dossier`.';
         } else {
             $lines[] = '- Write tools are disabled in `read` mode.';
         }

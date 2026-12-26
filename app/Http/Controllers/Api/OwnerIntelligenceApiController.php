@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Jobs\RecalculateOwnerIntelligenceJob;
 use App\Models\Journal;
+use App\Models\KnowledgeValidationIssue;
 use App\Models\OwnerIntelligenceAnomaly;
 use App\Models\OwnerIntelligenceCorrelation;
 use App\Models\OwnerIntelligenceDomain;
@@ -16,6 +17,7 @@ use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligencePrediction;
 use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
+use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
@@ -440,6 +442,60 @@ final class OwnerIntelligenceApiController extends Controller
             'journal_id' => $journal->id,
             'deleted' => true,
             'item_id' => $itemId,
+        ]);
+    }
+
+    public function quality(Request $request, KnowledgeValidationService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $status = is_string($request->query('status')) ? $request->query('status') : 'open';
+        $type = is_string($request->query('type')) ? $request->query('type') : 'all';
+        $severity = is_string($request->query('severity')) ? $request->query('severity') : 'all';
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'data' => $service->dashboardData($journal, $status, $type, $severity),
+        ]);
+    }
+
+    public function scanQuality(Request $request, KnowledgeValidationService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'result' => $service->scan($journal, $owner),
+        ]);
+    }
+
+    public function resolveQualityIssue(Request $request, KnowledgeValidationService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+        $issueId = (int) $request->route('issue');
+
+        $record = KnowledgeValidationIssue::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($issueId);
+
+        $validated = $request->validate([
+            'action' => ['required', 'string', 'in:' . implode(',', KnowledgeValidationIssue::RESOLUTION_ACTIONS)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'winning_assertion_id' => ['nullable', 'integer'],
+        ]);
+
+        $resolved = $service->resolveIssue(
+            issue: $record,
+            user: $owner,
+            action: $validated['action'],
+            note: $validated['note'] ?? null,
+            winningAssertionId: isset($validated['winning_assertion_id']) ? (int) $validated['winning_assertion_id'] : null,
+        );
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'issue' => $resolved,
         ]);
     }
 

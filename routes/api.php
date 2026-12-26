@@ -72,6 +72,9 @@ Route::name('api.')->group(function (): void {
             Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
             Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
             Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+            Route::get('quality', [OwnerIntelligenceApiController::class, 'quality'])->name('quality');
+            Route::post('quality/scan', [OwnerIntelligenceApiController::class, 'scanQuality'])->name('quality.scan');
+            Route::post('quality/issues/{issue}/resolve', [OwnerIntelligenceApiController::class, 'resolveQualityIssue'])->whereNumber('issue')->name('quality.issues.resolve');
             Route::post('analyze', [OwnerIntelligenceApiController::class, 'analyze'])->name('analyze');
             Route::post('recalculate', [OwnerIntelligenceApiController::class, 'recalculate'])->name('recalculate');
             Route::post('feedback', [OwnerIntelligenceApiController::class, 'feedback'])->name('feedback');
@@ -199,6 +202,9 @@ Route::name('api.')->group(function (): void {
                 Route::get('evolution', [OwnerIntelligenceApiController::class, 'evolution'])->name('evolution');
                 Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
                 Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+                Route::get('quality', [OwnerIntelligenceApiController::class, 'quality'])->name('quality');
+                Route::post('quality/scan', [OwnerIntelligenceApiController::class, 'scanQuality'])->name('quality.scan');
+                Route::post('quality/issues/{issue}/resolve', [OwnerIntelligenceApiController::class, 'resolveQualityIssue'])->whereNumber('issue')->name('quality.issues.resolve');
                 Route::post('analyze', [OwnerIntelligenceApiController::class, 'analyze'])->name('analyze');
                 Route::post('recalculate', [OwnerIntelligenceApiController::class, 'recalculate'])->name('recalculate');
                 Route::post('feedback', [OwnerIntelligenceApiController::class, 'feedback'])->name('feedback');

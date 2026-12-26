@@ -100,3 +100,12 @@ Available under both `/api/owner-intelligence/*` (with optional `?journal_id=`) 
 2. Add its analyzer block inside `App\Services\OwnerIntelligence\OwnerDomainAnalyzers::analyze()`.
 3. Run `OwnerIntelligenceEngine::runAnalysis($journal, $owner, 'full', null, null, true)` — the overview grid, coverage registry, REST API, LLM endpoint, and MCP tool pick it up automatically.
 4. Add targeted PHPUnit assertions in `tests/Feature/OwnerIntelligence/OwnerIntelligenceTest.php`.
+
+
+## Knowledge Validation & Data Quality (Phase 1)
+
+- **Web UI:** `GET /journals/{slug}/owner-intelligence/validation`, `POST .../validation/scan`, `POST .../validation/{issue}/resolve`
+- **Sanctum API:** `GET /api/owner-intelligence/quality`, `POST .../quality/scan`, `POST .../quality/issues/{issue}/resolve` (plus `/api/journals/{id}/owner-intelligence/quality*`)
+- **LLM REST:** `GET /llm/{accessKey}/quality`, `POST /llm/{accessKey}/quality/scan`, `POST /llm/{accessKey}/quality/issues/{issue}/resolve`
+- **MCP Tools:** `get_data_quality` (Read), `resolve_validation_issue` (Write)
+- **Service:** `App\Services\Intelligence\KnowledgeValidationService` (preserves original assertions with `AssertionRevision` snapshots on every resolution; never conflates completeness with factual correctness).

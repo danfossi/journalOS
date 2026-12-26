@@ -21,3 +21,10 @@ Chronological record of phases, technical decisions, tests, and verified checkpo
   - `docs/ARCHITECTURE_DECISIONS.md`
   - `docs/CHECKPOINTS/phase-00-audit.md`
 - **Checkpoint:** [`docs/CHECKPOINTS/phase-00-audit.md`](CHECKPOINTS/phase-00-audit.md)
+
+
+## 2026-12-26 — Phase 1: Knowledge Quality & Validation Foundation
+
+- **Implemented:** `knowledge_validation_issues` & `knowledge_quality_snapshots` migration, `KnowledgeValidationIssue`, `KnowledgeQualitySnapshot`, `KnowledgeValidationService`, Web UI (`/owner-intelligence/validation`), Sanctum API (`/api/owner-intelligence/quality*`), LLM REST (`/llm/{key}/quality*`), MCP tools (`get_data_quality`, `resolve_validation_issue`), IT/FR translations, docs updates.
+- **Verified on VM:** Migration `87.34ms DONE`, Pint fixed 1 style issue (synced back), PHPStan `0 errors`, PHPUnit `9 passed (129 assertions)` in `8.29s`.
+- **Checkpoint:** [`docs/CHECKPOINTS/phase-01-knowledge-quality.md`](CHECKPOINTS/phase-01-knowledge-quality.md)
