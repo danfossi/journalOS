@@ -109,3 +109,11 @@ Available under both `/api/owner-intelligence/*` (with optional `?journal_id=`) 
 - **LLM REST:** `GET /llm/{accessKey}/quality`, `POST /llm/{accessKey}/quality/scan`, `POST /llm/{accessKey}/quality/issues/{issue}/resolve`
 - **MCP Tools:** `get_data_quality` (Read), `resolve_validation_issue` (Write)
 - **Service:** `App\Services\Intelligence\KnowledgeValidationService` (preserves original assertions with `AssertionRevision` snapshots on every resolution; never conflates completeness with factual correctness).
+
+
+## Personal Evolution & Belief Tracking (Phase 3)
+
+- **Service:** `App\Services\OwnerIntelligence\PersonalEvolutionService` — reuses `owner_intelligence_snapshots` (`snapshot_type = 'evolution_snapshot'`) and `owner_intelligence_items` (`domain_key = 'identity'`).
+- **Sensitive categories (`declared` only):** `personal_value`, `declared_principle`, `belief`, `boundary`, `self_perception` cannot be inferred from indirect behavior.
+- **Timeline integration:** `evolution_snapshot` rows appear directly on `/journals/{slug}/timeline` (`module=evolution` or default view).
+- **Web / API / MCP:** `/journals/{slug}/owner-intelligence/evolution`, `/api/owner-intelligence/evolution*`, `/llm/{key}/evolution*`, MCP `get_personal_evolution`, `record_personal_belief`.

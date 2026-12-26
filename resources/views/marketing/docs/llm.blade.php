@@ -161,6 +161,12 @@
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/quality/scan &amp; POST /quality/issues/{id}/resolve</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/patterns?category=...&amp;lifecycle_status=... (discovered life patterns)</div>
         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/patterns/discover &amp; POST /patterns/{id}/status</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evolution?from_a=...&amp;to_a=...&amp;from_b=...&amp;to_b=...&amp;as_of=...</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/evolution/snapshot &amp; POST /evolution/beliefs</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/predictions (immutable forecasts &amp; drift metrics)</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/predictions/generate &amp; POST /predictions/evaluate</div>
+        <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/behavioral &amp; GET /decisions/analysis</div>
+        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 dark:border-amber-800 dark:bg-amber-950/30">POST {{ $llmBaseUrl }}/{accessKey}/behavioral/analyze</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/media?type=...|media_type=... (unfiltered <code>by_type</code>, supports <code>movie</code> &amp; <code>tech</code>)</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/evidence?date=YYYY-MM-DD&amp;source_type=...&amp;q=...</div>
         <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">GET {{ $llmBaseUrl }}/{accessKey}/attachments?date=YYYY-MM-DD&amp;sha256=...&amp;mime_type=... &amp; GET /attachments/{id}</div>

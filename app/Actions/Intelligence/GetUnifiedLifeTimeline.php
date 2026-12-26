@@ -16,6 +16,7 @@ use App\Models\JournalTag;
 use App\Models\LifeEvent;
 use App\Models\LifeEventRelation;
 use App\Models\LifeEventSource;
+use App\Models\OwnerIntelligenceSnapshot;
 use App\Models\SourceRecord;
 use App\Services\Intelligence\TimelineHeadlineService;
 use Carbon\Carbon;
@@ -229,6 +230,64 @@ final readonly class GetUnifiedLifeTimeline
 
                     $moduleItemCount++;
                     $items[] = $moduleItem;
+                }
+            }
+        }
+
+        if ($module === null || $module === 'evolution') {
+            $evoSnapshots = OwnerIntelligenceSnapshot::query()
+                ->where('journal_id', $this->journal->id)
+                ->where('snapshot_type', 'evolution_snapshot')
+                ->whereNotNull('period_to')
+                ->whereDate('period_to', '>=', $rangeStart->format('Y-m-d'))
+                ->whereDate('period_to', '<=', $rangeEnd->format('Y-m-d'))
+                ->orderByDesc('period_to')
+                ->get();
+
+            foreach ($evoSnapshots as $snap) {
+                $dStr = $snap->period_to !== null ? Carbon::parse($snap->period_to)->format('Y-m-d') : now()->format('Y-m-d');
+                $evoItem = [
+                    'uid' => 'evolution:' . $snap->id,
+                    'kind' => 'evolution_snapshot',
+                    'life_event_id' => null,
+                    'journal_entry_id' => null,
+                    'date' => $dStr,
+                    'time' => null,
+                    'sort_key' => $dStr . 'T23:58#0:' . mb_str_pad((string) $snap->id, 10, '0', STR_PAD_LEFT),
+                    'event_type' => 'milestone',
+                    'title' => (string) __('Evolution Snapshot v:version: :label', [
+                        'version' => $snap->version,
+                        'label' => $snap->period_label ?? $dStr,
+                    ]),
+                    'description' => (string) __('Longitudinal snapshot capturing coverage (:cov%) and evolving personal dimensions.', [
+                        'cov' => number_format((float) $snap->overall_coverage_pct, 1),
+                    ]),
+                    'duration_minutes' => null,
+                    'temporal_precision' => 'day',
+                    'date_uncertainty' => null,
+                    'is_uncertain' => false,
+                    'status' => 'actual',
+                    'inference_level' => 'calculated',
+                    'verification_status' => 'verified',
+                    'confidence' => 0.9,
+                    'modules' => ['evolution'],
+                    'people' => [],
+                    'places' => [],
+                    'projects' => [],
+                    'organizations' => [],
+                    'activities' => [],
+                    'tags' => [],
+                    'sources' => [],
+                    'source_count' => 0,
+                    'relations' => [],
+                    'has_duplicate_candidates' => false,
+                    'conflict_group_key' => null,
+                    'attachments' => [],
+                    'entry_url' => route('journal.owner-intelligence.evolution', ['slug' => $this->journal->slug]),
+                ];
+
+                if ($this->matchesFilters($evoItem, $eventType, $module, $personNorm, $tagNorm, $sourceType, $inferenceLevel, $status, $searchNeedle)) {
+                    $items[] = $evoItem;
                 }
             }
         }

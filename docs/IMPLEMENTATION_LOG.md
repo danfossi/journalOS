@@ -36,3 +36,11 @@ Chronological record of phases, technical decisions, tests, and verified checkpo
 - **Fixes during verification:** Corrected `FinancialTransaction` columns (`status`/`occurred_at` → `transaction_status`/`transacted_at`) caught by PHPStan.
 - **Verified on VM:** Migration `140.30ms DONE`, Pint `PASS`, PHPStan `0 errors`, PHPUnit `25 passed (345 assertions)` in `10.76s`, Vite `app-C_xH9V5r.css`, `journalos.service` active.
 - **Checkpoint:** [`docs/CHECKPOINTS/phase-02-life-patterns.md`](CHECKPOINTS/phase-02-life-patterns.md)
+
+
+## 2026-12-26 — Phases 3, 4 & 5: Evolution, Predictive Intelligence & Behavioral/Decision Loops
+
+- **Phase 3:** `PersonalEvolutionService`, Timeline integration (`whereDate` fix for SQLite), `/owner-intelligence/evolution`, Sanctum/LLM/MCP (`get_personal_evolution`, `record_personal_belief`), checkpoint [`phase-03-personal-evolution.md`](CHECKPOINTS/phase-03-personal-evolution.md).
+- **Phase 4:** Migration `2026_12_27_100003_create_predictive_intelligence_tables.php` (`68.79ms`), `PredictiveIntelligenceService`, immutable forecasts across 7 domains & 3 horizons, outcome validation + drift, `/owner-intelligence/predictions`, Sanctum/LLM/MCP, checkpoint [`phase-04-predictive-intelligence.md`](CHECKPOINTS/phase-04-predictive-intelligence.md).
+- **Phase 5:** Migration `2026_12_27_100004_create_behavioral_and_decision_intelligence_tables.php` (`64.04ms`), `BehavioralIntelligenceService`, `DecisionIntelligenceService::analyzeQualityAndBiases()`, Blade `$behavioralLoop` fix, `/owner-intelligence/behavioral`, Sanctum/LLM/MCP, checkpoint [`phase-05-behavioral-decision.md`](CHECKPOINTS/phase-05-behavioral-decision.md).
+- **Combined VM verification:** Pint `PASS`, PHPStan `0 errors`, PHPUnit `18 passed (205 assertions)` in `7.70s`.

@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\RecalculateOwnerIntelligenceJob;
+use App\Models\IntelligenceBehavioralExperiment;
+use App\Models\IntelligenceModelEvaluation;
+use App\Models\IntelligencePredictionRecord;
 use App\Models\Journal;
 use App\Models\KnowledgeValidationIssue;
 use App\Models\OwnerIntelligenceAnomaly;
@@ -17,11 +20,15 @@ use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligencePrediction;
 use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
+use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\KnowledgeValidationService;
+use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
+use App\Services\OwnerIntelligence\PersonalEvolutionService;
+use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
 use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -272,16 +279,96 @@ final class OwnerIntelligenceApiController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'data' => $query->orderByDesc('is_sufficient_evidence')->get(),
+            'records' => IntelligencePredictionRecord::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('predicted_at')
+                ->limit(100)
+                ->get(),
+            'evaluations' => IntelligenceModelEvaluation::query()
+                ->where('journal_id', $journal->id)
+                ->get(),
         ]);
     }
 
-    public function evolution(Request $request): JsonResponse
+    public function generatePredictions(Request $request, PredictiveIntelligenceService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $validated = $request->validate(['horizon_type' => ['nullable', 'string', 'in:short,medium,long']]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'records' => $service->generateForecasts($journal, $request->user(), $validated['horizon_type'] ?? 'medium'),
+        ], 201);
+    }
+
+    public function evaluatePredictions(Request $request, PredictiveIntelligenceService $service): JsonResponse
     {
         $journal = $this->resolveJournal($request);
 
+        return response()->json([
+            'journal_id' => $journal->id,
+            'result' => $service->evaluateMaturedPredictions($journal, $request->user()),
+        ]);
+    }
+
+    public function behavioral(
+        Request $request,
+        BehavioralIntelligenceService $service,
+        DecisionIntelligenceService $decisionService,
+    ): JsonResponse {
+        $journal = $this->resolveJournal($request);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'behavioral' => $service->analyze($journal, $request->user()),
+            'decision_analysis' => $decisionService->analyzeQualityAndBiases($journal),
+        ]);
+    }
+
+    public function analyzeBehavioral(Request $request, BehavioralIntelligenceService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'behavioral' => $service->analyze($journal, $request->user()),
+        ]);
+    }
+
+    public function updateExperiment(Request $request, BehavioralIntelligenceService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $expId = (int) $request->route('experiment');
+
+        $record = IntelligenceBehavioralExperiment::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($expId);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:' . implode(',', IntelligenceBehavioralExperiment::STATUSES)],
+            'actual_outcome' => ['nullable', 'string', 'max:2000'],
+            'outcome_rating' => ['nullable', 'integer', 'min:1', 'max:10'],
+        ]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'experiment' => $service->updateExperiment(
+                $record,
+                $validated['status'],
+                $validated['actual_outcome'] ?? null,
+                isset($validated['outcome_rating']) ? (int) $validated['outcome_rating'] : null,
+            ),
+        ]);
+    }
+
+    public function evolution(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $asOf = is_string($request->query('as_of')) && $request->query('as_of') !== '' ? $request->query('as_of') : null;
+
         $snapshots = OwnerIntelligenceSnapshot::query()
             ->where('journal_id', $journal->id)
-            ->where('snapshot_type', 'personal_dna')
+            ->whereIn('snapshot_type', ['personal_dna', 'evolution_snapshot'])
             ->orderByDesc('version')
             ->limit(20)
             ->get();
@@ -297,10 +384,11 @@ final class OwnerIntelligenceApiController extends Controller
             'journal_id' => $journal->id,
             'snapshots' => $snapshots,
             'items' => $items,
+            'beliefs' => $service->getBeliefEvolution($journal, $asOf),
         ]);
     }
 
-    public function comparisons(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
+    public function comparisons(Request $request, PersonalEvolutionService $service): JsonResponse
     {
         $journal = $this->resolveJournal($request);
 
@@ -313,7 +401,7 @@ final class OwnerIntelligenceApiController extends Controller
 
         return response()->json([
             'journal_id' => $journal->id,
-            'comparison' => $engine->comparePeriods(
+            'comparison' => $service->comparePeriods(
                 $journal,
                 $validated['from_a'],
                 $validated['to_a'],
@@ -321,6 +409,49 @@ final class OwnerIntelligenceApiController extends Controller
                 $validated['to_b'],
             ),
         ]);
+    }
+
+    public function captureEvolutionSnapshot(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'label' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'snapshot' => $service->captureSnapshot($journal, $owner, $validated['from'] ?? null, $validated['to'] ?? null, $validated['label'] ?? null),
+        ], 201);
+    }
+
+    public function storeBelief(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $owner = $request->user();
+        $validated = $request->validate([
+            'category' => ['required', 'string', 'in:' . implode(',', PersonalEvolutionService::KNOWLEDGE_CATEGORIES)],
+            'title' => ['required', 'string', 'max:200'],
+            'statement' => ['required', 'string', 'max:2000'],
+            'valid_from' => ['nullable', 'date_format:Y-m-d'],
+            'attribute_key' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'belief' => $service->recordKnowledgeBelief(
+                $journal,
+                $owner,
+                $validated['category'],
+                $validated['title'],
+                $validated['statement'],
+                'declared',
+                $validated['valid_from'] ?? null,
+                $validated['attribute_key'] ?? null,
+            ),
+        ], 201);
     }
 
     public function mirror(Request $request, TheMirrorService $mirrorService): JsonResponse

@@ -31,6 +31,9 @@ use App\Models\DataAssertion;
 use App\Models\Decision;
 use App\Models\Goal;
 use App\Models\HistoricalReport;
+use App\Models\IntelligenceBehavioralExperiment;
+use App\Models\IntelligenceModelEvaluation;
+use App\Models\IntelligencePredictionRecord;
 use App\Models\Journal;
 use App\Models\JournalEntity;
 use App\Models\JournalEntry;
@@ -50,9 +53,12 @@ use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PeopleIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
+use App\Services\OwnerIntelligence\PersonalEvolutionService;
+use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -99,6 +105,10 @@ final class McpController extends Controller
         'resolve_validation_issue',
         'discover_life_patterns',
         'update_pattern_status',
+        'record_personal_belief',
+        'generate_predictions',
+        'evaluate_predictions',
+        'update_behavioral_experiment',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -130,6 +140,10 @@ final class McpController extends Controller
         'get_owner_intelligence',
         'get_data_quality',
         'get_life_patterns',
+        'get_personal_evolution',
+        'get_predictions',
+        'get_behavioral_intelligence',
+        'get_decision_analysis',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -156,6 +170,10 @@ final class McpController extends Controller
         'resolve_validation_issue',
         'discover_life_patterns',
         'update_pattern_status',
+        'record_personal_belief',
+        'generate_predictions',
+        'evaluate_predictions',
+        'update_behavioral_experiment',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -291,6 +309,10 @@ final class McpController extends Controller
                 'get_owner_intelligence' => $this->callGetOwnerIntelligence($request, $journal, $arguments),
                 'get_data_quality' => $this->callGetDataQuality($request, $journal, $arguments),
                 'get_life_patterns' => $this->callGetLifePatterns($request, $journal, $arguments),
+                'get_personal_evolution' => $this->callGetPersonalEvolution($request, $journal, $arguments),
+                'get_predictions' => $this->callGetPredictions($request, $journal),
+                'get_behavioral_intelligence' => $this->callGetBehavioralIntelligence($request, $journal),
+                'get_decision_analysis' => $this->callGetDecisionAnalysis($request, $journal),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -317,6 +339,10 @@ final class McpController extends Controller
                 'resolve_validation_issue' => $this->callResolveValidationIssue($request, $journal, $arguments),
                 'discover_life_patterns' => $this->callDiscoverLifePatterns($request, $journal),
                 'update_pattern_status' => $this->callUpdatePatternStatus($request, $journal, $arguments),
+                'record_personal_belief' => $this->callRecordPersonalBelief($request, $journal, $arguments),
+                'generate_predictions' => $this->callGeneratePredictions($request, $journal, $arguments),
+                'evaluate_predictions' => $this->callEvaluatePredictions($request, $journal),
+                'update_behavioral_experiment' => $this->callUpdateBehavioralExperiment($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -1954,6 +1980,52 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_personal_evolution',
+                'description' => 'Retrieve longitudinal Personal Evolution comparisons (with tracking-methodology warnings) and versioned values/beliefs history (optionally as_of a past date).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'from_a' => ['type' => 'string'],
+                        'to_a' => ['type' => 'string'],
+                        'from_b' => ['type' => 'string'],
+                        'to_b' => ['type' => 'string'],
+                        'as_of' => ['type' => 'string'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_predictions',
+                'description' => 'Retrieve immutable statistical predictions across 7 life domains along with uncertainty bounds, insufficient-evidence markers, and model evaluation/drift metrics.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_behavioral_intelligence',
+                'description' => 'Retrieve explicit TRIGGER → CONTEXT → BEHAVIOR → CONSEQUENCE loops, habit lifecycle tracking, and suggested user-controlled experiments.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'get_decision_analysis',
+                'description' => 'Analyze decision quality (expectation accuracy, avg score, overdue reviews) and evidence-grounded cognitive bias hypotheses (analytical only, never diagnoses).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2511,6 +2583,61 @@ final class McpController extends Controller
                         'note' => ['type' => 'string', 'maxLength' => 2000],
                     ],
                     'required' => ['pattern_id', 'status'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'record_personal_belief',
+                'description' => 'Record a versioned, explicitly declared personal value, principle, belief, priority, or boundary (never inferred for sensitive categories).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'category' => ['type' => 'string', 'enum' => PersonalEvolutionService::KNOWLEDGE_CATEGORIES],
+                        'title' => ['type' => 'string', 'maxLength' => 200],
+                        'statement' => ['type' => 'string', 'maxLength' => 2000],
+                        'valid_from' => ['type' => 'string'],
+                        'attribute_key' => ['type' => 'string'],
+                    ],
+                    'required' => ['category', 'title', 'statement'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'generate_predictions',
+                'description' => 'Generate new immutable statistical forecasts across 7 domains (withholds predictions whenever historical sample size is insufficient).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'horizon_type' => ['type' => 'string', 'enum' => ['short', 'medium', 'long']],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'evaluate_predictions',
+                'description' => 'Evaluate matured pending predictions against actual subsequent observations and recompute MAE, Brier, FP/FN, and drift indicators.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => new stdClass(),
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'update_behavioral_experiment',
+                'description' => 'Adopt, complete, abandon, or dismiss a suggested behavioral intervention experiment (always user-controlled).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'experiment_id' => ['type' => 'integer'],
+                        'status' => ['type' => 'string', 'enum' => IntelligenceBehavioralExperiment::STATUSES],
+                        'actual_outcome' => ['type' => 'string', 'maxLength' => 2000],
+                        'outcome_rating' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10],
+                    ],
+                    'required' => ['experiment_id', 'status'],
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
@@ -3191,6 +3318,135 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:update_pattern_status', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['pattern' => $updated], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetPersonalEvolution(Request $request, Journal $journal, array $arguments): string
+    {
+        $service = app(PersonalEvolutionService::class);
+        $comparison = null;
+        if (isset($arguments['from_a'], $arguments['to_a'], $arguments['from_b'], $arguments['to_b'])) {
+            $comparison = $service->comparePeriods(
+                $journal,
+                (string) $arguments['from_a'],
+                (string) $arguments['to_a'],
+                (string) $arguments['from_b'],
+                (string) $arguments['to_b'],
+            );
+        }
+        $asOf = is_string($arguments['as_of'] ?? null) && $arguments['as_of'] !== '' ? $arguments['as_of'] : null;
+
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_personal_evolution', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode(
+            ['comparison' => $comparison, 'beliefs' => $service->getBeliefEvolution($journal, $asOf)],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callRecordPersonalBelief(Request $request, Journal $journal, array $arguments): string
+    {
+        $category = is_string($arguments['category'] ?? null) ? mb_trim($arguments['category']) : '';
+        $title = is_string($arguments['title'] ?? null) ? mb_trim($arguments['title']) : '';
+        $statement = is_string($arguments['statement'] ?? null) ? mb_trim($arguments['statement']) : '';
+
+        if (!in_array($category, PersonalEvolutionService::KNOWLEDGE_CATEGORIES, true) || $title === '' || $statement === '') {
+            throw ValidationException::withMessages(['category' => 'Valid category, title, and statement are required.']);
+        }
+
+        $belief = app(PersonalEvolutionService::class)->recordKnowledgeBelief(
+            $journal,
+            $journal->user,
+            $category,
+            $title,
+            $statement,
+            'declared',
+            is_string($arguments['valid_from'] ?? null) ? $arguments['valid_from'] : null,
+            is_string($arguments['attribute_key'] ?? null) ? $arguments['attribute_key'] : null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:record_personal_belief', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['belief' => $belief], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetPredictions(Request $request, Journal $journal): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_predictions', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'records' => IntelligencePredictionRecord::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('predicted_at')
+                ->limit(100)
+                ->get(),
+            'evaluations' => IntelligenceModelEvaluation::query()
+                ->where('journal_id', $journal->id)
+                ->get(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGeneratePredictions(Request $request, Journal $journal, array $arguments): string
+    {
+        $horizon = is_string($arguments['horizon_type'] ?? null) ? $arguments['horizon_type'] : 'medium';
+        $records = app(PredictiveIntelligenceService::class)->generateForecasts($journal, $journal->user, $horizon);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:generate_predictions', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['records' => $records], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callEvaluatePredictions(Request $request, Journal $journal): string
+    {
+        $res = app(PredictiveIntelligenceService::class)->evaluateMaturedPredictions($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:evaluate_predictions', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode($res, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetBehavioralIntelligence(Request $request, Journal $journal): string
+    {
+        $res = app(BehavioralIntelligenceService::class)->analyze($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_behavioral_intelligence', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode($res, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function callGetDecisionAnalysis(Request $request, Journal $journal): string
+    {
+        $res = app(DecisionIntelligenceService::class)->analyzeQualityAndBiases($journal);
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_decision_analysis', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode(['analysis' => $res], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callUpdateBehavioralExperiment(Request $request, Journal $journal, array $arguments): string
+    {
+        $expId = (int) ($arguments['experiment_id'] ?? 0);
+        $status = is_string($arguments['status'] ?? null) ? mb_trim($arguments['status']) : '';
+        if (!in_array($status, IntelligenceBehavioralExperiment::STATUSES, true)) {
+            throw ValidationException::withMessages(['status' => 'Invalid experiment status.']);
+        }
+
+        $record = IntelligenceBehavioralExperiment::query()->where('journal_id', $journal->id)->findOrFail($expId);
+        $updated = app(BehavioralIntelligenceService::class)->updateExperiment(
+            $record,
+            $status,
+            is_string($arguments['actual_outcome'] ?? null) ? $arguments['actual_outcome'] : null,
+            isset($arguments['outcome_rating']) ? (int) $arguments['outcome_rating'] : null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:update_behavioral_experiment', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['experiment' => $updated], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

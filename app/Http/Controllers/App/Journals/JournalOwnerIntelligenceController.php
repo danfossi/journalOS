@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\App\Journals;
 
 use App\Http\Controllers\Controller;
+use App\Models\IntelligenceBehavioralExperiment;
+use App\Models\IntelligenceModelEvaluation;
+use App\Models\IntelligencePredictionRecord;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\KnowledgeValidationIssue;
@@ -12,12 +15,17 @@ use App\Models\OwnerIntelligenceFeedback;
 use App\Models\OwnerIntelligenceItem;
 use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
+use App\Models\OwnerIntelligenceSnapshot;
+use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\TimelineHeadlineService;
+use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
+use App\Services\OwnerIntelligence\PersonalEvolutionService;
+use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
 use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -455,5 +463,197 @@ final class JournalOwnerIntelligenceController extends Controller
         $service->transitionLifecycle($record, $validated['status'], $validated['note'] ?? null);
 
         return back()->with('status', __('Pattern status updated to :status.', ['status' => $validated['status']]));
+    }
+
+    public function evolution(Request $request, PersonalEvolutionService $service): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $inputs = [
+            'from_a' => is_string($request->query('from_a')) ? $request->query('from_a') : now()->subYear()->startOfYear()->toDateString(),
+            'to_a' => is_string($request->query('to_a')) ? $request->query('to_a') : now()->subYear()->endOfYear()->toDateString(),
+            'from_b' => is_string($request->query('from_b')) ? $request->query('from_b') : now()->startOfYear()->toDateString(),
+            'to_b' => is_string($request->query('to_b')) ? $request->query('to_b') : now()->toDateString(),
+            'as_of' => is_string($request->query('as_of')) && $request->query('as_of') !== '' ? $request->query('as_of') : null,
+        ];
+
+        $comparison = $service->comparePeriods($journal, $inputs['from_a'], $inputs['to_a'], $inputs['from_b'], $inputs['to_b']);
+        $beliefs = $service->getBeliefEvolution($journal, $inputs['as_of']);
+        $snapshots = OwnerIntelligenceSnapshot::query()
+            ->where('journal_id', $journal->id)
+            ->where('snapshot_type', 'evolution_snapshot')
+            ->orderByDesc('version')
+            ->limit(20)
+            ->get();
+
+        return view('app.journal.owner-intelligence.evolution', [
+            'journal' => $journal,
+            'comparison' => $comparison,
+            'beliefs' => $beliefs,
+            'snapshots' => $snapshots,
+            'inputs' => $inputs,
+        ]);
+    }
+
+    public function captureEvolutionSnapshot(Request $request, PersonalEvolutionService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $request->user();
+
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'label' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $snap = $service->captureSnapshot(
+            $journal,
+            $owner,
+            $validated['from'] ?? null,
+            $validated['to'] ?? null,
+            $validated['label'] ?? null,
+        );
+
+        return back()->with('status', __('Captured Evolution Snapshot v:version.', ['version' => $snap->version]));
+    }
+
+    public function storeBelief(Request $request, PersonalEvolutionService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $owner = $request->user();
+
+        $validated = $request->validate([
+            'category' => ['required', 'string', 'in:' . implode(',', PersonalEvolutionService::KNOWLEDGE_CATEGORIES)],
+            'title' => ['required', 'string', 'max:200'],
+            'statement' => ['required', 'string', 'max:2000'],
+            'valid_from' => ['nullable', 'date_format:Y-m-d'],
+            'attribute_key' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $service->recordKnowledgeBelief(
+            $journal,
+            $owner,
+            $validated['category'],
+            $validated['title'],
+            $validated['statement'],
+            'declared',
+            $validated['valid_from'] ?? null,
+            $validated['attribute_key'] ?? null,
+        );
+
+        return back()->with('status', __('Declared personal belief/value saved with full version history.'));
+    }
+
+    public function predictions(Request $request): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $horizon = is_string($request->query('horizon')) ? $request->query('horizon') : 'medium';
+
+        $records = IntelligencePredictionRecord::query()
+            ->where('journal_id', $journal->id)
+            ->orderByDesc('predicted_at')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+
+        $evaluations = IntelligenceModelEvaluation::query()
+            ->where('journal_id', $journal->id)
+            ->orderBy('domain_category')
+            ->get();
+
+        return view('app.journal.owner-intelligence.predictions', [
+            'journal' => $journal,
+            'records' => $records,
+            'evaluations' => $evaluations,
+            'horizon' => $horizon,
+        ]);
+    }
+
+    public function generatePredictions(Request $request, PredictiveIntelligenceService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'horizon_type' => ['nullable', 'string', 'in:short,medium,long'],
+        ]);
+        $horizon = $validated['horizon_type'] ?? 'medium';
+        $created = $service->generateForecasts($journal, $request->user(), $horizon);
+
+        return back()->with('status', __('Generated :count immutable forecasts (:horizon horizon).', [
+            'count' => $created->count(),
+            'horizon' => $horizon,
+        ]));
+    }
+
+    public function evaluatePredictions(Request $request, PredictiveIntelligenceService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $service->evaluateMaturedPredictions($journal, $request->user());
+
+        return back()->with('status', __('Evaluation complete: :eval evaluated, :insuff insufficient outcome data.', [
+            'eval' => $res['evaluated'],
+            'insuff' => $res['insufficient'],
+        ]));
+    }
+
+    public function behavioral(
+        Request $request,
+        BehavioralIntelligenceService $service,
+        DecisionIntelligenceService $decisionService,
+    ): View {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        return view('app.journal.owner-intelligence.behavioral', [
+            'journal' => $journal,
+            'behavioral' => $service->analyze($journal, $request->user()),
+            'decisionAnalysis' => $decisionService->analyzeQualityAndBiases($journal),
+        ]);
+    }
+
+    public function analyzeBehavioral(Request $request, BehavioralIntelligenceService $service): RedirectResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $service->analyze($journal, $request->user());
+
+        return back()->with('status', __('Behavioral analysis updated: :loops loops, :exp experiments.', [
+            'loops' => $res['loops']->count(),
+            'exp' => $res['experiments']->count(),
+        ]));
+    }
+
+    public function updateExperiment(
+        Request $request,
+        string $slug,
+        int $experiment,
+        BehavioralIntelligenceService $service,
+    ): RedirectResponse {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+
+        $record = IntelligenceBehavioralExperiment::query()
+            ->where('journal_id', $journal->id)
+            ->findOrFail($experiment);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:' . implode(',', IntelligenceBehavioralExperiment::STATUSES)],
+            'actual_outcome' => ['nullable', 'string', 'max:2000'],
+            'outcome_rating' => ['nullable', 'integer', 'min:1', 'max:10'],
+        ]);
+
+        $service->updateExperiment(
+            $record,
+            $validated['status'],
+            $validated['actual_outcome'] ?? null,
+            isset($validated['outcome_rating']) ? (int) $validated['outcome_rating'] : null,
+        );
+
+        return back()->with('status', __('Experiment updated (:status).', ['status' => $validated['status']]));
     }
 }

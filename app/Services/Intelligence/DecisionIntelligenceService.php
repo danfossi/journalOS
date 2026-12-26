@@ -197,4 +197,94 @@ final class DecisionIntelligenceService
 
         return sprintf('Expected: "%s" | Actual: "%s".', mb_trim($expected), mb_trim($actual));
     }
+
+    /**
+     * Analyze historical decision quality and flag evidence-grounded cognitive bias hypotheses.
+     * Hypotheses are strictly analytical prompts for reflection — never psychological diagnoses.
+     *
+     * @return array<string, mixed>
+     */
+    public function analyzeQualityAndBiases(Journal $journal): array
+    {
+        $decisions = Decision::query()
+            ->where('journal_id', $journal->id)
+            ->with('reviews')
+            ->orderByDesc('decided_at')
+            ->get();
+
+        $reviewed = $decisions->filter(static fn(Decision $d): bool => $d->outcome_alignment !== null)->values();
+        $accurate = $reviewed->filter(static fn(Decision $d): bool => in_array($d->outcome_alignment, ['matched', 'exceeded'], true))->count();
+        $scores = $decisions->flatMap(static fn(Decision $d) => $d->reviews->pluck('outcome_score'))->filter(static fn($v): bool => $v !== null)->values()->all();
+        $wouldAgain = $decisions->flatMap(static fn(Decision $d) => $d->reviews->pluck('would_decide_again'))->filter(static fn($v): bool => $v !== null)->values()->all();
+        $confidences = $decisions->pluck('confidence')->filter(static fn($v): bool => $v !== null)->map(static fn($v): float => (float) $v)->values()->all();
+
+        $overdue = $decisions->filter(static fn(Decision $d): bool => $d->next_review_date !== null && $d->next_review_date->lt(now()->startOfDay()))->count();
+
+        $highConfMisses = $reviewed->filter(static fn(Decision $d): bool => $d->confidence !== null && (float) $d->confidence >= 0.80 && $d->outcome_alignment === 'diverged')->values();
+        $noAltDiverged = $reviewed->filter(static fn(Decision $d): bool => (empty($d->alternatives) || count($d->alternatives) < 2) && $d->outcome_alignment === 'diverged')->values();
+        $overdueList = $decisions->filter(static fn(Decision $d): bool => $d->next_review_date !== null && $d->next_review_date->lt(now()->startOfDay()))->values();
+        $lowScoreDomains = $reviewed->filter(static fn(Decision $d): bool => $d->outcome_alignment === 'diverged')->groupBy('domain')->filter(static fn($g): bool => $g->count() >= 2);
+
+        $biases = [];
+        $disclaimer = (string) __('Analytical hypothesis based on recorded decision outcomes — never a clinical or psychological diagnosis.');
+
+        if ($highConfMisses->count() >= 1) {
+            $biases[] = [
+                'bias_key' => 'overconfidence',
+                'title' => (string) __('Possible overconfidence pattern'),
+                'hypothesis_statement' => sprintf('%d high-confidence (>=80%%) decision(s) diverged from expected outcomes.', $highConfMisses->count()),
+                'supporting_decision_ids' => $highConfMisses->pluck('id')->all(),
+                'evidence_count' => $highConfMisses->count(),
+                'confidence' => round(min(0.80, 0.35 + $highConfMisses->count() * 0.15), 2),
+                'disclaimer' => $disclaimer,
+            ];
+        }
+
+        if ($noAltDiverged->count() >= 1) {
+            $biases[] = [
+                'bias_key' => 'confirmation_bias',
+                'title' => (string) __('Possible confirmation / narrow-framing pattern'),
+                'hypothesis_statement' => sprintf('%d diverged decision(s) documented fewer than 2 alternatives before committing.', $noAltDiverged->count()),
+                'supporting_decision_ids' => $noAltDiverged->pluck('id')->all(),
+                'evidence_count' => $noAltDiverged->count(),
+                'confidence' => round(min(0.75, 0.35 + $noAltDiverged->count() * 0.12), 2),
+                'disclaimer' => $disclaimer,
+            ];
+        }
+
+        if ($overdueList->count() >= 2) {
+            $biases[] = [
+                'bias_key' => 'planning_fallacy',
+                'title' => (string) __('Possible planning fallacy / review delay'),
+                'hypothesis_statement' => sprintf('%d decision reviews are currently overdue beyond their scheduled checkpoint.', $overdueList->count()),
+                'supporting_decision_ids' => $overdueList->pluck('id')->all(),
+                'evidence_count' => $overdueList->count(),
+                'confidence' => round(min(0.70, 0.35 + $overdueList->count() * 0.10), 2),
+                'disclaimer' => $disclaimer,
+            ];
+        }
+
+        foreach ($lowScoreDomains as $dom => $grp) {
+            $biases[] = [
+                'bias_key' => 'sunk_cost_' . $dom,
+                'title' => (string) __('Repeated divergence in :domain (possible sunk-cost inertia)', ['domain' => (string) $dom]),
+                'hypothesis_statement' => sprintf('%d decisions in "%s" diverged from expected outcomes.', $grp->count(), (string) $dom),
+                'supporting_decision_ids' => $grp->pluck('id')->all(),
+                'evidence_count' => $grp->count(),
+                'confidence' => round(min(0.75, 0.40 + $grp->count() * 0.10), 2),
+                'disclaimer' => $disclaimer,
+            ];
+        }
+
+        return [
+            'total_decisions' => $decisions->count(),
+            'reviewed_count' => $reviewed->count(),
+            'expectation_accuracy_pct' => $reviewed->isNotEmpty() ? round(($accurate / $reviewed->count()) * 100.0, 1) : null,
+            'avg_outcome_score' => $scores !== [] ? round(array_sum($scores) / count($scores), 2) : null,
+            'would_decide_again_pct' => $wouldAgain !== [] ? round((count(array_filter($wouldAgain)) / count($wouldAgain)) * 100.0, 1) : null,
+            'avg_confidence' => $confidences !== [] ? round(array_sum($confidences) / count($confidences), 2) : null,
+            'overdue_reviews_count' => $overdue,
+            'bias_hypotheses' => $biases,
+        ];
+    }
 }

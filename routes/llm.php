@@ -57,6 +57,10 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/owner-intelligence', [Llm\JournalPlisController::class, 'ownerIntelligence'])->name('llm.journal.owner-intelligence');
     Route::get('llm/{accessKey}/quality', [Llm\JournalPlisController::class, 'quality'])->name('llm.journal.quality');
     Route::get('llm/{accessKey}/patterns', [Llm\JournalPlisController::class, 'patterns'])->name('llm.journal.patterns');
+    Route::get('llm/{accessKey}/evolution', [Llm\JournalPlisController::class, 'evolution'])->name('llm.journal.evolution');
+    Route::get('llm/{accessKey}/predictions', [Llm\JournalPlisController::class, 'predictions'])->name('llm.journal.predictions');
+    Route::get('llm/{accessKey}/behavioral', [Llm\JournalPlisController::class, 'behavioral'])->name('llm.journal.behavioral');
+    Route::get('llm/{accessKey}/decisions/analysis', [Llm\JournalPlisController::class, 'decisionAnalysis'])->name('llm.journal.decisions.analysis');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -144,6 +148,16 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
     Route::post('llm/{accessKey}/patterns/{pattern}/status', [Llm\JournalPlisController::class, 'updatePatternStatus'])
         ->whereNumber('pattern')
         ->name('llm.journal.patterns.status');
+    Route::post('llm/{accessKey}/evolution/snapshot', [Llm\JournalPlisController::class, 'captureEvolutionSnapshot'])
+        ->name('llm.journal.evolution.snapshot');
+    Route::post('llm/{accessKey}/evolution/beliefs', [Llm\JournalPlisController::class, 'storeBelief'])
+        ->name('llm.journal.evolution.beliefs.store');
+    Route::post('llm/{accessKey}/predictions/generate', [Llm\JournalPlisController::class, 'generatePredictions'])
+        ->name('llm.journal.predictions.generate');
+    Route::post('llm/{accessKey}/predictions/evaluate', [Llm\JournalPlisController::class, 'evaluatePredictions'])
+        ->name('llm.journal.predictions.evaluate');
+    Route::post('llm/{accessKey}/behavioral/analyze', [Llm\JournalPlisController::class, 'analyzeBehavioral'])
+        ->name('llm.journal.behavioral.analyze');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

@@ -72,6 +72,15 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
         <a href="{{ route('journal.owner-intelligence.patterns', ['slug' => $journal->slug]) }}" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60">
           {{ __('Life Patterns') }}
         </a>
+        <a href="{{ route('journal.owner-intelligence.evolution', ['slug' => $journal->slug]) }}" class="rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-3 py-1.5 text-xs font-semibold text-fuchsia-800 hover:bg-fuchsia-100 dark:border-fuchsia-800 dark:bg-fuchsia-950/60 dark:text-fuchsia-200 dark:hover:bg-fuchsia-900/60">
+          {{ __('Evolution') }}
+        </a>
+        <a href="{{ route('journal.owner-intelligence.predictions', ['slug' => $journal->slug]) }}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60">
+          {{ __('Predictions') }}
+        </a>
+        <a href="{{ route('journal.owner-intelligence.behavioral', ['slug' => $journal->slug]) }}" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200 dark:hover:bg-rose-900/60">
+          {{ __('Behavioral') }}
+        </a>
         <a href="{{ route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]) }}" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60">
           {{ __('Self-Analysis Report') }} @if ($latestMirror) <span class="ml-1 font-mono text-[10px]">v{{ $latestMirror->version }}</span> @endif
         </a>

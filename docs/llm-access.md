@@ -70,6 +70,14 @@ Read tools are always listed when LLM access is enabled (`read` or `read_write`)
 | `get_life_patterns` | Read | *(none)* | `category`, `lifecycle_status`, `min_confidence` | Lists discovered cross-domain, temporal, habit, and financial life patterns with statistical significance and contradictions |
 | `discover_life_patterns` | Write | *(none)* | *(none)* | Runs the autonomous Life Patterns Discovery Engine (enforces minimum sample/support and preserves validated/rejected statuses) |
 | `update_pattern_status` | Write | `pattern_id`, `status` | `note` | Transitions a pattern lifecycle (`discovered`, `under_review`, `validated`, `rejected`, `active`, `dormant`) with version history |
+| `get_personal_evolution` | Read | *(none)* | `from_a`, `to_a`, `from_b`, `to_b`, `as_of` | Longitudinal 6-dimension period comparison (with tracking-gap warnings) and versioned values/beliefs evolution |
+| `record_personal_belief` | Write | `category`, `title`, `statement` | `valid_from`, `attribute_key` | Records an explicitly declared personal value, principle, belief, priority, or boundary |
+| `get_predictions` | Read | *(none)* | *(none)* | Reads immutable statistical forecasts (7 domains, uncertainty intervals) and model drift evaluations |
+| `generate_predictions` | Write | *(none)* | `horizon_type` (`short`\|`medium`\|`long`) | Generates immutable forecasts (withholds probabilities when evidence is insufficient) |
+| `evaluate_predictions` | Write | *(none)* | *(none)* | Evaluates matured forecasts against actual outcomes (MAE, Brier, FP/FN, drift) |
+| `get_behavioral_intelligence` | Read | *(none)* | *(none)* | Returns explicit TRIGGER → BEHAVIOR → CONSEQUENCE loops, habit lifecycle states, and suggested experiments |
+| `get_decision_analysis` | Read | *(none)* | *(none)* | Returns decision quality metrics and cognitive bias hypotheses (analytical only, never diagnoses) |
+| `update_behavioral_experiment` | Write | `experiment_id`, `status` | `actual_outcome`, `outcome_rating` | Adopts, completes, abandons, or dismisses a user-controlled behavioral experiment |
 | `get_people_intelligence` | Read | *(none)* | `person`, `year`, `month`, `page` | Reads People Intelligence directory or full multi-year dossier for a person (owner excluded by design) |
 | `get_media` | Read | *(none)* | `media_type` / `type`, `topic` | Reads Media & Cultural Intelligence items (`movie`, `series`, `music`, `album`, `book`, `audiobook`, `podcast`, `videogame`, `documentary`, `course`, `article`, `tech`) with unfiltered `by_type` counts |
 | `get_decisions` | Read | *(none)* | *(none)* | Reads Decision Intelligence log and 30/90/180-day retrospective reviews |

@@ -8,6 +8,8 @@ use App\Actions\LogJournalLlmAccess;
 use App\Enums\LlmAccessAction;
 use App\Http\Controllers\Controller;
 use App\Models\Decision;
+use App\Models\IntelligenceModelEvaluation;
+use App\Models\IntelligencePredictionRecord;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\KnowledgeGraphEdge;
@@ -25,9 +27,12 @@ use App\Services\Intelligence\LifeSimulationService;
 use App\Services\Intelligence\MediaIntelligenceService;
 use App\Services\Intelligence\PersonalAiMemoryService;
 use App\Services\MobileAgent\DailyLifeSynthesizer;
+use App\Services\OwnerIntelligence\BehavioralIntelligenceService;
 use App\Services\OwnerIntelligence\LifePatternDiscoveryService;
 use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
+use App\Services\OwnerIntelligence\PersonalEvolutionService;
+use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -673,6 +678,153 @@ final class JournalPlisController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'pattern' => $updated,
+        ]);
+    }
+
+    public function evolution(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $asOf = is_string($request->query('as_of')) && $request->query('as_of') !== '' ? $request->query('as_of') : null;
+
+        $comparison = null;
+        if ($request->filled(['from_a', 'to_a', 'from_b', 'to_b'])) {
+            $comparison = $service->comparePeriods(
+                $journal,
+                (string) $request->query('from_a'),
+                (string) $request->query('to_a'),
+                (string) $request->query('from_b'),
+                (string) $request->query('to_b'),
+            );
+        }
+
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $comparison,
+            'beliefs' => $service->getBeliefEvolution($journal, $asOf),
+        ]);
+    }
+
+    public function captureEvolutionSnapshot(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'label' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $snap = $service->captureSnapshot($journal, $journal->user, $validated['from'] ?? null, $validated['to'] ?? null, $validated['label'] ?? null);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'snapshot' => $snap], 201);
+    }
+
+    public function storeBelief(Request $request, PersonalEvolutionService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'category' => ['required', 'string', 'in:' . implode(',', PersonalEvolutionService::KNOWLEDGE_CATEGORIES)],
+            'title' => ['required', 'string', 'max:200'],
+            'statement' => ['required', 'string', 'max:2000'],
+            'valid_from' => ['nullable', 'date_format:Y-m-d'],
+            'attribute_key' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $belief = $service->recordKnowledgeBelief(
+            $journal,
+            $journal->user,
+            $validated['category'],
+            $validated['title'],
+            $validated['statement'],
+            'declared',
+            $validated['valid_from'] ?? null,
+            $validated['attribute_key'] ?? null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'belief' => $belief], 201);
+    }
+
+    public function predictions(Request $request): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'records' => IntelligencePredictionRecord::query()
+                ->where('journal_id', $journal->id)
+                ->orderByDesc('predicted_at')
+                ->limit(100)
+                ->get(),
+            'evaluations' => IntelligenceModelEvaluation::query()
+                ->where('journal_id', $journal->id)
+                ->get(),
+        ]);
+    }
+
+    public function generatePredictions(Request $request, PredictiveIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate(['horizon_type' => ['nullable', 'string', 'in:short,medium,long']]);
+        $records = $service->generateForecasts($journal, $journal->user, $validated['horizon_type'] ?? 'medium');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'records' => $records], 201);
+    }
+
+    public function evaluatePredictions(Request $request, PredictiveIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $service->evaluateMaturedPredictions($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'result' => $res]);
+    }
+
+    public function behavioral(
+        Request $request,
+        BehavioralIntelligenceService $service,
+        DecisionIntelligenceService $decisionService,
+    ): JsonResponse {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'behavioral' => $service->analyze($journal, $journal->user),
+            'decision_analysis' => $decisionService->analyzeQualityAndBiases($journal),
+        ]);
+    }
+
+    public function analyzeBehavioral(Request $request, BehavioralIntelligenceService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $res = $service->analyze($journal, $journal->user);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'behavioral' => $res]);
+    }
+
+    public function decisionAnalysis(Request $request, DecisionIntelligenceService $decisionService): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'analysis' => $decisionService->analyzeQualityAndBiases($journal),
         ]);
     }
 }

@@ -25,3 +25,15 @@ Every intelligence record preserves:
 ## Personal Predictive Intelligence — Phase 2 (Life Patterns Extension)
 
 - Extended `owner_intelligence_patterns` (non-destructive additive migration `2026_12_27_100002_extend_owner_intelligence_patterns_table.php`) with `pattern_category`, `lifecycle_status`, `involved_metrics`, `trigger_conditions`, `observed_consequences`, `statistical_significance`, `alternative_explanations`, `contradictory_observations`, `supporting_evidence`, `novelty_score`, `version`, `history`, `reviewed_at`, `user_note`.
+
+
+## Personal Predictive Intelligence — Phase 4 (Predictive Tables)
+
+- `intelligence_prediction_records`: Immutable historical forecasts (`prediction_uuid` unique) across 7 categories (`emotional_psychological`, `health_physical`, `productivity`, `habits`, `goals`, `social_relational`, `financial`), horizons (`short`/`medium`/`long`), uncertainty intervals, generation method, honest insufficient-evidence markers, and post-horizon evaluation (`actual_value`, `absolute_error`, `brier_score`, `outcome_classification`).
+- `intelligence_model_evaluations`: Aggregated accuracy, MAE, Brier, FP/FN, and `drift_detected`/`drift_score` per domain, horizon, and model identifier.
+
+
+## Personal Predictive Intelligence — Phase 5 (Behavioral Loops & Experiments)
+
+- `intelligence_behavioral_loops`: Explicit `TRIGGER → CONTEXT → BEHAVIOR → IMMEDIATE → LONG-TERM` loops (`loop_key` unique per journal) with `habit_status` (`stable`, `emerging`, `interrupted`, `recovered`, `failed_attempt`, `watch`).
+- `intelligence_behavioral_experiments`: Small, user-controlled intervention experiments (`suggested`, `adopted`, `completed`, `abandoned`, `dismissed`) with measurement criteria, start/end dates, actual outcome, and rating.
