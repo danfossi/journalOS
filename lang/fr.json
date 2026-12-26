@@ -844,5 +844,14 @@
   "Low-Energy Risk Classifier": "Classificateur de risque de basse énergie",
   "Event Category Text Classifier": "Classificateur de catégories d'événements",
   "Behavioral Day Clustering": "Regroupement comportemental des journées",
-  "Multivariate Behavioral Anomaly Detector": "Détecteur multivarié d'anomalies comportementales"
+  "Multivariate Behavioral Anomaly Detector": "Détecteur multivarié d'anomalies comportementales",
+  "3. Selective Export (ZIP — Raw + Processed)": "3. Export sélectif (ZIP — Brut + Traité)",
+  "Download Selective ZIP": "Télécharger le ZIP sélectif",
+  "Recommendations Hub": "Centre de recommandations",
+  "Recommendations Hub (ML & ML+AI)": "Centre de recommandations (ML et ML+IA)",
+  "Synthesize with Local AI (ML + AI)": "Synthétiser avec l'IA locale (ML + IA)",
+  "Good Habits to Adopt & Reinforce": "Bonnes habitudes à adopter et renforcer",
+  "Habits & Patterns to Reduce or Drop": "Habitudes à réduire ou arrêter",
+  "Lifestyle Adjustments (Patterns & ML Signals)": "Ajustements de mode de vie (Patterns & ML)",
+  "Social & Environment": "Social et environnement"
 }

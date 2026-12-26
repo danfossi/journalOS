@@ -69,6 +69,7 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/ml/models', [Llm\JournalPlisController::class, 'mlModels'])->name('llm.journal.ml.models');
     Route::get('llm/{accessKey}/ml/predictions', [Llm\JournalPlisController::class, 'mlPredictions'])->name('llm.journal.ml.predictions');
     Route::get('llm/{accessKey}/ml/overlay', [Llm\JournalPlisController::class, 'mlOverlay'])->name('llm.journal.ml.overlay');
+    Route::get('llm/{accessKey}/recommendations', [Llm\JournalPlisController::class, 'recommendations'])->name('llm.journal.recommendations');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');

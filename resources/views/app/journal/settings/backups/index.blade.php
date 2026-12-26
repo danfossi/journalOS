@@ -121,6 +121,105 @@
           </form>
         </div>
 
+        <!-- 3. Selective Export ZIP (Raw Originals + Processed Data) -->
+        <form method="POST" action="{{ route('journal.settings.backups.selective', ['slug' => $journal->slug]) }}" class="space-y-4 rounded-lg border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900 dark:bg-indigo-950/20" x-data="{ scope: 'person' }">
+          @csrf
+          <div>
+            <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ __('3. Selective Export (ZIP — Raw + Processed)') }}</h2>
+            <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+              {{ __('Download a focused ZIP archive filtered by person, place, event category, hobby, tag, or date range — bundling BOTH untouched original files / verbatim evidence and processed notes, modules, events, and dossiers.') }}
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Export Scope') }}</label>
+              <select name="scope" x-model="scope" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+                <option value="person">{{ __('Person (dossier + raw + history)') }}</option>
+                <option value="place">{{ __('Place') }}</option>
+                <option value="event_category">{{ __('Event Category') }}</option>
+                <option value="hobby">{{ __('Hobby') }}</option>
+                <option value="tag">{{ __('Tag') }}</option>
+                <option value="date_range">{{ __('Date Range') }}</option>
+              </select>
+            </div>
+
+            <div x-show="scope === 'person'">
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Person') }}</label>
+              <select name="person_id" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+                @foreach (($people ?? []) as $p)
+                  <option value="{{ $p->id }}">{{ $p->name }}</option>
+                @endforeach
+              </select>
+            </div>
+
+            <div x-show="scope === 'place'" x-cloak>
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Place Name') }}</label>
+              <input type="text" name="place_query" list="selective-places-list" placeholder="Torino" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+              <datalist id="selective-places-list">
+                @foreach (($places ?? []) as $pl)
+                  <option value="{{ $pl }}"></option>
+                @endforeach
+              </datalist>
+            </div>
+
+            <div x-show="scope === 'event_category'" x-cloak>
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Event Category') }}</label>
+              <input type="text" name="event_category" list="selective-event-cats" placeholder="travel" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+              <datalist id="selective-event-cats">
+                @foreach (($eventCategories ?? []) as $ec)
+                  <option value="{{ $ec }}"></option>
+                @endforeach
+              </datalist>
+            </div>
+
+            <div x-show="scope === 'hobby'" x-cloak>
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Hobby') }}</label>
+              <select name="hobby_type" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+                @foreach (($hobbyTypes ?? []) as $ht)
+                  <option value="{{ $ht }}">{{ __(ucfirst(str_replace('_', ' ', $ht))) }}</option>
+                @endforeach
+              </select>
+            </div>
+
+            <div x-show="scope === 'tag'" x-cloak>
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Tag') }}</label>
+              <select name="tag_id" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+                @foreach (($tags ?? []) as $tg)
+                  <option value="{{ $tg->id }}">#{{ $tg->name }}</option>
+                @endforeach
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('From') }}</label>
+                <input type="date" name="from" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('To') }}</label>
+                <input type="date" name="to" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4 text-xs text-gray-700 dark:text-gray-300">
+              <label class="flex items-center gap-1.5">
+                <input type="checkbox" name="include_raw_files" value="1" checked class="rounded border-gray-300 text-indigo-600" />
+                {{ __('Include untouched raw files & verbatim evidence') }}
+              </label>
+              <label class="flex items-center gap-1.5">
+                <input type="checkbox" name="include_processed" value="1" checked class="rounded border-gray-300 text-indigo-600" />
+                {{ __('Include processed notes, modules & dossiers') }}
+              </label>
+            </div>
+            <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">
+              {{ __('Download Selective ZIP') }}
+            </button>
+          </div>
+        </form>
+
         <!-- Import / Restore External File -->
         <form method="POST" action="{{ route('journal.settings.backups.import', ['slug' => $journal->slug]) }}" enctype="multipart/form-data" class="space-y-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700" x-data="{ mode: 'portable' }">
           @csrf

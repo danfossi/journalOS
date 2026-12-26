@@ -119,6 +119,12 @@ $formatBytes = static function (int $bytes): string {
                 <span class="font-mono font-semibold text-gray-900 dark:text-gray-100">{{ $cohesion['connectors_count'] }}</span>
               </li>
             </ul>
+            <div class="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3 text-[11px] dark:border-gray-800">
+              <a href="{{ route('journal.settings.llm.index', ['slug' => $journal->slug]) }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ __('LLM access') }} →</a>
+              <a href="{{ route('journal.owner-intelligence.ml', ['slug' => $journal->slug]) }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ __('ML Engine') }} →</a>
+              <a href="{{ route('journal.owner-intelligence.recommendations', ['slug' => $journal->slug]) }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Recommendations Hub') }} →</a>
+              <a href="{{ route('journal.settings.backups.index', ['slug' => $journal->slug]) }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Backups & Export') }} →</a>
+            </div>
           </div>
         </div>
 

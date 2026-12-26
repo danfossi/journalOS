@@ -194,6 +194,8 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::post('journals/{slug}/owner-intelligence/simulations/run', [Journals\JournalOwnerIntelligenceController::class, 'runSimulation'])->name('journal.owner-intelligence.simulations.run');
             Route::delete('journals/{slug}/owner-intelligence/simulations/{scenario}', [Journals\JournalOwnerIntelligenceController::class, 'destroySimulation'])->whereNumber('scenario')->name('journal.owner-intelligence.simulations.destroy');
             Route::get('journals/{slug}/owner-intelligence/ml', [Journals\JournalMlController::class, 'index'])->name('journal.owner-intelligence.ml');
+            Route::get('journals/{slug}/owner-intelligence/recommendations', [Journals\JournalOwnerIntelligenceController::class, 'recommendations'])->name('journal.owner-intelligence.recommendations');
+            Route::post('journals/{slug}/owner-intelligence/recommendations/synthesize', [Journals\JournalOwnerIntelligenceController::class, 'synthesizeRecommendations'])->name('journal.owner-intelligence.recommendations.synthesize');
             Route::post('journals/{slug}/owner-intelligence/ml/settings', [Journals\JournalMlController::class, 'updateSettings'])->name('journal.owner-intelligence.ml.settings');
             Route::post('journals/{slug}/owner-intelligence/ml/models/{modelKey}/train', [Journals\JournalMlController::class, 'train'])->name('journal.owner-intelligence.ml.train');
             Route::post('journals/{slug}/owner-intelligence/ml/models/{model}/rollback', [Journals\JournalMlController::class, 'rollback'])->whereNumber('model')->name('journal.owner-intelligence.ml.rollback');
@@ -282,6 +284,7 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             // backups, export/import & decrypt key
             Route::get('journals/{slug}/settings/backups', [Journals\Settings\JournalBackupSettingsController::class, 'index'])->name('journal.settings.backups.index');
             Route::post('journals/{slug}/settings/backups/portable', [Journals\Settings\JournalBackupSettingsController::class, 'exportPortable'])->name('journal.settings.backups.portable');
+            Route::post('journals/{slug}/settings/backups/selective', [Journals\Settings\JournalBackupSettingsController::class, 'exportSelective'])->name('journal.settings.backups.selective');
             Route::post('journals/{slug}/settings/backups/sqlite', [Journals\Settings\JournalBackupSettingsController::class, 'snapshotSqlite'])->name('journal.settings.backups.sqlite');
             Route::post('journals/{slug}/settings/backups/import', [Journals\Settings\JournalBackupSettingsController::class, 'import'])->name('journal.settings.backups.import');
             Route::post('journals/{slug}/settings/backups/{backup}/restore', [Journals\Settings\JournalBackupSettingsController::class, 'restore'])->whereNumber('backup')->name('journal.settings.backups.restore');

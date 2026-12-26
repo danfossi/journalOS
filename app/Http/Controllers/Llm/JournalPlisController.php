@@ -41,6 +41,7 @@ use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\OwnerIntelligence\RecommendationsService;
 use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -1020,6 +1021,19 @@ final class JournalPlisController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'overlay' => $overlay->analyzeOverlay($journal, $journal->user),
+        ]);
+    }
+
+    public function recommendations(Request $request, RecommendationsService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $horizon = (int) $request->query('horizon', 30);
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'recommendations' => $service->generate($journal, $journal->user, $horizon, false),
         ]);
     }
 

@@ -64,6 +64,7 @@ use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\OwnerIntelligence\RecommendationsService;
 use App\Services\Ml\Domains\AnalyticsMlService;
 use App\Services\Ml\Domains\DomainMlService;
 use App\Services\Ml\MlEngine;
@@ -166,6 +167,7 @@ final class McpController extends Controller
         'list_ml_models',
         'get_ml_predictions',
         'get_ml_analytics_overlay',
+        'get_recommendations',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -348,6 +350,7 @@ final class McpController extends Controller
                 'list_ml_models' => $this->callListMlModels($request, $journal),
                 'get_ml_predictions' => $this->callGetMlPredictions($request, $journal),
                 'get_ml_analytics_overlay' => $this->callGetMlAnalyticsOverlay($request, $journal),
+                'get_recommendations' => $this->callGetRecommendations($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -2126,6 +2129,22 @@ final class McpController extends Controller
                 'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_recommendations',
+                'description' => 'Retrieve evidence-based 7d, 30d, or 90d habit, lifestyle, and social recommendations grounded in journal data, life patterns, and ML outputs.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'horizon_days' => [
+                            'type' => 'integer',
+                            'enum' => [7, 30, 90],
+                            'description' => 'Recommendation horizon in days (default: 30).',
+                        ],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -3783,6 +3802,21 @@ final class McpController extends Controller
 
         return (string) json_encode([
             'overlay' => app(AnalyticsMlService::class)->analyzeOverlay($journal, $journal->user),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetRecommendations(Request $request, Journal $journal, array $arguments): string
+    {
+        $horizon = isset($arguments['horizon_days']) && is_numeric($arguments['horizon_days'])
+            ? (int) $arguments['horizon_days']
+            : 30;
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_recommendations', null, null, null, LlmAccessAction::READ)->execute();
+
+        return (string) json_encode([
+            'recommendations' => app(RecommendationsService::class)->generate($journal, $journal->user, $horizon, false),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 

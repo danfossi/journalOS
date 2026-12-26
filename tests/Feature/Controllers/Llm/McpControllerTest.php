@@ -125,6 +125,7 @@ final class McpControllerTest extends TestCase
             'list_ml_models',
             'get_ml_predictions',
             'get_ml_analytics_overlay',
+            'get_recommendations',
         ], $toolNames);
 
         $writeResponse = $this->postJson('/llm/' . $journal->llm_access_key . '/mcp', [

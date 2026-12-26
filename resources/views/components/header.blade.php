@@ -112,6 +112,10 @@
               <x-phosphor-fingerprint class="size-4 text-indigo-500" />
               {{ __('Owner Intelligence') }}
             </a>
+            <a @click="lifeOsOpen = false" href="{{ route('journal.owner-intelligence.recommendations', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-lightbulb class="size-4 text-amber-500" />
+              {{ __('Recommendations Hub') }}
+            </a>
             <a @click="lifeOsOpen = false" href="{{ route('journal.people.index', ['slug' => $journal->slug]) }}" data-turbo="true" class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-users-three class="size-4 text-cyan-500" />
               {{ __('People Intelligence') }}
@@ -314,6 +318,11 @@
             <a @click="mobileMenuOpen = false" href="{{ route('journal.owner-intelligence.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
               <x-phosphor-fingerprint class="size-5 text-indigo-600 dark:text-indigo-400" />
               {{ __('Owner Intelligence') }}
+            </a>
+
+            <a @click="mobileMenuOpen = false" href="{{ route('journal.owner-intelligence.recommendations', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">
+              <x-phosphor-lightbulb class="size-5 text-amber-500" />
+              {{ __('Recommendations Hub') }}
             </a>
 
             <a @click="mobileMenuOpen = false" href="{{ route('journal.people.index', ['slug' => $journal->slug]) }}" class="flex items-center gap-3 rounded-md p-3 text-lg font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800">

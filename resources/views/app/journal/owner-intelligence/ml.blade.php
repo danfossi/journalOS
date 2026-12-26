@@ -36,6 +36,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ route('journal.owner-intelligence.recommendations', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+          {{ __('Recommendations Hub') }} →
+        </a>
+        <a href="{{ route('journal.settings.llm.index', ['slug' => $journal->slug]) }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+          {{ __('LLM access') }}
+        </a>
         <form method="POST" action="{{ route('journal.owner-intelligence.ml.settings', ['slug' => $journal->slug]) }}">
           @csrf
           <input type="hidden" name="ml_enabled" value="{{ $status['journal_enabled'] ? 0 : 1 }}" />

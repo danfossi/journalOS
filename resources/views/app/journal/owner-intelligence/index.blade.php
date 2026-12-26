@@ -93,6 +93,7 @@ $contradictionsAndBlindSpots = $patterns->whereIn('pattern_type', ['self_contrad
           ['route' => 'journal.owner-intelligence.behavioral', 'label' => __('Behavioral')],
           ['route' => 'journal.owner-intelligence.simulations', 'label' => __('Simulations')],
           ['route' => 'journal.owner-intelligence.ml', 'label' => __('ML Engine')],
+          ['route' => 'journal.owner-intelligence.recommendations', 'label' => __('Recommendations Hub')],
           ['route' => 'journal.owner-intelligence.mirror', 'label' => __('Self-Analysis Report') . ($latestMirror ? ' v' . $latestMirror->version : '')],
       ] as $oiTab)
         @php($isActiveOi = request()->routeIs($oiTab['route']))

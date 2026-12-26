@@ -17,6 +17,7 @@ use App\Models\OwnerIntelligenceItem;
 use App\Models\OwnerIntelligencePattern;
 use App\Models\OwnerIntelligenceReport;
 use App\Models\OwnerIntelligenceSnapshot;
+use App\Services\Intelligence\AiProviderManager;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\KnowledgeValidationService;
 use App\Services\Intelligence\LifeSimulationService;
@@ -28,6 +29,7 @@ use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\OwnerKnowledgeStore;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\OwnerIntelligence\RecommendationsService;
 use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -770,5 +772,34 @@ final class JournalOwnerIntelligenceController extends Controller
         return redirect()
             ->route('journal.owner-intelligence.simulations', ['slug' => $journal->slug])
             ->with('status', __('Saved scenario deleted.'));
+    }
+
+    public function recommendations(Request $request, RecommendationsService $service): View
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $horizon = (int) $request->query('horizon', 30);
+
+        return view('app.journal.owner-intelligence.recommendations', [
+            'journal' => $journal,
+            'report' => $service->generate($journal, $journal->user, $horizon, false),
+        ]);
+    }
+
+    public function synthesizeRecommendations(
+        Request $request,
+        RecommendationsService $service,
+        AiProviderManager $ai,
+    ): View {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'horizon' => ['nullable', 'integer', 'in:7,30,90'],
+        ]);
+
+        return view('app.journal.owner-intelligence.recommendations', [
+            'journal' => $journal,
+            'report' => $service->generate($journal, $journal->user, (int) ($validated['horizon'] ?? 30), true, $ai),
+        ]);
     }
 }
