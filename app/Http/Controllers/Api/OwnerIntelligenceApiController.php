@@ -530,6 +530,54 @@ final class OwnerIntelligenceApiController extends Controller
         ]);
     }
 
+    public function generateSelfAnalysis(Request $request, TheMirrorService $mirrorService): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $validated = $request->validate([
+            'period_type' => ['nullable', 'string', 'in:' . implode(',', TheMirrorService::PERIOD_TYPES)],
+            'period_from' => ['nullable', 'date_format:Y-m-d'],
+            'period_to' => ['nullable', 'date_format:Y-m-d'],
+            'use_ai' => ['nullable', 'boolean'],
+        ]);
+
+        $report = $mirrorService->generate(
+            journal: $journal,
+            owner: $request->user(),
+            useAi: (bool) ($validated['use_ai'] ?? false),
+            periodType: $validated['period_type'] ?? 'all_time',
+            periodFrom: $validated['period_from'] ?? null,
+            periodTo: $validated['period_to'] ?? null,
+        );
+
+        return response()->json(['journal_id' => $journal->id, 'report' => $report], 201);
+    }
+
+    public function compareSelfAnalysis(Request $request, TheMirrorService $mirrorService): JsonResponse
+    {
+        $journal = $this->resolveJournal($request);
+        $validated = $request->validate([
+            'from_version' => ['required', 'integer', 'min:1'],
+            'to_version' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $reportA = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->where('version', (int) $validated['from_version'])
+            ->firstOrFail();
+
+        $reportB = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->where('version', (int) $validated['to_version'])
+            ->firstOrFail();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $mirrorService->compareReportVersions($reportA, $reportB),
+        ]);
+    }
+
     public function analyze(Request $request, OwnerIntelligenceEngine $engine): JsonResponse
     {
         $journal = $this->resolveJournal($request);

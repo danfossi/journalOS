@@ -43,6 +43,7 @@ use App\Models\LifeEvent;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
 use App\Models\OwnerIntelligencePattern;
+use App\Models\OwnerIntelligenceReport;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
@@ -60,6 +61,7 @@ use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -111,6 +113,7 @@ final class McpController extends Controller
         'evaluate_predictions',
         'update_behavioral_experiment',
         'create_life_scenario',
+        'generate_self_analysis',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -148,6 +151,7 @@ final class McpController extends Controller
         'get_decision_analysis',
         'list_scenarios',
         'compare_scenarios',
+        'get_self_analysis',
         'get_raw_evidence',
         'list_attachments',
         'update_entry',
@@ -179,6 +183,7 @@ final class McpController extends Controller
         'evaluate_predictions',
         'update_behavioral_experiment',
         'create_life_scenario',
+        'generate_self_analysis',
         'submit_day_synthesis',
         'synthesize_day_with_ai',
         'upsert_person_dossier',
@@ -320,6 +325,7 @@ final class McpController extends Controller
                 'get_decision_analysis' => $this->callGetDecisionAnalysis($request, $journal),
                 'list_scenarios' => $this->callListScenarios($request, $journal),
                 'compare_scenarios' => $this->callCompareScenarios($request, $journal, $arguments),
+                'get_self_analysis' => $this->callGetSelfAnalysis($request, $journal, $arguments),
                 'get_raw_evidence' => $this->callGetRawEvidence($request, $journal, $arguments),
                 'list_attachments' => $this->callListAttachments($request, $journal, $arguments),
                 'update_entry' => $this->callUpdateEntry($request, $journal, $arguments),
@@ -351,6 +357,7 @@ final class McpController extends Controller
                 'evaluate_predictions' => $this->callEvaluatePredictions($request, $journal),
                 'update_behavioral_experiment' => $this->callUpdateBehavioralExperiment($request, $journal, $arguments),
                 'create_life_scenario' => $this->callCreateLifeScenario($request, $journal, $arguments),
+                'generate_self_analysis' => $this->callGenerateSelfAnalysis($request, $journal, $arguments),
                 'submit_day_synthesis' => $this->callSubmitDaySynthesis($request, $journal, $arguments),
                 'synthesize_day_with_ai' => $this->callSynthesizeDayWithAi($request, $journal, $arguments),
                 'upsert_person_dossier' => $this->callUpsertPersonDossier($request, $journal, $arguments),
@@ -2056,6 +2063,19 @@ final class McpController extends Controller
                 ],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
+            [
+                'name' => 'get_self_analysis',
+                'description' => 'Retrieve immutable 20-section Self-Analysis Reports (with optional version selection and version-to-version diff).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'version' => ['type' => 'integer'],
+                        'compare_version' => ['type' => 'integer'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
         ];
 
         if (!$journal->canLlmWrite()) {
@@ -2739,6 +2759,21 @@ final class McpController extends Controller
                         'parameters' => ['type' => 'object'],
                     ],
                     'required' => ['scenario_type'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
+            ],
+            [
+                'name' => 'generate_self_analysis',
+                'description' => 'Generate a new immutable 20-section Self-Analysis Report consuming verified quality, patterns, evolution, predictions, behavioral loops, decisions, and saved scenarios.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'period_type' => ['type' => 'string', 'enum' => TheMirrorService::PERIOD_TYPES],
+                        'period_from' => ['type' => 'string'],
+                        'period_to' => ['type' => 'string'],
+                        'use_ai' => ['type' => 'boolean'],
+                    ],
                     'additionalProperties' => false,
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false],
@@ -3546,6 +3581,59 @@ final class McpController extends Controller
         new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:create_life_scenario', null, null, null, LlmAccessAction::WRITE)->execute();
 
         return (string) json_encode(['scenario' => $scenario], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGetSelfAnalysis(Request $request, Journal $journal, array $arguments): string
+    {
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:get_self_analysis', null, null, null, LlmAccessAction::READ)->execute();
+
+        $reports = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->orderByDesc('version')
+            ->get();
+
+        $ver = isset($arguments['version']) ? (int) $arguments['version'] : null;
+        $active = $ver !== null && $ver > 0 ? $reports->firstWhere('version', $ver) : $reports->first();
+        $cmpVer = isset($arguments['compare_version']) ? (int) $arguments['compare_version'] : null;
+        $comparison = null;
+        if ($active !== null && $cmpVer !== null && $cmpVer > 0 && $cmpVer !== $active->version) {
+            $other = $reports->firstWhere('version', $cmpVer);
+            if ($other !== null) {
+                $comparison = app(TheMirrorService::class)->compareReportVersions($other, $active);
+            }
+        }
+
+        return (string) json_encode([
+            'latest' => $active,
+            'comparison' => $comparison,
+            'versions' => $reports->pluck('version')->values()->all(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function callGenerateSelfAnalysis(Request $request, Journal $journal, array $arguments): string
+    {
+        $periodType = is_string($arguments['period_type'] ?? null) && in_array($arguments['period_type'], TheMirrorService::PERIOD_TYPES, true)
+            ? $arguments['period_type']
+            : 'all_time';
+
+        $report = app(TheMirrorService::class)->generate(
+            journal: $journal,
+            owner: $journal->user,
+            useAi: (bool) ($arguments['use_ai'] ?? false),
+            periodType: $periodType,
+            periodFrom: is_string($arguments['period_from'] ?? null) ? $arguments['period_from'] : null,
+            periodTo: is_string($arguments['period_to'] ?? null) ? $arguments['period_to'] : null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl() . '#mcp:generate_self_analysis', null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return (string) json_encode(['report' => $report], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function jsonRpcError(

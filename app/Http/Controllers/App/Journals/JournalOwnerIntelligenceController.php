@@ -94,7 +94,7 @@ final class JournalOwnerIntelligenceController extends Controller
         ]);
     }
 
-    public function mirror(Request $request): View
+    public function mirror(Request $request, TheMirrorService $mirrorService): View
     {
         /** @var Journal $journal */
         $journal = $request->attributes->get('journal');
@@ -109,6 +109,15 @@ final class JournalOwnerIntelligenceController extends Controller
         $activeReport = $selectedVersion !== null && is_numeric($selectedVersion)
             ? $reports->firstWhere('version', (int) $selectedVersion) ?? $reports->first()
             : $reports->first();
+
+        $compareVersion = $request->query('compare_version');
+        $versionComparison = null;
+        if ($activeReport !== null && $compareVersion !== null && is_numeric($compareVersion) && (int) $compareVersion !== $activeReport->version) {
+            $compareReport = $reports->firstWhere('version', (int) $compareVersion);
+            if ($compareReport !== null) {
+                $versionComparison = $mirrorService->compareReportVersions($compareReport, $activeReport);
+            }
+        }
 
         $evidenceDetails = [];
         if ($activeReport !== null && is_array($activeReport->evidence_references) && $activeReport->evidence_references !== []) {
@@ -180,6 +189,7 @@ final class JournalOwnerIntelligenceController extends Controller
             'journal' => $journal,
             'reports' => $reports,
             'activeReport' => $activeReport,
+            'versionComparison' => $versionComparison,
             'evidenceDetails' => $evidenceDetails,
         ]);
     }
@@ -226,8 +236,21 @@ final class JournalOwnerIntelligenceController extends Controller
         $journal = $request->attributes->get('journal');
         $owner = $request->user();
 
+        $validated = $request->validate([
+            'period_type' => ['nullable', 'string', 'in:' . implode(',', TheMirrorService::PERIOD_TYPES)],
+            'period_from' => ['nullable', 'date_format:Y-m-d'],
+            'period_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         $useAi = $request->boolean('use_ai', false);
-        $report = $mirrorService->generate($journal, $owner, $useAi);
+        $report = $mirrorService->generate(
+            journal: $journal,
+            owner: $owner,
+            useAi: $useAi,
+            periodType: $validated['period_type'] ?? 'all_time',
+            periodFrom: $validated['period_from'] ?? null,
+            periodTo: $validated['period_to'] ?? null,
+        );
 
         return redirect()
             ->route('journal.owner-intelligence.mirror', ['slug' => $journal->slug, 'version' => $report->version])

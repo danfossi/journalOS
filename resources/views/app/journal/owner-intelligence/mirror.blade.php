@@ -3,9 +3,11 @@
  * @var \App\Models\Journal $journal
  * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\OwnerIntelligenceReport> $reports
  * @var \App\Models\OwnerIntelligenceReport|null $activeReport
+ * @var array<string, mixed>|null $versionComparison
  * @var array<string, array{date: string, url: string, has_entry: bool, headline: string|null, excerpt: string|null, mood: string|null, patterns: array<int, string>}> $evidenceDetails
  */
 $evidenceDetails = $evidenceDetails ?? [];
+$versionComparison = $versionComparison ?? null;
 ?>
 
 <x-app-layout :journal="$journal">
@@ -27,13 +29,21 @@ $evidenceDetails = $evidenceDetails ?? [];
         </a>
         <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ __('Self-Analysis Report') }}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          {{ __('Immutable, honest, non-judgmental reports answering 10 core questions. Observations, Interpretations, Hypotheses, and Recommendations are kept strictly separate.') }}
+          {{ __('Immutable, honest, non-judgmental reports covering 20 structured sections. Observations, Interpretations, Hypotheses, and Recommendations are kept strictly separate.') }}
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <form method="POST" action="{{ route('journal.owner-intelligence.mirror.generate', ['slug' => $journal->slug]) }}">
+        <form method="POST" action="{{ route('journal.owner-intelligence.mirror.generate', ['slug' => $journal->slug]) }}" class="flex flex-wrap items-center gap-1.5">
           @csrf
+          <select name="period_type" class="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+            <option value="all_time">{{ __('All-time') }}</option>
+            <option value="weekly">{{ __('Weekly') }}</option>
+            <option value="monthly">{{ __('Monthly') }}</option>
+            <option value="quarterly">{{ __('Quarterly') }}</option>
+            <option value="annual">{{ __('Annual') }}</option>
+            <option value="multi_year">{{ __('Multi-Year') }}</option>
+          </select>
           <button type="submit" class="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
             {{ __('Generate Report') }}
           </button>
@@ -59,7 +69,55 @@ $evidenceDetails = $evidenceDetails ?? [];
             v{{ $rep->version }} ({{ $rep->generated_at?->format('Y-m-d') }})
           </a>
         @endforeach
+
+        @if ($reports->count() >= 2 && $activeReport)
+          <form method="GET" action="{{ route('journal.owner-intelligence.mirror', ['slug' => $journal->slug]) }}" class="ml-auto flex items-center gap-1.5">
+            <input type="hidden" name="version" value="{{ $activeReport->version }}" />
+            <label class="text-[11px] text-gray-500">{{ __('Compare with') }}:</label>
+            <select name="compare_version" onchange="this.form.submit()" class="rounded-md border border-gray-300 bg-white px-2 py-1 font-mono text-[11px] dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+              <option value="">—</option>
+              @foreach ($reports->where('id', '!=', $activeReport->id) as $other)
+                <option value="{{ $other->version }}" {{ ($versionComparison['from_version'] ?? null) === $other->version ? 'selected' : '' }}>
+                  v{{ $other->version }} ({{ $other->generated_at?->format('Y-m-d') }})
+                </option>
+              @endforeach
+            </select>
+          </form>
+        @endif
       </div>
+    @endif
+
+    @if ($versionComparison)
+      <section class="rounded-xl border border-sky-200 bg-sky-50/60 p-4 text-xs dark:border-sky-800 dark:bg-sky-950/30">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-semibold text-sky-900 dark:text-sky-100">
+            {{ __('Version Comparison') }}: v{{ $versionComparison['from_version'] }} → v{{ $versionComparison['to_version'] }}
+          </h2>
+          <span class="font-mono text-[11px] text-sky-800 dark:text-sky-200">
+            {{ __('Coverage') }}: {{ number_format((float) $versionComparison['coverage_from'], 1) }}% → {{ number_format((float) $versionComparison['coverage_to'], 1) }}%
+            ({{ $versionComparison['coverage_delta'] >= 0 ? '+' : '' }}{{ number_format((float) $versionComparison['coverage_delta'], 1) }}%)
+            · {{ $versionComparison['changed_sections_count'] }} {{ __('changed sections') }}
+          </span>
+        </div>
+        @if (!empty($versionComparison['changed_sections']))
+          <div class="mt-3 space-y-2">
+            @foreach ($versionComparison['changed_sections'] as $cs)
+              <div class="rounded-lg bg-white/80 p-2.5 dark:bg-gray-900/70">
+                <p class="font-semibold text-gray-900 dark:text-gray-100">{{ $cs['number'] }}. {{ __($cs['question']) }}</p>
+                @if ($cs['confidence_from'] !== $cs['confidence_to'])
+                  <p class="text-[11px] text-gray-500">{{ __('Confidence') }}: {{ __((string) ($cs['confidence_from'] ?? '—')) }} → {{ __((string) ($cs['confidence_to'] ?? '—')) }}</p>
+                @endif
+                @foreach ((array) $cs['added_observations'] as $add)
+                  <p class="text-[11px] text-emerald-700 dark:text-emerald-400">+ {{ __($add) }}</p>
+                @endforeach
+                @foreach ((array) $cs['removed_observations'] as $rem)
+                  <p class="text-[11px] text-rose-700 dark:text-rose-400">− {{ __($rem) }}</p>
+                @endforeach
+              </div>
+            @endforeach
+          </div>
+        @endif
+      </section>
     @endif
 
     @if ($activeReport)
@@ -94,9 +152,16 @@ $evidenceDetails = $evidenceDetails ?? [];
         <div class="mt-5 space-y-4">
           @foreach ((array) ($activeReport->sections ?? []) as $sec)
             <article class="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-              <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                <span class="mr-1.5 font-mono text-indigo-600 dark:text-indigo-400">{{ $sec['number'] ?? '' }}.</span>
-                {{ __($sec['question'] ?? '') }}
+              <h3 class="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                <span>
+                  <span class="mr-1.5 font-mono text-indigo-600 dark:text-indigo-400">{{ $sec['number'] ?? '' }}.</span>
+                  {{ __($sec['question'] ?? '') }}
+                </span>
+                @if (!empty($sec['confidence']))
+                  <span class="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                    {{ __((string) $sec['confidence']) }}
+                  </span>
+                @endif
               </h3>
 
               <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">

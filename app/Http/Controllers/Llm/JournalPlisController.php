@@ -18,6 +18,7 @@ use App\Models\KnowledgeValidationIssue;
 use App\Models\LifeInsight;
 use App\Models\MediaItem;
 use App\Models\OwnerIntelligencePattern;
+use App\Models\OwnerIntelligenceReport;
 use App\Models\RawEvidence;
 use App\Services\Intelligence\DecisionIntelligenceService;
 use App\Services\Intelligence\FinanceIntelligenceService;
@@ -34,6 +35,7 @@ use App\Services\OwnerIntelligence\OwnerDomainRegistry;
 use App\Services\OwnerIntelligence\OwnerIntelligenceEngine;
 use App\Services\OwnerIntelligence\PersonalEvolutionService;
 use App\Services\OwnerIntelligence\PredictiveIntelligenceService;
+use App\Services\OwnerIntelligence\TheMirrorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -880,6 +882,88 @@ final class JournalPlisController extends Controller
         return response()->json([
             'journal_id' => $journal->id,
             'comparison' => $simulator->compareScenarios($journal, $ids),
+        ]);
+    }
+
+    public function selfAnalysis(Request $request, TheMirrorService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        $reports = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->orderByDesc('version')
+            ->get();
+
+        $version = $request->query('version');
+        $active = is_numeric($version) ? $reports->firstWhere('version', (int) $version) : $reports->first();
+        $compareVersion = $request->query('compare_version');
+        $comparison = null;
+        if ($active !== null && is_numeric($compareVersion) && (int) $compareVersion !== $active->version) {
+            $other = $reports->firstWhere('version', (int) $compareVersion);
+            if ($other !== null) {
+                $comparison = $service->compareReportVersions($other, $active);
+            }
+        }
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'latest' => $active,
+            'comparison' => $comparison,
+            'reports' => $reports->values(),
+        ]);
+    }
+
+    public function generateSelfAnalysis(Request $request, TheMirrorService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'period_type' => ['nullable', 'string', 'in:' . implode(',', TheMirrorService::PERIOD_TYPES)],
+            'period_from' => ['nullable', 'date_format:Y-m-d'],
+            'period_to' => ['nullable', 'date_format:Y-m-d'],
+            'use_ai' => ['nullable', 'boolean'],
+        ]);
+
+        $report = $service->generate(
+            journal: $journal,
+            owner: $journal->user,
+            useAi: (bool) ($validated['use_ai'] ?? false),
+            periodType: $validated['period_type'] ?? 'all_time',
+            periodFrom: $validated['period_from'] ?? null,
+            periodTo: $validated['period_to'] ?? null,
+        );
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::WRITE)->execute();
+
+        return response()->json(['journal_id' => $journal->id, 'report' => $report], 201);
+    }
+
+    public function compareSelfAnalysis(Request $request, TheMirrorService $service): JsonResponse
+    {
+        /** @var Journal $journal */
+        $journal = $request->attributes->get('journal');
+        $validated = $request->validate([
+            'from_version' => ['required', 'integer', 'min:1'],
+            'to_version' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $reportA = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->where('version', (int) $validated['from_version'])
+            ->firstOrFail();
+        $reportB = OwnerIntelligenceReport::query()
+            ->where('journal_id', $journal->id)
+            ->where('report_type', 'the_mirror')
+            ->where('version', (int) $validated['to_version'])
+            ->firstOrFail();
+        new LogJournalLlmAccess($journal, $request->fullUrl(), null, null, null, LlmAccessAction::READ)->execute();
+
+        return response()->json([
+            'journal_id' => $journal->id,
+            'comparison' => $service->compareReportVersions($reportA, $reportB),
         ]);
     }
 }

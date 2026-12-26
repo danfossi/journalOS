@@ -63,6 +63,8 @@ Route::middleware(['throttle:60,1', 'journal.llm'])->group(function (): void {
     Route::get('llm/{accessKey}/decisions/analysis', [Llm\JournalPlisController::class, 'decisionAnalysis'])->name('llm.journal.decisions.analysis');
     Route::get('llm/{accessKey}/scenarios', [Llm\JournalPlisController::class, 'scenarios'])->name('llm.journal.scenarios.index');
     Route::get('llm/{accessKey}/scenarios/compare', [Llm\JournalPlisController::class, 'compareScenarios'])->name('llm.journal.scenarios.compare');
+    Route::get('llm/{accessKey}/self-analysis', [Llm\JournalPlisController::class, 'selfAnalysis'])->name('llm.journal.self-analysis.index');
+    Route::get('llm/{accessKey}/self-analysis/compare', [Llm\JournalPlisController::class, 'compareSelfAnalysis'])->name('llm.journal.self-analysis.compare');
 
     Route::get('llm/{accessKey}', [Llm\JournalSchemaController::class, 'show'])
         ->name('llm.journal.schema');
@@ -162,6 +164,8 @@ Route::middleware(['throttle:60,1', 'journal.llm:write'])->group(function (): vo
         ->name('llm.journal.behavioral.analyze');
     Route::post('llm/{accessKey}/scenarios', [Llm\JournalPlisController::class, 'storeScenario'])
         ->name('llm.journal.scenarios.store');
+    Route::post('llm/{accessKey}/self-analysis', [Llm\JournalPlisController::class, 'generateSelfAnalysis'])
+        ->name('llm.journal.self-analysis.store');
 
     Route::match(['put', 'post'], 'llm/{accessKey}/{year}/{month}/{day}', [Llm\JournalEntryController::class, 'update'])
         ->whereNumber(['year', 'month', 'day'])

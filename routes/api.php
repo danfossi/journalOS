@@ -84,6 +84,9 @@ Route::name('api.')->group(function (): void {
             Route::post('evolution/beliefs', [OwnerIntelligenceApiController::class, 'storeBelief'])->name('evolution.beliefs.store');
             Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
             Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+            Route::get('self-analysis', [OwnerIntelligenceApiController::class, 'mirror'])->name('self-analysis');
+            Route::post('self-analysis/generate', [OwnerIntelligenceApiController::class, 'generateSelfAnalysis'])->name('self-analysis.generate');
+            Route::get('self-analysis/compare', [OwnerIntelligenceApiController::class, 'compareSelfAnalysis'])->name('self-analysis.compare');
             Route::get('quality', [OwnerIntelligenceApiController::class, 'quality'])->name('quality');
             Route::post('quality/scan', [OwnerIntelligenceApiController::class, 'scanQuality'])->name('quality.scan');
             Route::post('quality/issues/{issue}/resolve', [OwnerIntelligenceApiController::class, 'resolveQualityIssue'])->whereNumber('issue')->name('quality.issues.resolve');
@@ -226,6 +229,9 @@ Route::name('api.')->group(function (): void {
                 Route::post('evolution/beliefs', [OwnerIntelligenceApiController::class, 'storeBelief'])->name('evolution.beliefs.store');
                 Route::get('comparisons', [OwnerIntelligenceApiController::class, 'comparisons'])->name('comparisons');
                 Route::get('mirror', [OwnerIntelligenceApiController::class, 'mirror'])->name('mirror');
+                Route::get('self-analysis', [OwnerIntelligenceApiController::class, 'mirror'])->name('self-analysis');
+                Route::post('self-analysis/generate', [OwnerIntelligenceApiController::class, 'generateSelfAnalysis'])->name('self-analysis.generate');
+                Route::get('self-analysis/compare', [OwnerIntelligenceApiController::class, 'compareSelfAnalysis'])->name('self-analysis.compare');
                 Route::get('quality', [OwnerIntelligenceApiController::class, 'quality'])->name('quality');
                 Route::post('quality/scan', [OwnerIntelligenceApiController::class, 'scanQuality'])->name('quality.scan');
                 Route::post('quality/issues/{issue}/resolve', [OwnerIntelligenceApiController::class, 'resolveQualityIssue'])->whereNumber('issue')->name('quality.issues.resolve');

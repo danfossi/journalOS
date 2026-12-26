@@ -174,6 +174,7 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::get('journals/{slug}/owner-intelligence', [Journals\JournalOwnerIntelligenceController::class, 'index'])->name('journal.owner-intelligence.index');
             Route::get('journals/{slug}/owner-intelligence/domains/{domain}', [Journals\JournalOwnerIntelligenceController::class, 'domain'])->name('journal.owner-intelligence.domain');
             Route::get('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'mirror'])->name('journal.owner-intelligence.mirror');
+            Route::get('journals/{slug}/owner-intelligence/self-analysis', [Journals\JournalOwnerIntelligenceController::class, 'mirror'])->name('journal.owner-intelligence.self-analysis');
             Route::get('journals/{slug}/owner-intelligence/validation', [Journals\JournalOwnerIntelligenceController::class, 'validation'])->name('journal.owner-intelligence.validation');
             Route::post('journals/{slug}/owner-intelligence/validation/scan', [Journals\JournalOwnerIntelligenceController::class, 'scanValidation'])->name('journal.owner-intelligence.validation.scan');
             Route::post('journals/{slug}/owner-intelligence/validation/{issue}/resolve', [Journals\JournalOwnerIntelligenceController::class, 'resolveValidation'])->whereNumber('issue')->name('journal.owner-intelligence.validation.resolve');
@@ -195,6 +196,8 @@ Route::middleware(['auth', 'throttle:600,1', 'set.locale'])->group(function (): 
             Route::post('journals/{slug}/owner-intelligence/analyze', [Journals\JournalOwnerIntelligenceController::class, 'analyze'])->name('journal.owner-intelligence.analyze');
             Route::post('journals/{slug}/owner-intelligence/mirror', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.mirror.generate');
             Route::delete('journals/{slug}/owner-intelligence/mirror/{report}', [Journals\JournalOwnerIntelligenceController::class, 'destroyMirror'])->whereNumber('report')->name('journal.owner-intelligence.mirror.destroy');
+            Route::post('journals/{slug}/owner-intelligence/self-analysis', [Journals\JournalOwnerIntelligenceController::class, 'generateMirror'])->name('journal.owner-intelligence.self-analysis.generate');
+            Route::delete('journals/{slug}/owner-intelligence/self-analysis/{report}', [Journals\JournalOwnerIntelligenceController::class, 'destroyMirror'])->whereNumber('report')->name('journal.owner-intelligence.self-analysis.destroy');
             Route::post('journals/{slug}/owner-intelligence/identity', [Journals\JournalOwnerIntelligenceController::class, 'storeIdentity'])->name('journal.owner-intelligence.identity.store');
             Route::post('journals/{slug}/owner-intelligence/items/{item}/feedback', [Journals\JournalOwnerIntelligenceController::class, 'feedback'])->whereNumber('item')->name('journal.owner-intelligence.items.feedback');
             Route::delete('journals/{slug}/owner-intelligence/items/{item}', [Journals\JournalOwnerIntelligenceController::class, 'destroyItem'])->whereNumber('item')->name('journal.owner-intelligence.items.destroy');

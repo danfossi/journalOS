@@ -241,9 +241,9 @@ final class OwnerIntelligenceTest extends TestCase
         $this->assertInstanceOf(OwnerIntelligenceReport::class, $r1);
         $this->assertSame(1, $r1->version);
         $this->assertSame(2, $r2->version);
-        $this->assertCount(10, $r1->sections);
+        $this->assertCount(20, $r1->sections);
         $this->assertSame(1, $r1->sections[0]['number']);
-        $this->assertSame(10, $r1->sections[9]['number']);
+        $this->assertSame(20, $r1->sections[19]['number']);
         $this->assertArrayHasKey('observations', $r1->sections[0]);
         $this->assertArrayHasKey('hypotheses', $r1->sections[0]);
         $this->assertArrayHasKey('recommendations', $r1->sections[0]);
